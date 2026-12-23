@@ -1,3 +1,5 @@
+import { evidenceRoot } from './radio.ts';
+import type { RadioDelivery, SearchClaim } from './radio.ts';
 import { LookAround } from './lookAround.ts';
 import { RoomSearch } from './roomSearch.ts';
 import { guardReaction } from './guardReaction.ts';
@@ -15,8 +17,12 @@ import { seededRandom } from './perception.ts';
 import type { Observation } from './perception.ts';
 import type { LogEntry } from './game.ts';
 
+export type RadioActivity = Readonly<{ kind: 'sending' | 'receiving' | 'both'; tick: number }>;
+
 export type GuardSnapshot = Readonly<{
   activity: string; looking: boolean;
+  radioActivity: RadioActivity | null; radioHolding: boolean;
+  radioMessage: string; radioTick: number | null; radioClaims: readonly SearchClaim[];
   id: string; name: string; patrol: readonly Cell[];
   intrusionConfirmed: boolean; searchArea: string | null; searchIntent: string;
   presence: number; theftKnown: boolean; lastConfirmed: Cell | null;
@@ -34,6 +40,16 @@ export class GuardAgent {
   private readonly roomSearch: RoomSearch;
   private suspicion = initialSuspicion();
   private lastConfirmed: Cell | null = null;
+  private lastVisualTick = -Infinity;
+  private readonly received = new Map<string, number>();
+  private readonly claims = new Map<string, SearchClaim>();
+  private radioActivity: RadioActivity | null = null;
+  private radioPauseUntil = 0;
+  private nextRadioPause = 0;
+  private radioMessage = 'No radio reports received';
+  private radioTick: number | null = null;
+  private readonly trust: Readonly<Record<string, number>>;
+  readonly reportReliability: number;
   private lastObservation = 'No observations yet';
   private tick = 0;
   private guard: Cell;
@@ -52,7 +68,8 @@ export class GuardAgent {
   private log: LogEntry[] = [];
   readonly id: string;
   readonly name: string;
-  constructor(controller: GuardController, level: Level, seed: number, id: string, name: string) {
+  constructor(controller: GuardController, level: Level, seed: number, id: string, name: string, trust: Readonly<Record<string, number>> = {}, reliability: number = AI.radioReliability) {
+    this.trust = { ...trust }; this.reportReliability = Math.max(0, Math.min(1, reliability));
     this.controller = controller; this.level = level; this.id = id; this.name = name;
     this.roomSearch = new RoomSearch(level.grid, level.guardSpawn, level.searchAreas);
     this.random = seededRandom(seed);
@@ -78,6 +95,8 @@ export class GuardAgent {
     }
     return {
       activity: this.activity, looking: this.looking,
+      radioActivity: this.radioActivity ? { ...this.radioActivity } : null, radioHolding: this.tick < this.radioPauseUntil,
+      radioMessage: this.radioMessage, radioTick: this.radioTick, radioClaims: [...this.claims.values()].sort((a,b) => a.sourceId.localeCompare(b.sourceId)).map(c => ({ ...c })),
       id: this.id, name: this.name, patrol: [...this.level.patrol],
       intrusionConfirmed: this.suspicion.intrusionConfirmed, searchArea: this.roomSearch.area, searchIntent: this.roomSearch.intent,
       presence: this.suspicion.presence, theftKnown: this.suspicion.theftKnown,
@@ -91,13 +110,53 @@ export class GuardAgent {
     };
   }
 
-  step(observation: Observation, tick: number): void {
+  clearRadio(): void { this.radioActivity = null; this.radioPauseUntil = 0; this.nextRadioPause = 0; this.claims.clear(); this.roomSearch.setClaims([]); }
+  private trustFor(id: string): number { return Math.max(0, Math.min(1, this.trust[id] ?? AI.radioTrust)); }
+  step(observation: Observation, tick: number, delivery: RadioDelivery = { reports: [], claims: [] }, sending: boolean | ((presence: number, confirmed: boolean) => boolean) = false): void {
     this.tick = tick;
     const { grid } = this.level;
     const previousMode = this.controller.mode;
     const glimpse = observation.evidence.find(e => e.type === 'glimpse');
     // Bayesian prediction -> correction. Ground truth enters only via perception.
     this.belief = predict(grid, this.belief);
+    for (const [root, at] of this.received) if (tick-at > AI.radioMaxAge) this.received.delete(root);
+    for (const evidence of observation.evidence) this.received.set(evidenceRoot(this.id,evidence),tick);
+    for (const claim of delivery.claims) {
+      if (claim.sourceId === this.id || this.trustFor(claim.sourceId) < .5) continue;
+      const previous = this.claims.get(claim.sourceId);
+      if (!previous || previous.sentAt <= claim.sentAt) this.claims.set(claim.sourceId,{...claim});
+    }
+    for (const [id, claim] of this.claims) if (claim.expiresAt <= tick || claim.area === null) this.claims.delete(id);
+    // Lower guard ID wins a simultaneous claim; otherwise respect an occupied room.
+    this.roomSearch.setClaims([...this.claims.values()].filter(c => c.area !== this.roomSearch.area || c.sourceId < this.id).map(c => c.area!));
+    let reported = false, corrected = false;
+    for (const report of [...delivery.reports].sort((a,b) => (b.reliability*this.trustFor(b.sourceId))-(a.reliability*this.trustFor(a.sourceId)) || a.sourceId.localeCompare(b.sourceId))) {
+      if (report.sourceId === this.id || this.received.has(report.id) || tick-report.observedAt > AI.radioMaxAge) continue;
+      this.received.set(report.id,tick);
+      if (report.kind !== 'theft' && (observation.seen !== null || report.observedAt <= this.lastVisualTick)) continue;
+      const weight = report.reliability * this.trustFor(report.sourceId);
+      if (weight <= 0) continue;
+      this.radioTick = tick;
+      this.radioMessage = `${report.sourceId}: ${report.kind === 'suspicion' ? 'Possible intruder' : report.kind === 'sight' ? 'Intruder confirmed' : report.kind === 'theft' ? 'Theft confirmed' : report.kind} report from tick ${report.observedAt} · ${Math.round(weight*100)}% confidence`;
+      this.addLog('intel', `Radio ${this.radioMessage} [${report.id}]`);
+      if ((report.kind === 'sight' || report.kind === 'theft') && weight >= AI.radioConfirmThreshold) {
+        this.suspicion = { presence: 1, intrusionConfirmed: true, theftKnown: this.suspicion.theftKnown || report.kind === 'theft' };
+      } else if (!this.suspicion.intrusionConfirmed) {
+        this.suspicion = { ...this.suspicion, presence: Math.max(this.suspicion.presence, weight*.65) };
+      }
+      // At most one spatial correction per batch; direct sight and newer local sightings win.
+      // A convex mixture avoids multiplying another guard's correlated posterior into ours.
+      if (!corrected && report.kind !== 'theft' && observation.seen === null && report.observedAt > this.lastVisualTick) {
+        let estimate = uniformBelief(grid);
+        estimate.fill(0);
+        for (const cell of report.cells) if (grid.isWalkable(cell)) estimate[cell] += 1/report.cells.length;
+        for (let age=0; age<tick-report.observedAt; age++) estimate = predict(grid,estimate);
+        this.belief = this.belief.map((p,c) => (1-weight)*p + weight*estimate[c]);
+        corrected = true;
+      }
+      reported = true;
+    }
+    if (reported) { this.lastEvidence = tick; this.pendingSoundRetarget = true; }
     if (observation.seen !== null) this.pendingSoundRetarget = false;
     else if (observation.heard || glimpse) this.pendingSoundRetarget = true;
     this.reaction = guardReaction(this.reaction, observation.evidence, this.tick);
@@ -112,8 +171,20 @@ export class GuardAgent {
         case 'empty': if (this.suspicion.intrusionConfirmed) this.roomSearch.observe(evidence.cells); this.belief = noSight(grid, this.belief, evidence.cells); break;
       }
     }
+    const receiving = delivery.reports.some(report => report.sourceId !== this.id && tick-report.observedAt <= AI.radioMaxAge);
+    const sent = typeof sending === 'function' ? sending(this.suspicion.presence, this.suspicion.intrusionConfirmed) : sending;
+    if (sent || receiving) {
+      this.radioActivity = { kind: sent && receiving ? 'both' : sent ? 'sending' : 'receiving', tick };
+      // Do not extend a call indefinitely when footsteps or several teammates generate traffic.
+      if (tick >= this.nextRadioPause) {
+        this.radioPauseUntil = tick + AI.radioPauseTicks;
+        this.nextRadioPause = tick + AI.radioPauseCooldown;
+      }
+    }
+    if (this.radioActivity && tick-this.radioActivity.tick >= AI.radioIndicatorTicks) this.radioActivity = null;
     if (observation.seen !== null) {
       this.lastConfirmed = observation.seen;
+      this.lastVisualTick = tick;
       this.lastObservation = `Visual contact at ${this.describe(observation.seen)}`;
 
       this.lastEvidence = this.tick;
@@ -135,7 +206,7 @@ export class GuardAgent {
     if (previousMode === 'chase' && observation.seen === null) this.addLog('intel', 'Visual contact lost. Predicting possible escape routes.');
 
     const reached = this.guard === this.target;
-    const freshEvidence = observation.seen !== null || observation.heard !== null || observation.acquiring || observation.evidence.some(e => e.type === 'theft');
+    const freshEvidence = reported || observation.seen !== null || observation.heard !== null || observation.acquiring || observation.evidence.some(e => e.type === 'theft');
     if (freshEvidence) this.lookAround.cancel();
     else if (!this.lookAround.active) {
       const stagger = [...this.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % AI.pauseStaggerTicks;
@@ -150,6 +221,7 @@ export class GuardAgent {
     const look = this.lookAround.step();
     const mode = this.controller.evaluate({
       theftKnown: this.suspicion.theftKnown,
+      intrusionConfirmed: this.suspicion.intrusionConfirmed, reported,
       seesPlayer: observation.seen !== null,
       heardNoise: observation.heard !== null,
       glimpsed: !!glimpse,
@@ -191,8 +263,13 @@ export class GuardAgent {
     if (observation.acquiring && observation.seen === null) inspection = { target: this.guard, hold: true };
     this.looking = !!inspection?.hold;
     this.activity = observation.acquiring ? 'Focusing on unidentified movement' : look.hold ? look.label! : inspection ? this.roomSearch.intent : mode === 'patrol' ? 'Moving to next patrol stop' : mode === 'chase' ? 'Pursuing visible player' : 'Moving toward suspected location';
-    // Patrol/investigation are slower; pursuit is one tile per tick.
-    if (inspection?.hold) {
+    if (this.tick < this.radioPauseUntil) {
+      this.activity = this.radioActivity?.kind === 'sending' ? 'Standing still — sending radio report' : this.radioActivity?.kind === 'both' ? 'Standing still — exchanging radio reports' : 'Standing still — receiving radio report';
+    }
+    // Perception keeps running during radio use, but movement pauses even during a chase.
+    if (this.tick < this.radioPauseUntil) {
+      // Keep position; hearing can still turn attention below.
+    } else if (inspection?.hold) {
       if (inspection.facing) this.facing = inspection.facing;
     } else if ((mode === 'panic' && this.tick % AI.panicMoveEvery === 0) || (mode === 'chase' && previousMode === 'chase') || this.tick % RULES.patrolMoveEvery === 0) {
       const next = grid.nextStep(this.guard, this.target);

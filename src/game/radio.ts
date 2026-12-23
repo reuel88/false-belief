@@ -1,0 +1,64 @@
+import { AI } from './config.ts';
+import type { Cell } from './grid.ts';
+import type { Evidence, Observation } from './perception.ts';
+
+export type ReportKind = 'sight' | 'glimpse' | 'sound' | 'theft' | 'suspicion';
+export type RadioReport = Readonly<{
+  id: string; sourceId: string; observedAt: number; deliverAt: number;
+  reliability: number; kind: ReportKind; cells: readonly Cell[];
+}>;
+export type SearchClaim = Readonly<{ sourceId: string; area: string | null; sentAt: number; deliverAt: number; expiresAt: number }>;
+export type RadioDelivery = Readonly<{ reports: readonly RadioReport[]; claims: readonly SearchClaim[] }>;
+
+/** A physical event has the same root across witnesses; radio never creates a new root. */
+export function evidenceRoot(sourceId: string, evidence: Evidence): string {
+  if (evidence.type === 'theft') return 'objective:missing';
+  if (evidence.type === 'sound') return `${evidence.tick}:sound:${evidence.category}`;
+  if (evidence.type === 'sight') return `${evidence.tick}:sight:${evidence.cell}`;
+  return `${sourceId}:${evidence.id}`;
+}
+
+/** Delayed, direct broadcasts only. No belief vectors, hidden positions, or relaying. */
+export class RadioNetwork {
+  private reports: RadioReport[] = [];
+  private claims: SearchClaim[] = [];
+  private suspected = new Set<string>();
+  private confirmed = new Set<string>();
+  private theft = new Set<string>();
+  private lastClaim = new Map<string, { area: string | null; tick: number }>();
+  clear(): void { this.reports = []; this.claims = []; this.suspected.clear(); this.confirmed.clear(); this.theft.clear(); this.lastClaim.clear(); }
+  take(tick: number): RadioDelivery {
+    const reports = this.reports.filter(r => r.deliverAt <= tick && tick-r.observedAt <= AI.radioMaxAge);
+    const claims = this.claims.filter(c => c.deliverAt <= tick && c.expiresAt > tick);
+    this.reports = this.reports.filter(r => r.deliverAt > tick);
+    this.claims = this.claims.filter(c => c.deliverAt > tick);
+    return { reports, claims };
+  }
+  publish(sourceId: string, observation: Observation, tick: number, reliability: number, presence = 0, intrusionConfirmed = false): boolean {
+    if (presence < AI.calmThreshold) this.suspected.delete(sourceId);
+    const theft = observation.evidence.find(e => e.type === 'theft');
+    const sight = observation.evidence.find(e => e.type === 'sight');
+    const uncertain = observation.evidence.find(e => e.type === 'glimpse') ?? observation.evidence.find(e => e.type === 'sound');
+    // Only local evidence can originate a call. Received reports never create relay loops.
+    const evidence = theft && !this.theft.has(sourceId) ? theft
+      : sight && !this.confirmed.has(sourceId) ? sight
+      : !intrusionConfirmed && !this.confirmed.has(sourceId) && presence >= AI.radioSuspicionThreshold && !this.suspected.has(sourceId) ? uncertain
+      : undefined;
+    if (!evidence) return false;
+    const kind = evidence.type === 'sight' || evidence.type === 'theft' ? evidence.type : 'suspicion';
+    if (kind === 'theft') this.theft.add(sourceId);
+    if (kind === 'sight' || kind === 'theft') this.confirmed.add(sourceId);
+    else this.suspected.add(sourceId);
+    this.reports.push({ id: evidenceRoot(sourceId,evidence), sourceId, observedAt: evidence.tick,
+      deliverAt: tick + AI.radioDelayTicks, reliability, kind,
+      cells: evidence.type === 'glimpse' ? [...evidence.cells] : [evidence.type === 'sound' ? evidence.source : evidence.cell] });
+    return true;
+  }
+  claim(sourceId: string, area: string | null, tick: number): void {
+    const previous = this.lastClaim.get(sourceId);
+    if (previous?.area === area && tick-previous.tick < AI.radioClaimRefresh) return;
+    this.lastClaim.set(sourceId,{area,tick});
+    this.claims.push({ sourceId, area, sentAt: tick, deliverAt: tick+AI.radioDelayTicks, expiresAt: tick+AI.radioClaimLifetime });
+  }
+  get pending(): number { return this.reports.length; }
+}

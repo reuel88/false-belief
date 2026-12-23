@@ -3,7 +3,7 @@ import { Grid } from './grid.ts';
 import type { Cell, Vector } from './grid.ts';
 
 export type Level = Readonly<{
-  guards?: readonly Readonly<{ id: string; name: string; spawn: Cell; facing: Vector; patrol: readonly Cell[] }>[];
+  guards?: readonly Readonly<{ id: string; name: string; spawn: Cell; facing: Vector; patrol: readonly Cell[]; trust?: Readonly<Record<string, number>>; reportReliability?: number }>[];
   grid: Grid;
   searchAreas?: readonly SearchArea[];
   spawn: Cell;

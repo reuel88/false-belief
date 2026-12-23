@@ -106,12 +106,12 @@ test('two-guard mission remains completable with gradual detection enabled by de
   const game=new Game([createGuardController(),createGuardController()],mission);
   try {
     let state=game.snapshot();
-    for(let tick=0;tick<21;tick++)state=game.step();
+    for(let tick=0;tick<22;tick++)state=game.step();
     for(let tick=0;tick<200&&state.status==='playing';tick++) {
       const a=mission.grid.point(state.player),b=mission.grid.point(mission.grid.nextStep(state.player,state.hasObjective?mission.exit:mission.objective));
       state=game.step({move:{x:b.x-a.x,y:b.y-a.y}});
     }
-    assert.equal(state.status,'won');assert.equal(state.tick,79);
+    assert.equal(state.status,'won');assert.equal(state.tick,80);
   } finally {game.dispose();}
 });
 

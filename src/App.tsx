@@ -1,3 +1,5 @@
+import { SneakControl } from './game/sneakControl.ts';
+import type { SneakMode } from './game/sneakControl.ts';
 import { audibleTiles, STEP_RIPPLE_TICKS } from './game/stepRipple.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Game } from './game/game.ts';
@@ -36,7 +38,11 @@ function GuardMarker({ state, selected }: { state: GuardSnapshot; selected: bool
         <g transform={`translate(${guard.x} ${guard.y}) rotate(${rotation})`}>
           <circle r="15" fill="#ed7977" fillOpacity=".12" /><path d="M 12 0 L -9 -10 L -9 10 Z" fill="#ed7977" stroke="#ffd0cc" strokeWidth="1.3" />
         </g>
-    {state.looking && !state.reaction && <text x={guard.x} y={guard.y - 23} textAnchor="middle" fill="#f9d48c" fontSize="11">Looking…</text>}
+    {state.looking && !state.reaction && !state.radioActivity && <text x={guard.x} y={guard.y - 23} textAnchor="middle" fill="#f9d48c" fontSize="11">Looking…</text>}
+    {state.radioActivity && <g role="img" aria-label={state.radioActivity.kind === 'sending' ? 'Guard sending radio report' : state.radioActivity.kind === 'receiving' ? 'Guard receiving radio report' : 'Guard sending and receiving radio reports'}>
+      <rect x={guard.x - 42} y={Math.max(2, guard.y - 64)} width="84" height="18" rx="4" fill="#111719" stroke="#79b9f7" />
+      <text x={guard.x} y={Math.max(15, guard.y - 51)} textAnchor="middle" fill="#79b9f7" fontSize="10" fontWeight="700">{state.radioActivity.kind === 'sending' ? '↑ Sending…' : state.radioActivity.kind === 'receiving' ? '↓ Receiving…' : '↕ Radioing…'}</text>
+    </g>}
     <text x={guard.x + 13} y={guard.y + 18} fill="#fff" fontSize="11" fontWeight="700">{state.id}</text>
         {state.reaction && <g transform={`translate(${guard.x} ${Math.max(16, guard.y - 29)})`} role="img"
           aria-label={(state.reaction.kind === 'sound' || state.reaction.kind === 'glimpse') ? (state.reaction.kind === 'glimpse' ? 'Guard glimpsed movement' : 'Guard heard a sound') : state.reaction.kind === 'sight' ? 'Guard spotted you' : 'Guard discovered the theft'}>
@@ -130,7 +136,11 @@ export function App() {
   const [paused, setPaused] = useState(false);
   const [heatmap, setHeatmap] = useState(false);
   const [showVision, setShowVision] = useState(true);
+  const [radioEnabled, setRadioEnabled] = useState(true);
   const [gradualDetection, setGradualDetection] = useState(true);
+  const sneakControl = useRef(new SneakControl());
+  const [sneakMode, setSneakMode] = useState<SneakMode>('toggle');
+  const [sneaking, setSneaking] = useState(false);
   const [audibleSneaking, setAudibleSneaking] = useState(true);
   const [aiming, setAiming] = useState(false);
   const [message, setMessage] = useState('Press Q to aim a distraction. Lure the guard away, then sneak past.');
@@ -141,11 +151,12 @@ export function App() {
     const move = Array.from(pressed.current).reverse().map(key => keys[key]).find(Boolean);
     const decoy = pendingDecoy.current;
     pendingDecoy.current = undefined;
-    setState(game.step({ move, sneak: pressed.current.has('shift'), audibleSneaking, gradualDetection, decoy }));
-  }, [game, audibleSneaking, gradualDetection]);
+    setState(game.step({ move, sneak: sneakControl.current.active, audibleSneaking, gradualDetection, radioEnabled, decoy }));
+  }, [game, audibleSneaking, gradualDetection, radioEnabled]);
   const restart = useCallback(() => {
     setGeneration(value => value + 1);
     pressed.current.clear();
+    sneakControl.current.reset(); setSneaking(false);
     pendingDecoy.current = undefined;
     setPaused(false);
     setAiming(false);
@@ -164,7 +175,15 @@ export function App() {
   useEffect(() => {
     function down(event: KeyboardEvent) {
       const key = event.key.toLowerCase();
-      if (keys[key] || key === 'shift') { event.preventDefault(); pressed.current.add(key); }
+      if (key === 'shift') {
+        if (event.metaKey || event.ctrlKey || event.altKey || state?.status !== 'playing' ||
+          (event.target instanceof HTMLElement && event.target.closest('input, select, textarea, [contenteditable="true"]'))) return;
+        event.preventDefault();
+        sneakControl.current.down(event.code || 'Shift', event.repeat);
+        setSneaking(sneakControl.current.active);
+        return;
+      }
+      if (keys[key]) { event.preventDefault(); pressed.current.add(key); }
       if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
       if (key === 'p') setPaused(value => !value);
       if (key === 'n' && paused) manualStep();
@@ -172,8 +191,14 @@ export function App() {
       if (key === 'escape') setAiming(false);
       if (key === 'q' && state?.status === 'playing' && state.decoys > 0 && pendingDecoy.current === undefined) setAiming(value => !value);
     }
-    function up(event: KeyboardEvent) { pressed.current.delete(event.key.toLowerCase()); }
-    function blur() { pressed.current.clear(); setPaused(true); setAiming(false); }
+    function up(event: KeyboardEvent) {
+      pressed.current.delete(event.key.toLowerCase());
+      if (event.key.toLowerCase() === 'shift') {
+        sneakControl.current.up(event.code || 'Shift');
+        setSneaking(sneakControl.current.active);
+      }
+    }
+    function blur() { pressed.current.clear(); sneakControl.current.blur(); setSneaking(sneakControl.current.active); setPaused(true); setAiming(false); }
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
   }, [paused, manualStep, restart, state?.status, state?.decoys]);
@@ -194,7 +219,7 @@ export function App() {
   return (
     <main className="shell">
       <header className="hero">
-        <div><div className="eyebrow"><span className="signal" /> STEALTH / PROBABILITY LAB <span className="version">0.3</span></div><h1>False Belief<span>.</span></h1><p>Manipulate what the guard believes, not what it knows.</p></div>
+        <div><div className="eyebrow"><span className="signal" /> STEALTH / PROBABILITY LAB <span className="version">0.4</span></div><h1>False Belief<span>.</span></h1><p>Manipulate what the guard believes, not what it knows.</p></div>
         <div className="header-actions"><button onClick={() => setPaused(v => !v)} disabled={ended}>{paused ? 'Resume' : 'Pause'} <kbd>P</kbd></button><button onClick={manualStep} disabled={!paused || ended}>Step <kbd>N</kbd></button><button onClick={restart}>Restart <kbd>R</kbd></button></div>
       </header>
       <div className="layout">
@@ -205,8 +230,8 @@ export function App() {
           </div>
           <div className="throw-guide"><button aria-pressed={aiming && !ended} disabled={ended || state.decoys === 0} onClick={() => { if (pendingDecoy.current === undefined) setAiming(value => !value); }}>{aiming && !ended ? 'Cancel aim' : 'Aim distraction'} <kbd>Q</kbd></button><span>{aiming && !ended ? (paused ? 'PAUSED · Click a green outlined tile to queue a throw. Esc cancels.' : `AIMING · ${RULES.aimTimeScale * 100}% speed. Click a green outlined tile to throw. Esc cancels.`) : 'Aim to slow time and choose a landing tile. Each throw uses one decoy.'}</span></div>
           <div className="legend">{aiming && !ended && <span><i className="throw-symbol" /> Can throw here</span>}<span><i className="player-symbol" /> You</span><span><i className="guard-symbol" /> Guard</span><span><i className="goal-symbol" /> Data</span><span><i className="exit-symbol" /> Exit</span><span><i className="vision-symbol" /> Vision · red wave = identifying · solid dark red = confirmed</span><span>Gold ripple: footsteps · faint dashed ripple: silent step</span><span>Guard: ? heard · ! spotted · !! theft discovered</span><span><i className="target-symbol" /> Guard target</span></div>
-          <div className="controls"><div><span className="label">MOVE</span><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows</span></div><div><span className="label">SNEAK</span><span>Hold <kbd>Shift</kbd> · half speed · {audibleSneaking ? `${RULES.sneakRange}-tile sound` : 'silent'}</span></div><div><span className="label">DISTRACT</span><span><kbd>Q</kbd> to aim, then click · {RULES.throwRange} tile range</span></div></div>
-          <div className="message" role="status"><strong>{state.sneaking ? (audibleSneaking ? `SNEAKING · Footsteps carry ${RULES.sneakRange} tiles` : "SNEAKING · Silent footsteps") : "WALKING · Footsteps carry 7 tiles"}</strong> · {paused && !ended ? 'PAUSED · Hold a direction and press N to advance. ' : aiming && !ended ? `AIMING · ${RULES.aimTimeScale * 100}% speed. Click to throw or Esc to cancel. ` : ''}{message}</div>
+          <div className="controls"><div><span className="label">MOVE</span><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows</span></div><div><span className="label">SNEAK</span><span>{sneakMode === 'toggle' ? 'Tap' : 'Hold'} <kbd>Shift</kbd> · half speed · {audibleSneaking ? `${RULES.sneakRange}-tile sound` : 'silent'}</span></div><div><span className="label">DISTRACT</span><span><kbd>Q</kbd> to aim, then click · {RULES.throwRange} tile range</span></div></div>
+          <div className="message" role="status"><strong>{(ended ? state.sneaking : sneaking) ? (audibleSneaking ? `SNEAKING · Footsteps carry ${RULES.sneakRange} tiles` : "SNEAKING · Silent footsteps") : "WALKING · Footsteps carry 7 tiles"}</strong> · {paused && !ended ? 'PAUSED · Hold a direction and press N to advance. ' : aiming && !ended ? `AIMING · ${RULES.aimTimeScale * 100}% speed. Click to throw or Esc to cancel. ` : ''}{message}</div>
         </section>
         <aside className="debug-panel" aria-label="Bayesian guard debug information">
           <div className="section-title"><h2>Guard {state.id} intelligence</h2><span className="live-dot">{ended ? 'ENDED' : paused ? 'PAUSED' : aiming ? `AIMING · ${RULES.aimTimeScale * 100}%` : 'LIVE'}</span></div>
@@ -214,10 +239,24 @@ export function App() {
             <select id="guard-select" value={selectedGuard} onChange={event => setSelectedGuard(event.target.value)}>
               {state.guards.map(guard => <option key={guard.id} value={guard.id}>{guard.name} · {guard.mode}</option>)}
             </select>
-            <p>Heatmap, route, target, search details and log describe this guard. Vision shows both guards. They do not share information.</p>
+            <p>Heatmap, route, target, search details and log describe this guard. Vision shows both guards. Each guard keeps its own beliefs; enabled radios share delayed reports.</p>
             <div className="label">GAMEPLAY EXPERIMENT</div>
+            <label className="toggle vision"><input type="checkbox" checked={radioEnabled} onChange={e => setRadioEnabled(e.target.checked)} /> Guard radio communication</label>
+            <p>Guards call “Possible intruder” at 80% suspicion, then call again on confirmation. Ordinary noises stay local. Calls briefly stop the sender and receiver. Reports arrive after 3 ticks. Trusted sightings alert teammates, but only direct sight starts a chase. Turning radio off clears queued messages and room claims on the next tick; learned information remains.</p>
+            <p aria-live="polite">{state.radioMessage}{state.radioTick !== null ? ` · received tick ${state.radioTick}` : ''}</p>
+            <p>Reports in transit: {state.radioPending} · Default trust 85% × report reliability 90%</p>
+            <p>Teammate search claims: {state.radioClaims.length ? state.radioClaims.map(c => `${c.sourceId}: ${c.area}`).join(' · ') : 'None'}</p>
             <label className="toggle vision"><input type="checkbox" checked={gradualDetection} onChange={e => setGradualDetection(e.target.checked)} /> Gradual visual detection</label>
             <p>{gradualDetection ? 'Dark red wave: identification progress. Break sight before it reaches you. A glimpse causes investigation. Confirmed guards keep dark red vision and identify you instantly on sight.' : 'Instant visual identification.'} Changing this applies next tick and resets unconfirmed detection waves; confirmed guards stay alert.</p>
+            <label className="label" htmlFor="sneak-mode">SNEAK CONTROL</label>
+            <select id="sneak-mode" value={sneakMode} onChange={event => {
+              const mode = event.target.value as SneakMode;
+              sneakControl.current.setMode(mode); setSneakMode(mode); setSneaking(false);
+            }}>
+              <option value="toggle">Toggle — tap Shift on / off</option>
+              <option value="hold">Hold — sneak while Shift is held</option>
+            </select>
+            <p>{sneakMode === 'toggle' ? 'Tap Shift to start sneaking; tap again to walk.' : 'Hold Shift to sneak; release it to walk.'} Switching modes or restarting returns you to walking. Your control choice is kept on restart.</p>
             <label className="toggle vision"><input type="checkbox" checked={audibleSneaking} onChange={e => setAudibleSneaking(e.target.checked)} /> Audible sneaking ({RULES.sneakRange} tiles)</label>
             <p>{audibleSneaking ? 'Sneaking makes quiet footsteps the guard can hear within 3 tiles around walls.' : 'Sneaking is silent. Its small dashed ripple is visual feedback only.'} Applies to your next step; kept on restart.</p>
           </div>

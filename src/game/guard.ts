@@ -5,6 +5,8 @@ import type { Cell, Grid } from './grid.ts';
 export type GuardMode = 'patrol' | 'investigate' | 'search' | 'chase' | 'panic';
 export type Assessment = Readonly<{
   theftKnown?: boolean;
+  intrusionConfirmed?: boolean;
+  reported?: boolean;
   seesPlayer: boolean;
   glimpsed?: boolean;
   heardNoise: boolean;

@@ -1,3 +1,4 @@
+import { RadioNetwork } from './radio.ts';
 import { VisualDetection } from './visualDetection.ts';
 import type { DetectionSnapshot } from './visualDetection.ts';
 import { GuardAgent } from './guardAgent.ts';
@@ -15,10 +16,11 @@ import { perceive } from './perception.ts';
 import type { Sound } from './perception.ts';
 
 export type GameStatus = 'playing' | 'won' | 'caught';
-export type GameInput = Readonly<{ move?: Vector; sneak?: boolean; audibleSneaking?: boolean; gradualDetection?: boolean; decoy?: Cell }>;
+export type GameInput = Readonly<{ move?: Vector; sneak?: boolean; audibleSneaking?: boolean; gradualDetection?: boolean; radioEnabled?: boolean; decoy?: Cell }>;
 export type LogEntry = Readonly<{ tick: number; kind: 'intel' | 'state' | 'player'; text: string; guardId?: string }>;
 export type Snapshot = GuardSnapshot & Readonly<{
   guards: readonly (GuardSnapshot & { detection: DetectionSnapshot })[];
+  radioPending: number;
   tick: number; status: GameStatus; player: Cell; sneaking: boolean;
   throwTargets: readonly Cell[]; hasObjective: boolean; decoys: number;
   steps: readonly StepRipple[]; lastNoise: { cell: Cell; tick: number } | null;
@@ -29,6 +31,7 @@ export class Game {
   readonly level: Level;
   private readonly agents: readonly GuardAgent[];
   private readonly detection = new Map<string, VisualDetection>();
+  private readonly radio = new RadioNetwork();
   private tick = 0;
   private status: GameStatus = 'playing';
   private disposed = false;
@@ -50,7 +53,7 @@ export class Game {
     definitions.forEach(guard => this.detection.set(guard.id, new VisualDetection()));
     this.agents = definitions.map((guard, i) => new GuardAgent(controllers[i], {
       ...level, guardSpawn: guard.spawn, guardFacing: guard.facing, patrol: guard.patrol,
-    }, seed + [...guard.id].reduce((hash, ch) => (hash * 31 + ch.charCodeAt(0)) >>> 0, 0) - 65, guard.id, guard.name));
+    }, seed + [...guard.id].reduce((hash, ch) => (hash * 31 + ch.charCodeAt(0)) >>> 0, 0) - 65, guard.id, guard.name, guard.trust, guard.reportReliability));
   }
   private addLog(kind: LogEntry['kind'], text: string): void {
     this.log = [{ tick: this.tick, kind, text }, ...this.log].slice(0, 40);
@@ -58,7 +61,7 @@ export class Game {
   private describe(cell: Cell): string { const {x,y} = this.level.grid.point(cell); return `(${x}, ${y})`; }
   snapshot(): Snapshot {
     const guards = this.agents.map(agent => ({ ...agent.snapshot(), detection: this.detection.get(agent.id)!.snapshot() }));
-    return { ...guards[0], guards, tick: this.tick, status: this.status, player: this.player,
+    return { ...guards[0], guards, radioPending: this.radio.pending, tick: this.tick, status: this.status, player: this.player,
       sneaking: this.sneaking, hasObjective: this.hasObjective, decoys: this.decoys,
       throwTargets: this.level.grid.walkable.filter(cell => this.canThrow(cell) === null),
       steps: this.steps.map(step => ({...step})), lastNoise: this.lastNoise ? {...this.lastNoise} : null,
@@ -121,7 +124,18 @@ export class Game {
         { cell: this.level.objective, missing: this.hasObjective, discovered: guard.theftKnown });
       return this.detection.get(agent.id)!.update(grid, guard.guard, raw, this.tick, input.gradualDetection ?? true, guard.intrusionConfirmed);
     });
-    this.agents.forEach((agent, i) => agent.step(observations[i], this.tick));
+    const radioEnabled = input.radioEnabled ?? true;
+    if (!radioEnabled) { this.radio.clear(); this.agents.forEach(agent => agent.clearRadio()); }
+    const delivery = this.radio.take(this.tick);
+    this.agents.forEach((agent, i) => agent.step(observations[i], this.tick, delivery,
+      (presence, confirmed) => radioEnabled && this.agents.length > 1
+        ? this.radio.publish(agent.id, observations[i], this.tick, agent.reportReliability, presence, confirmed) : false));
+    if (radioEnabled && this.agents.length > 1) {
+      for (const agent of this.agents) {
+        const state = agent.snapshot();
+        this.radio.claim(agent.id, state.intrusionConfirmed && (state.mode === 'search' || state.mode === 'panic') ? state.searchArea : null, this.tick);
+      }
+    }
     if (this.agents.some(agent => agent.sensorState().guard === this.player)) {
       this.status = 'caught'; this.addLog('player', 'A guard caught you.');
     } else if (this.hasObjective && this.player === this.level.exit) {

@@ -9,6 +9,11 @@ export type SearchArea = Readonly<{ name: string; cells: readonly Cell[]; entran
 /** Sequential area coverage; only actual empty visual observations mark tiles checked. */
 export class RoomSearch {
   private route: Cell[] = [];
+  private avoided = new Set<string>();
+  setClaims(areas: readonly string[]): void {
+    this.avoided = new Set(areas);
+    if (this.active && this.avoided.has(this.active.name) && this.areas.some(a => !this.avoided.has(a.name) && a.cells.some(c => this.reachable.has(c) && !this.checked.has(c)))) this.interrupt();
+  }
   private plannedArea: SearchArea | undefined;
   private destination: Cell | null = null;
   private looking = 0;
@@ -69,7 +74,9 @@ export class RoomSearch {
       this.active = undefined;
     }
     if (!this.active || !unchecked(this.active).length) {
-      this.active = this.areas.filter(area => unchecked(area).length).map(area => {
+      const available = this.areas.filter(area => unchecked(area).length);
+      const unclaimed = available.filter(area => !this.avoided.has(area.name));
+      this.active = (unclaimed.length ? unclaimed : available).map(area => {
         const cells = unchecked(area);
         const mass = cells.reduce((sum, cell) => sum + belief[cell], 0);
         return { area, score: (mass + .001 * cells.length) / (1 + Math.min(...cells.map(c => distance[c]))) };

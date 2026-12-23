@@ -77,3 +77,18 @@ Played the default two-guard mission through the actual UI with gradual detectio
 - Completed extraction at tick 79. No captured browser runtime errors or warnings. No implementation fix was needed.
 
 This verifies tick-by-tick reacquisition and the rendered cone states, not subjective real-time difficulty.
+
+# v0.4 radio-alert gating browser playtest
+
+Played a complete mission through the actual browser UI, with radio and gradual detection enabled. Used keyboard movement and single-step controls, disabling automatic interval scheduling only in the test tab. Guard beliefs, thresholds, and perception were not overridden.
+
+- No reports during the initial patrol. At tick 33, A heard footsteps and investigated at 50.78% suspicion with zero pending reports and no radio badge.
+- At tick 34, A reached 95.45% suspicion from further local evidence, sent one possible-intruder report, and displayed Sending… while standing still through tick 36. Continued evidence at ticks 35–36 did not queue repeated suspicion calls.
+- B received that report at tick 37, displayed Receiving…, and investigated at 49.11% suspicion without confirming intrusion. Its receiving pause lasted through tick 39.
+- A visually confirmed the player at tick 37 and sent a separate confirmation alert. B received it at tick 40 and became confirmed. The eight-tick pause cooldown prevented these closely spaced escalation messages from extending the pauses indefinitely.
+- A's theft discovery at tick 57 produced a theft alert received by B at tick 60. B's own first visual confirmation at tick 65 produced an alert received by A at tick 68.
+- The full run produced those four received reports only: one possible-intruder call, two first-sighting calls, and one theft call. Repeated footsteps and subsequent visual reacquisitions did not generate more calls.
+- Completed extraction at tick 80 after a 22-tick opening wait. Restart cleared radio history and confirmation. Replayed to tick 37 and visually inspected both sending/receiving badges and the receiver's sidebar report.
+- No captured browser runtime errors or warnings. No implementation fix was needed. Latest automated validation: 94 tests, TypeScript, and production build pass.
+
+This checks tick-by-tick behaviour and UI feedback. Suspicion rearming after calming below 25% is covered by automated tests; subjective real-time difficulty remains for human playtesting.

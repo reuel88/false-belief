@@ -30,6 +30,21 @@ Implemented in v0.2: stronger footstep hearing, separate suspicion, valid-throw 
 - [ ] Explore fleeing, hiding, calling for help, and erratic searches as readable fear responses.
 - [ ] Explore extreme panic or mistaken identity leading to attacks on friendly guards, with clear telegraphing and appropriate friendly-unit mechanics.
 - [ ] Let players deliberately create frightening glimpses and test whether those tactics are understandable and fun.
-- [ ] Test fear decay, recovery, guard independence, and correlated-evidence handling before adding communication.
+- [ ] Test fear decay, recovery, guard independence, and correlated-evidence handling alongside communication; fear-specific report semantics remain future work.
 
 The gradual-detection experiment supplies uncertain glimpse observations as a foundation. Fear, personality traits, fleeing, and friendly-fire behaviours are not implemented yet.
+
+
+## v0.4 — Communication and trust
+
+- [x] Delayed radio reports with source, observation time, and reliability.
+- [x] Gate calls behind accumulated suspicion or confirmation; suppress repeated alerts until meaningful escalation or a new suspicion episode.
+- [x] Per-receiver trust weights and a confirmation threshold; reported locations stay uncertain.
+- [x] Evidence provenance, duplicate suppression, and protection against report loops.
+- [x] Shared room-search claims with delay, expiry, release, and conflict resolution.
+- [x] Sidebar radio toggle, report details, room claims, and visible receipt feedback.
+- [x] Regression coverage for communication and a complete mission with radio enabled.
+- [ ] Human playtest: are radio alerts and coordinated room searches readable and fair?
+- [ ] Tune report delay, trust, and search-claim duration against sneak/distraction strategies.
+
+Radio defaults to on. Trust is configurable but fixed; adaptive trust and personality-based interpretation remain future extensions.

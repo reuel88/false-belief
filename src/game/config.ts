@@ -1,5 +1,16 @@
 /** Modelling assumptions, intentionally adjustable for playtesting. */
 export const AI = {
+  radioDelayTicks: 3,
+  radioPauseTicks: 3,
+  radioPauseCooldown: 8,
+  radioIndicatorTicks: 6,
+  radioMaxAge: 20,
+  radioTrust: 0.85,
+  radioReliability: 0.9,
+  radioConfirmThreshold: 0.7,
+  radioSuspicionThreshold: 0.8,
+  radioClaimRefresh: 12,
+  radioClaimLifetime: 36,
   detectionTilesPerTick: 1,
   detectionFadePerTick: 2,
   glimpseLocationLikelihood: 0.7,
