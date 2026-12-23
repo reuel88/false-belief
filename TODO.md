@@ -8,6 +8,7 @@ Player feedback: it currently feels possible to play without using sneaking or d
 - [x] Improve the trade-off between walking and sneaking. Silence should offer a clear advantage in risky areas that justifies slower movement.
 - [ ] Improve distraction usefulness. A well-placed throw should create a readable opportunity to cross a guarded route, reach the objective, or escape a search.
 - [x] Make ability feedback clearer: show when the player is sneaking, where a throw can land, and when the guard hears and investigates a sound.
+- [x] Slow calm, unconfirmed patrol travel to one tile every four ticks while preserving investigation, chase, and search urgency.
 - [ ] Tune the level to introduce safe opportunities to learn each ability, followed by situations where combining them is rewarding. Preserve multiple viable approaches rather than forcing scripted ability use.
 - [ ] Compare walk-only, sneak-heavy, and distraction-assisted playthroughs. Verify that deliberate ability use improves the player's options and success rate.
 
@@ -93,3 +94,17 @@ Radio defaults to on. Trust is configurable but fixed; v0.6 adds personality def
 - [ ] Human playtest: are anticipation and deliberate reversals readable and fair? Matched browser replay changed beliefs but kept the same planned room-search route.
 - [ ] Compare sneak/distraction strategies with prediction enabled and disabled; tune likelihoods and forgetting.
 - [ ] Explore joint intent/location filtering, learned routes, and information-gain search only if playtesting supports the added complexity.
+
+
+## v0.8 — Emergent deception
+
+- [x] Timed distractions with visible countdowns, spent devices, and independent sound identities.
+- [x] Combine observed environmental traces with nearby noises to support a plausible false lead.
+- [x] Track uncertain, corroborated, checked-empty, and contradicted sound leads per guard.
+- [x] Recognise spent devices only through close visual inspection and temporarily distrust later clangs.
+- [x] Preserve direct sight priority, permanent alerts, and hidden-player isolation.
+- [x] Sidebar evidence history, delay control, and default-on comparison toggle.
+- [x] Regression coverage and complete extraction with a delayed distraction heard by guards.
+- [ ] Browser/human playtest: compare isolated throws with staged clues and delayed escapes.
+- [ ] Tune influence weights, recognition distance, memory windows, and countdown readability.
+- [ ] Consider disarming visible armed devices or richer competing explanations after playtesting.

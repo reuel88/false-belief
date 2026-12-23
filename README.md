@@ -1,6 +1,6 @@
 # False Belief
 
-Current version: **v0.7 — player behaviour prediction**. The default browser mission has two guards, A and B. Use **Inspect guard** in the sidebar to switch the probability heatmap, patrol route, target, search intent, suspicion, and evidence log. Both guards and both vision fields remain visible; the selected guard has a gold outline.
+Current version: **v0.8 — emergent deception**. The default browser mission has two guards, A and B. Use **Inspect guard** in the sidebar to switch the probability heatmap, patrol route, target, search intent, suspicion, and evidence log. Both guards and both vision fields remain visible; the selected guard has a gold outline.
 
 A 2D top-down stealth game prototype about manipulating a guard's beliefs. Its first purpose is to make Bayesian reasoning observable and testable, not to create polished graphics.
 
@@ -152,7 +152,7 @@ Step ripples: each successful walking step emits a gold expanding ring, clipped 
 
 Guard reactions appear above the guard: gold **?** for a heard sound, red **!** for visual contact, and red **!!** for discovering the theft. Badges follow the guard without rotating and last six simulation ticks (1.32 seconds), freezing on pause. Fresh reports refresh sound/sight badges; theft discovery remains visible for its full duration. They are driven by actual perception reports, not every player-generated noise, and remain visible when debug sound overlays are disabled.
 
-For A/B playtesting, the sidebar **Audible sneaking (3 tiles)** checkbox switches sneaking between silent and three-tile graph-distance hearing (default). The next successful step uses the chosen setting, including while single-stepping. Walking remains seven tiles and sneaking remains half-speed. Audible sneaking emits an actual footstep observation and a gold three-tile ripple; silent sneaking keeps the tiny dashed movement ripple. Existing ripples keep their original range, and toggling off does not erase evidence the guard already heard. The preference survives mission restart, but resets to enabled on page reload. Sound overlays can be hidden independently without changing hearing.
+The sidebar now uses a **Sneaking sound** slider from 0–15 tiles instead of an audible-sneaking checkbox. Set it to 0 for silent movement with a faint dashed ripple; positive values produce footsteps and a gold ripple at the selected range. Sneaking remains half speed. The setting applies to the next successful step, survives restart, and defaults to 3 on reload. Existing ripples and previously heard evidence remain unchanged.
 
 Sound after pursuit: when visual contact is lost, new audible evidence continues to correct the predicted location belief. It also queues a destination reassessment that survives the sound's one-tick lifetime, with a two-tick retarget cooldown. The evidence log reports whether the new utility calculation changed the destination or retained it. Direct vision remains authoritative while the player is visible; a clang does not automatically override a recent confirmed location. Queued reassessment never reapplies old sound evidence.
 
@@ -290,7 +290,7 @@ Simulation coverage checks differing decisions from identical beliefs, personali
 
 The sidebar's **Sound passes through walls** toggle defaults to on in the browser. Footsteps and distractions use straight-line circular hearing distance through walls and doors. Footstep rings draw uninterrupted circles, and the guard's sound-location inference uses the same distance rule. Turn it off to restore floor-path hearing around walls. Vision remains blocked by walls and closed doors.
 
-Separate sliders adjust walking, sneaking, and distraction hearing distance from 1–15 tiles (defaults 7, 3, and 9). The distraction slider changes hearing range, not throw range. Silent sneaking remains silent when Audible sneaking is off. Changes affect new sounds immediately, persist on restart, and reset on reload. Existing ripples retain the settings of their original step.
+Separate sliders adjust walking and distraction hearing distance from 1–15 tiles, and sneaking from 0–15 tiles (defaults 5, 3, and 9). The distraction slider changes hearing range, not throw range. Set sneaking to 0 for silence; there is no separate audible-sneaking checkbox. Changes affect new sounds immediately, persist on restart, and reset on reload. Existing ripples retain the settings of their original step.
 
 
 ## v0.7 — Player behaviour prediction
@@ -308,3 +308,44 @@ Turning prediction off restores the original unbiased movement transition. Switc
 This is an approximate factorized intent/location model with fixed likelihood weights and decaying movement counts, not a full joint HMM or POMDP planner. It does not identify player personalities, learn routes across missions, share learned habits over radio, or compute expected information gain. Those remain optional research extensions rather than dependencies.
 
 Tests cover intent learning, waiting, heading expiry, changing tactics, impossible movement, reacquisition gaps, misleading sounds, local versus reported theft, hidden-data isolation, normalization, toggle reset, changed search destinations, guard independence, and complete extraction with all current default experiments enabled. Browser playtesting on 2026-12-24 verified observed movement/waiting, no learning from sounds or glimpses, independent guard histories, fading direction confidence, toggle/reset behaviour, delayed theft knowledge, and a full extraction at tick 66. A matched on/off replay changed location probabilities but retained the same room-search route; the visible effect can be subtle while guards finish planned room checks. Human difficulty and readability tuning remains open.
+
+
+## v0.8 — Emergent deception
+
+Use **Next distraction delay** in the sidebar to choose immediate sound or a delay of 1–12 simulation ticks. Aim and throw as before, then leave while the timer runs. Gold squares show armed devices and remaining ticks; grey squares show spent devices. Inventory is consumed at placement. Timers stop while paused, use the normal slowed simulation while aiming, and fire once. Sound distance and wall settings apply when the device fires; an emitted wave retains those settings. Multiple timers can fire on the same tick with separate waves and event identities.
+
+The default-on **Compare clues and recognise diversions** experiment gives each guard its own short evidence history:
+
+- An isolated clang is uncertain and has 70% of the original sound influence.
+- An independently observed disturbed object within three floor steps and twelve ticks supports the noise, raising its influence to 95%. Try combining a moved case or opened door with a delayed distraction nearby.
+- Seeing an old sound location empty marks it checked; two such leads within 24 ticks reduce later clang influence to 45%. An empty check is not proof of a trick: the player might have left.
+- A guard recognises a spent device only within two tiles and actual line of sight. This resolves its matching sound as a diversion and lowers later clang influence to 30% for 80 ticks. The matching sound receives 15% influence if heard on the discovery tick.
+- Seeing the player elsewhere while a clang sounds resolves that competing lead as a diversion. Direct sight still controls pursuit. Footstep evidence retains its normal influence.
+
+These weights affect both uncertain intrusion evidence and the sound's location correction. They are game-design weights, not calibrated probabilities that an event is fake. Nearby corroboration can outweigh distrust, giving combined deception more value than repeating isolated throws. Sight and theft confirmations remain permanent; finding a decoy never tells the guard where the hidden player went. Spent-device radio reports can raise suspicion but do not inject a current player location. Guards do not share learned distrust over radio.
+
+The **Conflicting evidence** section shows unverified, supported, checked-empty, and diversion leads. Histories hold at most six clangs for 40 ticks. Device recognition is deduplicated per guard; repeatedly seeing the same device does not renew distrust. Only spent devices are inspected in this version. Restoring an environmental object before discovery still removes its current clue, allowing staged evidence to be combined with the existing lamps, doors, and movable cases.
+
+Turning comparison off restores the original sound interpretation and disables new device recognition, while physical timers keep running. Switching clears the comparison memory next tick without clearing existing location beliefs or confirmed alerts. Already inspected devices are not rediscovered on a mode switch. Restart clears world devices and guard histories while retaining the delay and toggle choices. Browser defaults enable the experiment; legacy headless fixtures opt in using `deceptionEnabled:true`.
+
+Regression coverage includes exact timer firing, inventory, invalid throws, simultaneous devices, sound provenance through gradual detection, line-of-sight discovery, corroboration, conflicting sight, empty checks, distrust recovery, non-spatial radio reports, guard independence, and full extraction after an audible delayed distraction. Browser playtesting and human difficulty tuning of v0.8 remain pending.
+
+
+### Calm patrol movement
+
+A guard on patrol with no confirmed intrusion and suspicion below 25% moves one tile every **4 ticks** (about 0.88 seconds at normal speed), instead of every 2 ticks. Existing waypoint stops, look-around behaviour, and personality inspection durations remain intact. The activity label identifies calm patrol movement.
+
+Investigation, suspicious patrol, and confirmed search retain the 2-tick travel cadence. Chase and theft panic retain their faster movement; radio use, door actions, and inspection pauses still stop movement as before. Light-maintenance travel also keeps its existing cadence. Once an intrusion is confirmed, that guard cannot return to calm patrol speed. Timed extraction regressions use updated routes for the slower patrol rhythm.
+
+Browser checks on 2026-12-24 confirmed both calm guards move at ticks 4, 8, and subsequent four-tick intervals between stops; their personality-specific look-around pauses remain. A heard step switched Guard A to two-tick investigation travel, with door-opening pauses preserved. Walking defaults to 5 tiles and its ring reaches a five-tile radius. The sneaking slider supports 0, 1, and 15; zero produces no hearing evidence and a dashed ripple, while positive settings produce gold ripples and a sufficiently loud step alerts the guard. The removed audible-sneaking checkbox is absent, and the range survives restart. No console errors were observed.
+
+### Sweeping guard vision
+
+Guards now turn their actual viewing direction gradually: at most 45° per tick during patrol, investigation, and ordinary search, or 90° during chase and theft panic. At normal speed, a calm about-face takes four ticks (0.88 seconds), passing through diagonal directions. Sounds, movement, maintenance, and look-around actions all use the same turn limit. Movement remains independent of facing.
+
+Vision rendering, detection, and empty-space observations use the actual facing, never the intended destination of a turn. Patrol and room inspections wait until the guard faces each inspection direction before counting its observation dwell; turning therefore adds time to those stops. Tests cover intermediate bearings, sensing during a turn, shortest-path turns, inspection dwell, and updated full extraction routes. Browser playtesting verified both guards’ intermediate bearings in stepped and real-time play, plus a full extraction at tick 107; see PLAYTEST.md. Walking sound defaults to 5 tiles and sneaking to 1 tile.
+
+
+### Slower radio calls and quieter walking
+
+Radio transmission and report delivery now take 6 ticks (1.32 seconds at normal speed). Sending and receiving each hold the guard stationary for 6 ticks, with the radio indicator visible. Reports reach teammates only after the transmission delay. Existing suspicion/confirmation thresholds and the protection against indefinitely extended pauses are unchanged. Walking sound now defaults to 3 tiles; sneaking remains at 1 tile. The sidebar describes the configured radio timing. Automated tests cover delayed delivery, stationary calls, indicators, and complete extraction routes; browser playtesting verified six-tick sending/receiving holds, six-tick delivery, the three-tile walking ripple, and successful extraction at tick 107 (see PLAYTEST.md).

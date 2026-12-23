@@ -1,5 +1,7 @@
 /** Modelling assumptions, intentionally adjustable for playtesting. */
 export const AI = {
+  turnDegrees: 45,
+  urgentTurnDegrees: 90,
   lightInspectionTicks: 3,
   doorOpenTicks: 2,
   doorCloseTicks: 2,
@@ -9,8 +11,8 @@ export const AI = {
   environmentPresenceLikelihood: 0.65,
   ambientEnvironmentLikelihood: 0.3,
   environmentLocationWeight: 0.2,
-  radioDelayTicks: 3,
-  radioPauseTicks: 3,
+  radioDelayTicks: 6,
+  radioPauseTicks: 6,
   radioPauseCooldown: 8,
   radioIndicatorTicks: 6,
   radioMaxAge: 20,

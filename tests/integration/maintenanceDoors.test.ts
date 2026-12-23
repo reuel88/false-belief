@@ -44,7 +44,7 @@ test('guards stop to open a door and continue their patrol through it',()=>{
   const game=new Game(createGuardController(),mission);
   try {
     let state=game.snapshot();const opening:number[]=[];
-    for(let tick=1;tick<=10;tick++) {
+    for(let tick=1;tick<=12;tick++) {
       const before=state.guard;state=game.step();
       if(state.environmentActivity==='Opening door…') {opening.push(tick);assert.equal(state.guard,before);}
       if(state.closedDoors.has(door.cell))assert.notEqual(state.guard,door.cell);
@@ -155,7 +155,7 @@ test('interactive mission supports extraction and remains independent of guard i
     let state=a.snapshot();let opened=0;
     for(let tick=0;tick<160&&state.status==='playing';tick++) {
       let input={};
-      if(tick>=25) {
+      if(tick>=44) {
         const next=mission.grid.nextStep(state.player,state.hasObjective?mission.exit:mission.objective);
         const door=state.fixtures.find(f=>f.kind==='door'&&f.cell===next&&!f.changed);
         if(door){input={interact:door.id};opened++;}
@@ -165,7 +165,7 @@ test('interactive mission supports extraction and remains independent of guard i
       assert.deepEqual(state.fixtures,other.fixtures);
       for(const guard of state.guards)assert.deepEqual(guard,other.guards.find(g=>g.id===guard.id));
     }
-    assert.equal(state.status,'won');assert.equal(state.tick,86);assert.equal(opened,3);
+    assert.equal(state.status,'won');assert.equal(state.tick,105);assert.equal(opened,3);
     assert.ok(state.log.some(e=>e.text.includes('Guard A opened')));
     assert.ok(state.log.some(e=>e.text.includes('Guard B opened')));
   } finally {a.dispose();b.dispose();}

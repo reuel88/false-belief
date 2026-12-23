@@ -4,13 +4,13 @@ import type { NoiseKind } from './belief.ts';
 import type { Cell, Grid, Vector } from './grid.ts';
 import { RULES } from './level.ts';
 
-export type Sound = Readonly<{ source: Cell; kind: NoiseKind; range?: number }>;
+export type Sound = Readonly<{ source: Cell; kind: NoiseKind; range?: number; eventId?: string; throughWalls?: boolean }>;
 export type Evidence = Readonly<{ id: string; tick: number; sensor: 'guard-vision' | 'guard-hearing' }> & (
   | Readonly<{ type: 'theft'; cell: Cell }>
-  | Readonly<{ type: 'environment'; cell: Cell; kind: 'disabled-light' | 'moved-object' | 'opened-door'; name: string; fixtureId?: string; occurrences?: number }>
+  | Readonly<{ type: 'environment'; cell: Cell; kind: 'disabled-light' | 'moved-object' | 'opened-door' | 'spent-decoy'; name: string; fixtureId?: string; occurrences?: number; soundId?: string }>
   | Readonly<{ type: 'glimpse'; cells: readonly Cell[] }>
   | Readonly<{ type: 'sight'; cell: Cell }>
-  | Readonly<{ type: 'sound'; source: Cell; category: 'footstep' | 'clang'; throughWalls?: boolean }>
+  | Readonly<{ type: 'sound'; source: Cell; category: 'footstep' | 'clang'; throughWalls?: boolean; eventId?: string }>
   | Readonly<{ type: 'empty'; cells: ReadonlySet<Cell> }>
 );
 export type Observation = Readonly<{
@@ -35,12 +35,12 @@ export function perceive(grid: Grid, guard: Cell, facing: Vector, player: Cell, 
     const candidates = [heard.source, ...grid.neighbours[heard.source]];
     const source = distance[heard.source] <= 2 || random() < 0.65
       ? heard.source : candidates[Math.floor(random() * candidates.length)];
-    report = { source, kind: heard.kind };
+    report = { source, kind: heard.kind, ...(heard.eventId ? {eventId:heard.eventId} : {}), ...(throughWalls ? {throughWalls:true} : {}) };
   }
   const evidence: Evidence[] = visible.has(player)
     ? [{ id: `${tick}:vision`, tick, sensor: 'guard-vision', type: 'sight', cell: player }]
     : [
-      ...(report ? [{ id: `${tick}:hearing`, tick, sensor: 'guard-hearing' as const, type: 'sound' as const, source: report.source, ...(throughWalls ? {throughWalls:true} : {}), category: report.kind === 'decoy' ? 'clang' as const : 'footstep' as const }] : []),
+      ...(report ? [{ id: `${tick}:hearing`, tick, sensor: 'guard-hearing' as const, type: 'sound' as const, source: report.source, ...(report.eventId ? {eventId:report.eventId} : {}), ...(throughWalls ? {throughWalls:true} : {}), category: report.kind === 'decoy' ? 'clang' as const : 'footstep' as const }] : []),
       { id: `${tick}:vision`, tick, sensor: 'guard-vision', type: 'empty', cells: visible },
     ];
   if (objective?.missing && !objective.discovered && grid.visibleFrom(guard, facing, RULES.visionRange, blocked).has(objective.cell)) {

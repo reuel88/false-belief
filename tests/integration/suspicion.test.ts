@@ -79,7 +79,8 @@ test('collecting unseen data does not alert guard; later inspection does', () =>
     assert.equal(collected.hasObjective,true); assert.equal(collected.theftKnown,false);
     game.step({move:{x:-1,y:0},sneak:true});
     game.step({move:{x:-1,y:0},sneak:true});
-    const discovered=game.step();
+    let discovered=game.step();
+    for(let tick=0;tick<12&&!discovered.theftKnown;tick++)discovered=game.step();
     assert.equal(discovered.theftKnown,true);
     assert.equal(discovered.mode,'chase'); // The player is also visible on this scan: sight takes priority.
     assert.equal(discovered.lastConfirmed,discovered.player);
@@ -92,7 +93,7 @@ test('audible sneaking toggle changes hearing and ripple range without changing 
   const audible = new Game(createGuardController(),level), silent = new Game(createGuardController(),level);
   try {
     audible.step(); silent.step();
-    const on = audible.step({move:{x:1,y:0},sneak:true,audibleSneaking:true});
+    const on = audible.step({move:{x:1,y:0},sneak:true,audibleSneaking:true,sneakRange:3});
     const off = silent.step({move:{x:1,y:0},sneak:true,audibleSneaking:false});
     assert.equal(on.player,off.player);
     assert.equal(on.reaction?.kind,'sound'); assert.equal(off.reaction,null);

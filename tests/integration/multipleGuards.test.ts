@@ -83,13 +83,13 @@ test('the two-guard mission has a complete deterministic extraction route',()=>{
   const game=make(MULTI_GUARD_LEVEL);
   try {
     let state=game.snapshot();
-    for(let tick=0;tick<61;tick++)state=game.step();
+    for(let tick=0;tick<44;tick++)state=game.step();
     const {grid,objective,exit}=MULTI_GUARD_LEVEL;
     for(let tick=0;tick<200&&state.status==='playing';tick++) {
       const a=grid.point(state.player),b=grid.point(grid.nextStep(state.player,state.hasObjective?exit:objective));
       state=game.step({move:{x:b.x-a.x,y:b.y-a.y}});
     }
-    assert.equal(state.status,'won'); assert.equal(state.tick,119);
+    assert.equal(state.status,'won'); assert.equal(state.tick,102);
   } finally {game.dispose();}
 });
 

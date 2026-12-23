@@ -134,3 +134,25 @@ Used actual keyboard movement, single-step controls, nearby door buttons, guard 
 - No captured runtime errors, warnings, or marker/crosshair validation failures. No implementation fix was needed.
 
 This verifies rendering and UI behaviour with deterministic single-step play, not subjective real-time readability under pressure.
+
+# Sweeping vision and sound defaults — 2026-12-24
+
+Used the browser UI, actual keyboard movement, nearby door buttons, and Pause/Step controls; no simulation state was injected.
+
+- Tracked both rendered guard bearings for 75 patrol ticks. Both turned through diagonals in steps no larger than 45°. Guard B's about-face at ticks 20–23 passed down-left, left, up-left, then up. Visually checked the rendered vision tiles against the guard direction.
+- Observed normal real-time playback as well: both guards turned through intermediate bearings and held inspection directions before moving onward. Rotation remains tick-based, rather than continuously animated between ticks.
+- Completed a full extraction at tick 107 with the default experiments enabled, using a 46-tick opening wait. Both guards investigated sounds, chased, and entered panic; A also entered search. Across this run, each guard's largest ordinary turn was 45°, and its largest chase/panic turn was 90°.
+- Fresh load and restart showed Walking sound 5 and Sneaking sound 1. Walking and sneak movement emitted separate gold ripples scaled to their respective ranges, and Shift still toggled sneaking.
+- No runtime errors were shown in the browser diagnostics. No cone fix was needed during this playtest.
+
+# Slower radio and walking sound — 2026-12-24
+
+Browser checks used normal keyboard movement, nearby door buttons, and paused single-step controls. No simulation state was injected.
+
+- Fresh load and restart show walking sound 3 tiles and sneaking sound 1 tile. Sidebar radio help shows six ticks / approximately 1.3 seconds.
+- A single walking step produced a gold ripple expanding to 96 SVG units, exactly three 32-unit tiles, over its five displayed frames.
+- Guard A sent a possible-intruder report at tick 64, remained at (12,8) with Sending visible through tick 69, then resumed movement at tick 70. Guard B remained on patrol until receiving that report at tick 70: a six-tick delivery delay.
+- In an isolated receiving check, the player stopped at (13,4) after tick 68. Guard B remained at (19,6), with Receiving and the stationary radio activity shown, for ticks 70–75. At tick 76 the badge cleared and B moved to (19,5).
+- The full route completed extraction at tick 107. B's reports from ticks 73, 77, and 78 arrived at A at ticks 79, 83, and 84 respectively. Overlapping calls retain the existing cooldown behavior; they do not indefinitely extend a stationary pause.
+- An earlier receiving check stopped the player too close to A and ended in capture at tick 74; terminal frames were excluded from timing checks. The repeated check above completed the receiving pause while the mission remained active.
+- No runtime errors were shown in browser diagnostics. No implementation changes were needed. These timing checks use simulation steps; subjective real-time pacing remains a playtesting preference.

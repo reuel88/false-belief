@@ -44,7 +44,7 @@ test('default level can be completed with the actual XState actor', () => {
   try {
     const { grid, objective, exit } = game.level;
     let state = game.snapshot();
-    for (let i = 0; i < 30; i++) state = game.step();
+    for (let i = 0; i < 54; i++) state = game.step();
     for (let i = 0; i < 200 && state.status === 'playing'; i++) {
       const next = grid.nextStep(state.player, state.hasObjective ? exit : objective);
       const a = grid.point(state.player), b = grid.point(next);
@@ -89,8 +89,9 @@ test('heard sound turns guard toward its perceived origin, with vision updating 
   try {
     const heard = game.step({decoy:at(2,1)});
     assert.equal(heard.reaction?.kind,'sound');
-    assert.deepEqual(heard.facing,{x:-1,y:0});
-    assert.ok(heard.visible.has(at(2,1)));
+    assert.ok(Math.abs(heard.facing.x-Math.SQRT1_2)<1e-9);
+    assert.ok(Math.abs(heard.facing.y-Math.SQRT1_2)<1e-9);
+    assert.equal(heard.visible.has(at(2,1)),false);
     assert.equal(heard.lastConfirmed,null);
   } finally {game.dispose();}
 });

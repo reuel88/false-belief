@@ -5,7 +5,7 @@ import type { Evidence, Observation } from './perception.ts';
 export type ReportKind = 'sight' | 'glimpse' | 'sound' | 'theft' | 'suspicion';
 export type RadioReport = Readonly<{
   id: string; sourceId: string; observedAt: number; deliverAt: number;
-  historical?: boolean;
+  historical?: boolean; nonSpatial?: boolean;
   reliability: number; kind: ReportKind; cells: readonly Cell[];
 }>;
 export type SearchClaim = Readonly<{ sourceId: string; area: string | null; sentAt: number; deliverAt: number; expiresAt: number }>;
@@ -15,7 +15,7 @@ export type RadioDelivery = Readonly<{ reports: readonly RadioReport[]; claims: 
 export function evidenceRoot(sourceId: string, evidence: Evidence): string {
   if (evidence.type === 'environment') return evidence.id;
   if (evidence.type === 'theft') return 'objective:missing';
-  if (evidence.type === 'sound') return `${evidence.tick}:sound:${evidence.category}`;
+  if (evidence.type === 'sound') return evidence.eventId ?? `${evidence.tick}:sound:${evidence.category}`;
   if (evidence.type === 'sight') return `${evidence.tick}:sight:${evidence.cell}`;
   return `${sourceId}:${evidence.id}`;
 }
@@ -52,7 +52,7 @@ export class RadioNetwork {
     if (kind === 'sight' || kind === 'theft') this.confirmed.add(sourceId);
     else this.suspected.add(sourceId);
     this.reports.push({ id: evidenceRoot(sourceId,evidence), sourceId, observedAt: evidence.tick,
-      deliverAt: tick + AI.radioDelayTicks, reliability, kind, historical: evidence.type === 'environment',
+      deliverAt: tick + AI.radioDelayTicks, reliability, kind, historical: evidence.type === 'environment', ...(evidence.type==='environment' && evidence.kind==='spent-decoy' ? {nonSpatial:true} : {}),
       cells: evidence.type === 'glimpse' ? [...evidence.cells] : [evidence.type === 'sound' ? evidence.source : evidence.cell] });
     return true;
   }

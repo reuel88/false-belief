@@ -1,3 +1,4 @@
+import { facingMatches } from './turning.ts';
 import type { Vector } from './grid.ts';
 
 /** Short, deterministic left/right inspection. Sensors observe each facing next tick. */
@@ -11,11 +12,14 @@ export class LookAround {
     this.age = 0; this.duration = duration; this.forward = { ...facing }; this.label = label;
   }
   cancel(): void { this.label = null; }
-  step(): { hold: boolean; facing?: Vector; label: string | null } {
+  step(currentFacing: Vector): { hold: boolean; facing?: Vector; label: string | null } {
     if (!this.label) return { hold: false, label: null };
     if (this.age >= this.duration) { this.cancel(); return { hold: false, label: null }; }
-    const phase = Math.min(2, Math.floor(this.age++ * 3 / this.duration));
+    const phase = Math.min(2, Math.floor(this.age * 3 / this.duration));
     const { x, y } = this.forward;
-    return { hold: true, label: this.label, facing: phase === 0 ? { x: y, y: -x } : phase === 1 ? { x: -y, y: x } : { x, y } };
+    const facing = phase === 0 ? { x: y, y: -x } : phase === 1 ? { x: -y, y: x } : { x, y };
+    // Count time spent observing this direction, not time spent turning toward it.
+    if (facingMatches(currentFacing, facing)) this.age++;
+    return { hold: true, label: this.label, facing };
   }
 }

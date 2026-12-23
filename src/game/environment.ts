@@ -5,7 +5,7 @@ export type Fixture = Readonly<{
   id: string; name: string; cell: Cell;
 } & ({ kind: 'light'; radius: number } | { kind: 'case'; movedCell: Cell } | { kind: 'door' })>;
 export type FixtureState = Fixture & Readonly<{ changed: boolean; revision: number; position: Cell; changedBy: string | null }>;
-export type EnvironmentalClue = Readonly<{ id: string; cell: Cell; kind: 'disabled-light' | 'moved-object' | 'opened-door'; name: string; fixtureId: string; occurrences?: number }>;
+export type EnvironmentalClue = Readonly<{ id: string; cell: Cell; kind: 'disabled-light' | 'moved-object' | 'opened-door' | 'spent-decoy'; name: string; fixtureId: string; occurrences?: number; soundId?: string }>;
 export type GuardEnvironmentActions = Readonly<{
   doorAt: (cell: Cell) => Readonly<{ id: string; name: string }> | undefined;
   doorState?: (cell: Cell) => Readonly<{id: string; open: boolean}> | undefined;

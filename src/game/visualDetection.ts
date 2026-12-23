@@ -41,7 +41,7 @@ export class VisualDetection {
     const cells = [raw.seen, ...grid.neighbours[raw.seen]];
     const evidence = raw.evidence.filter(e => e.type !== 'sight');
     if (!this.contact) evidence.push({ id: `${tick}:glimpse`, tick, sensor: 'guard-vision', type: 'glimpse', cells });
-    if (raw.heard) evidence.push({ id: `${tick}:hearing`, tick, sensor: 'guard-hearing', type: 'sound', source: raw.heard.source, category: raw.heard.kind === 'decoy' ? 'clang' : 'footstep' });
+    if (raw.heard) evidence.push({ id: `${tick}:hearing`, tick, sensor: 'guard-hearing', type: 'sound', source: raw.heard.source, ...(raw.heard.eventId ? {eventId:raw.heard.eventId} : {}), ...(raw.heard.throughWalls ? {throughWalls:true} : {}), category: raw.heard.kind === 'decoy' ? 'clang' : 'footstep' });
     evidence.push({ id: `${tick}:empty`, tick, sensor: 'guard-vision', type: 'empty', cells: new Set([...raw.visible].filter(c => !cells.includes(c))) });
     this.contact = true;
     return { ...raw, seen: null, acquiring: true, evidence };

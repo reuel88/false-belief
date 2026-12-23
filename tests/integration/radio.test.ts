@@ -23,9 +23,9 @@ test('radio delays delivery, reports confirmation once across reacquisitions, an
   const radio=new RadioNetwork();
   const sight:Observation={...empty,seen:at(4,1),evidence:[{id:'1:vision',tick:1,sensor:'guard-vision',type:'sight',cell:at(4,1)}]};
   radio.publish('A',sight,1,.9); radio.publish('A',sight,2,.9);
-  assert.equal(radio.pending,1);assert.equal(radio.take(3).reports.length,0);
-  assert.equal(radio.take(4).reports.length,1);assert.equal(radio.take(5).reports.length,0);
-  radio.publish('A',empty,5,.9);radio.publish('A',{...sight,evidence:[{...sight.evidence[0],tick:6,id:'6:vision'}]},6,.9);
+  assert.equal(radio.pending,1);assert.equal(radio.take(6).reports.length,0);
+  assert.equal(radio.take(7).reports.length,1);assert.equal(radio.take(8).reports.length,0);
+  radio.publish('A',empty,9,.9);radio.publish('A',{...sight,evidence:[{...sight.evidence[0],tick:10,id:'10:vision'}]},10,.9);
   assert.equal(radio.pending,0); radio.clear();assert.equal(radio.take(20).reports.length,0);
 });
 
@@ -100,7 +100,7 @@ test('room claims avoid a teammate area, expire, and release without claiming it
   } finally {guard.dispose();}
 });
 
-test('game delivers reports after three ticks across walls, with no sight, and radio off prevents delivery',()=>{
+test('game delivers reports after six ticks across walls, with no sight, and radio off prevents delivery',()=>{
   const mission:Level={...level,guards:[
     {id:'A',name:'A',spawn:at(1,1),facing:{x:1,y:0},patrol:[at(5,1)]},
     {id:'B',name:'B',spawn:at(8,3),facing:{x:1,y:0},patrol:[at(10,3)]},
@@ -108,11 +108,11 @@ test('game delivers reports after three ticks across walls, with no sight, and r
   const make=()=>new Game([createGuardController(),createGuardController()],mission);
   const on=make(),off=make();
   try {
-    for(let tick=1;tick<=4;tick++) {
+    for(let tick=1;tick<=7;tick++) {
       const input={gradualDetection:false,move:{x:0,y:tick===1?1:0}};
       const active=on.step(input),silent=off.step({...input,radioEnabled:false});
       assert.equal(silent.guards[1].intrusionConfirmed,false);
-      assert.equal(active.guards[1].intrusionConfirmed,tick===4);
+      assert.equal(active.guards[1].intrusionConfirmed,tick===7);
     }
     assert.equal(on.snapshot().guards[1].lastConfirmed,null);
     assert.notEqual(on.snapshot().guards[1].mode,'chase');
@@ -147,7 +147,7 @@ test('radio simulation is guard-order independent and fresh games clear communic
     for(let tick=0;tick<100&&state.status==='playing';tick++) {
       const g=MULTI_GUARD_LEVEL.grid;
       const from=g.point(state.player),to=g.point(g.nextStep(state.player,state.hasObjective?MULTI_GUARD_LEVEL.exit:MULTI_GUARD_LEVEL.objective));
-      const input=tick<22?{}:{move:{x:to.x-from.x,y:to.y-from.y}};
+      const input=tick<7?{}:{move:{x:to.x-from.x,y:to.y-from.y}};
       state=a.step(input); const other=b.step(input);
       for(const guard of state.guards)assert.deepEqual(guard,other.guards.find(item=>item.id===guard.id));
     }
@@ -166,7 +166,7 @@ test('switching radio off drops queued reports before they arrive',()=>{
   const game=new Game([createGuardController(),createGuardController()],mission);
   try {
     assert.ok(game.step({gradualDetection:false}).radioPending>0);
-    for(let tick=2;tick<=4;tick++)game.step({radioEnabled:false,move:{x:0,y:tick===2?1:0}});
+    for(let tick=2;tick<=7;tick++)game.step({radioEnabled:false,move:{x:0,y:tick===2?1:0}});
     assert.equal(game.snapshot().radioPending,0);
     assert.equal(game.snapshot().guards[1].radioTick,null);
     assert.equal(game.snapshot().guards[1].intrusionConfirmed,false);
@@ -174,12 +174,12 @@ test('switching radio off drops queued reports before they arrive',()=>{
   } finally {game.dispose();}
 });
 
-test('sending freezes movement for three ticks even in chase, then pursuit resumes',()=>{
+test('sending freezes movement for six ticks even in chase, then pursuit resumes',()=>{
   const guard=agent();
   const local:Observation={...empty,seen:at(10,3),evidence:[{id:'1:vision',tick:1,sensor:'guard-vision',type:'sight',cell:at(10,3)}]};
   try {
     const start=guard.snapshot().guard;
-    for(let tick=1;tick<=3;tick++) {
+    for(let tick=1;tick<=6;tick++) {
       guard.step(local,tick,{reports:[],claims:[]},tick===1);
       assert.equal(guard.snapshot().guard,start);
       assert.equal(guard.snapshot().radioHolding,true);
@@ -187,7 +187,7 @@ test('sending freezes movement for three ticks even in chase, then pursuit resum
       assert.equal(guard.snapshot().lastConfirmed,at(10,3));
     }
     assert.equal(guard.snapshot().radioActivity?.kind,'sending');
-    guard.step(local,4);assert.notEqual(guard.snapshot().guard,start);
+    guard.step(local,7);assert.notEqual(guard.snapshot().guard,start);
     assert.equal(guard.snapshot().radioHolding,false);
   } finally {guard.dispose();}
 });
@@ -200,9 +200,9 @@ test('receiving pauses movement and shows feedback even when direct sight takes 
     guard.step(local,4,delivery(report()));
     assert.equal(guard.snapshot().radioActivity?.kind,'receiving');
     assert.equal(guard.snapshot().lastConfirmed,at(10,3));
-    for(let tick=5;tick<=6;tick++)guard.step(local,tick);
+    for(let tick=5;tick<=9;tick++)guard.step(local,tick);
     assert.equal(guard.snapshot().guard,start);
-    guard.step(local,7);assert.notEqual(guard.snapshot().guard,start);
+    guard.step(local,10);assert.notEqual(guard.snapshot().guard,start);
   } finally {guard.dispose();}
 });
 
@@ -211,7 +211,7 @@ test('continuous radio traffic cannot extend a pause indefinitely and disabling 
   try {
     for(let tick=1;tick<=8;tick++) {
       guard.step(empty,tick,delivery(report({id:`message:${tick}`,observedAt:tick})),true);
-      assert.equal(guard.snapshot().radioHolding,tick<=3);
+      assert.equal(guard.snapshot().radioHolding,tick<=6);
       assert.equal(guard.snapshot().radioActivity?.kind,'both');
     }
     guard.clearRadio();
@@ -232,7 +232,13 @@ test('game shows sender feedback immediately and receiver feedback on delayed de
     assert.equal(first.guards[0].radioActivity?.kind,'sending');
     assert.equal(first.guards[1].radioActivity,null);
     game.step({move:{x:0,y:1}});
-    const before=game.step(); const delivered=game.step();
+    for(let tick=3;tick<=5;tick++) {
+      const pending=game.step();
+      assert.equal(pending.guards[1].radioActivity,null);
+    }
+    const before=game.step();
+    assert.equal(before.guards[1].radioActivity,null);
+    const delivered=game.step();
     assert.equal(delivered.guards[1].guard,before.guards[1].guard);
     assert.equal(delivered.guards[1].radioActivity?.kind,'receiving');
     assert.equal(delivered.guards[1].radioHolding,true);
@@ -247,10 +253,10 @@ test('suspicion calls require the threshold, send once, and rearm only after cal
   assert.equal(radio.publish('A',uncertain(3),3,.9,.95),false);
   assert.equal(radio.publish('A',uncertain(4),4,.9,.5),false);
   assert.equal(radio.publish('A',uncertain(5),5,.9,.85),false);
-  const first=radio.take(5).reports;
+  const first=radio.take(8).reports;
   assert.equal(first.length,1);assert.equal(first[0].kind,'suspicion');assert.equal(first[0].observedAt,2);
-  radio.publish('A',empty,6,.9,.2);
-  assert.equal(radio.publish('A',uncertain(7),7,.9,.81),true);
+  radio.publish('A',empty,9,.9,.2);
+  assert.equal(radio.publish('A',uncertain(10),10,.9,.81),true);
 });
 
 test('suspicion escalates once to confirmation; theft discovery adds new information',()=>{
@@ -265,7 +271,7 @@ test('suspicion escalates once to confirmation; theft discovery adds new informa
   const theft:Observation={...empty,evidence:[{id:'objective:missing',tick:6,sensor:'guard-vision',type:'theft',cell:level.objective}]};
   assert.equal(radio.publish('A',theft,6,.9,1,true),true);
   assert.equal(radio.publish('A',theft,7,.9,1,true),false);
-  assert.deepEqual(radio.take(9).reports.map(r=>r.kind),['suspicion','sight','theft']);
+  assert.deepEqual(radio.take(12).reports.map(r=>r.kind),['suspicion','sight','theft']);
 });
 
 test('possible-intruder reports cause investigation but never confirm intrusion or theft',()=>{

@@ -1,3 +1,5 @@
+import { DecoyDevices } from './decoyDevices.ts';
+import type { DecoyDevice } from './decoyDevices.ts';
 import { Environment, visibleInLight } from './environment.ts';
 import type { FixtureState, Interaction } from './environment.ts';
 import { RadioNetwork } from './radio.ts';
@@ -17,14 +19,16 @@ import type { StepRipple } from './stepRipple.ts';
 import { perceive } from './perception.ts';
 import type { Sound } from './perception.ts';
 
-const soundRange = (value: number | undefined, fallback: number) => value !== undefined && Number.isFinite(value) ? Math.max(1, Math.min(15, Math.round(value))) : fallback;
+const soundRange = (value: number | undefined, fallback: number, minimum = 1) => value !== undefined && Number.isFinite(value) ? Math.max(minimum, Math.min(15, Math.round(value))) : fallback;
 
 export type GameStatus = 'playing' | 'won' | 'caught';
-export type GameInput = Readonly<{ playerPrediction?: boolean; soundThroughWalls?: boolean; footstepRange?: number; sneakRange?: number; decoyRange?: number; move?: Vector; sneak?: boolean; audibleSneaking?: boolean; gradualDetection?: boolean; radioEnabled?: boolean; decoy?: Cell; interact?: string }>;
+export type GameInput = Readonly<{ deceptionEnabled?: boolean; decoyDelay?: number; playerPrediction?: boolean; soundThroughWalls?: boolean; footstepRange?: number; sneakRange?: number; decoyRange?: number; move?: Vector; sneak?: boolean; audibleSneaking?: boolean; gradualDetection?: boolean; radioEnabled?: boolean; decoy?: Cell; interact?: string }>;
 export type LogEntry = Readonly<{ tick: number; kind: 'intel' | 'state' | 'player'; text: string; guardId?: string }>;
 export type Snapshot = GuardSnapshot & Readonly<{
   guards: readonly (GuardSnapshot & { detection: DetectionSnapshot })[];
   fixtures: readonly FixtureState[]; interactions: readonly Interaction[]; darkCells: ReadonlySet<Cell>; closedDoors: ReadonlySet<Cell>;
+  decoyRipples: readonly Readonly<{id:string;cell:Cell;tick:number;range:number;throughWalls:boolean}>[];
+  decoyDevices: readonly DecoyDevice[];
   radioPending: number;
   tick: number; status: GameStatus; player: Cell; sneaking: boolean;
   throwTargets: readonly Cell[]; hasObjective: boolean; decoys: number;
@@ -37,6 +41,7 @@ export class Game {
   private readonly agents: readonly GuardAgent[];
   private readonly detection = new Map<string, VisualDetection>();
   private readonly environment: Environment;
+  private readonly decoyDevices = new DecoyDevices();
   private readonly radio = new RadioNetwork();
   private tick = 0;
   private status: GameStatus = 'playing';
@@ -47,6 +52,7 @@ export class Game {
   private decoys: number = RULES.initialDecoys;
   private steps: StepRipple[] = [];
   private lastNoise: Snapshot['lastNoise'] = null;
+  private decoyRipples: Snapshot['decoyRipples'] = [];
   private log: LogEntry[] = [{ tick: 0, kind: 'player', text: 'Retrieve the data, then return to the exit.' }];
   constructor(controller: GuardController | readonly GuardController[], level: Level = LEVEL, seed: number = AI.seed) {
     this.level = level; this.player = level.spawn;
@@ -72,7 +78,7 @@ export class Game {
       const guard = agent.snapshot();
       return { ...guard, visible: visibleInLight(this.level.grid,guard.guard,guard.facing,RULES.visionRange,darkCells,closedDoors), detection: this.detection.get(agent.id)!.snapshot() };
     });
-    return { ...guards[0], guards, fixtures: this.environment.snapshot(), interactions: this.environment.interactions(this.player), darkCells, closedDoors, radioPending: this.radio.pending, tick: this.tick, status: this.status, player: this.player,
+    return { ...guards[0], guards, decoyRipples:this.decoyRipples.map(r=>({...r})), decoyDevices:this.decoyDevices.snapshot(), fixtures: this.environment.snapshot(), interactions: this.environment.interactions(this.player), darkCells, closedDoors, radioPending: this.radio.pending, tick: this.tick, status: this.status, player: this.player,
       sneaking: this.sneaking, hasObjective: this.hasObjective, decoys: this.decoys,
       throwTargets: this.level.grid.walkable.filter(cell => this.canThrow(cell) === null),
       steps: this.steps.map(step => ({...step})), lastNoise: this.lastNoise ? {...this.lastNoise} : null,
@@ -93,6 +99,7 @@ export class Game {
   step(input: GameInput = {}): Snapshot {
     if (this.disposed || this.status !== 'playing') return this.snapshot();
     this.tick++;
+    this.decoyRipples=this.decoyRipples.filter(r=>this.tick-r.tick<STEP_RIPPLE_TICKS);
     this.steps = this.steps.filter(step => this.tick - step.tick < STEP_RIPPLE_TICKS);
     this.sneaking = !!input.sneak;
     const { grid } = this.level;
@@ -108,16 +115,23 @@ export class Game {
       if (error) this.addLog('player', error);
       else {
         this.decoys--;
-        sounds.push({ source: input.decoy, kind: 'decoy', range: soundRange(input.decoyRange, RULES.decoyRange) });
-        this.lastNoise = { cell: input.decoy, tick: this.tick, range: soundRange(input.decoyRange, RULES.decoyRange), throughWalls: input.soundThroughWalls ?? false };
-        this.addLog('player', `Decoy landed at ${this.describe(input.decoy)}.`);
+        const delay = input.decoyDelay !== undefined && Number.isFinite(input.decoyDelay) ? Math.max(0,Math.min(12,Math.round(input.decoyDelay))) : 0;
+        this.decoyDevices.place(input.decoy,this.tick,delay);
+        this.addLog('player', `Decoy landed at ${this.describe(input.decoy)}.${delay ? ` Sounds in ${delay} ticks.` : ''}`);
       }
+    }
+    for(const device of this.decoyDevices.trigger(this.tick)) {
+      const range=soundRange(input.decoyRange,RULES.decoyRange);
+      sounds.push({source:device.cell,kind:'decoy',range,eventId:`sound:${device.id}`});
+      this.lastNoise={cell:device.cell,tick:this.tick,range,throughWalls:input.soundThroughWalls ?? false};
+      this.decoyRipples=[...this.decoyRipples,{...this.lastNoise,id:device.id}];
+      this.addLog('player',`Distraction sounded at ${this.describe(device.cell)}.`);
     }
     if (input.move && (!input.sneak || this.tick % 2 === 0)) {
       const next = grid.move(this.player, input.move);
       if (next !== this.player && !this.environment.closedDoors().has(next)) {
         this.player = next;
-        const range = input.sneak ? (input.audibleSneaking ? soundRange(input.sneakRange, RULES.sneakRange) : 0) : soundRange(input.footstepRange, RULES.footstepRange);
+        const range = input.sneak ? (input.audibleSneaking ? soundRange(input.sneakRange, RULES.sneakRange, 0) : 0) : soundRange(input.footstepRange, RULES.footstepRange);
         this.steps.push({ cell: next, tick: this.tick, silent: range === 0, range, throughWalls: input.soundThroughWalls ?? false });
         if (range > 0) sounds.push({ source: this.player, kind: 'footstep', range });
       }
@@ -138,7 +152,7 @@ export class Game {
       const guard = agent.sensorState();
       const raw = perceive(grid, guard.guard, guard.facing, this.player, sounds, agent.random, this.tick,
         { cell: this.level.objective, missing: this.hasObjective, discovered: guard.theftKnown }, darkCells, closedDoors, input.soundThroughWalls ?? false);
-      const clues = this.environment.discover(agent.id,grid.visibleFrom(guard.guard,guard.facing,RULES.visionRange,closedDoors),this.tick);
+      const clues = [...this.environment.discover(agent.id,grid.visibleFrom(guard.guard,guard.facing,RULES.visionRange,closedDoors),this.tick), ...(input.deceptionEnabled ? this.decoyDevices.discover(agent.id,grid,guard.guard,raw.visible) : [])];
       const observed = { ...raw, evidence: [...raw.evidence,...clues.map(clue => ({...clue,type:'environment' as const,tick:this.tick,sensor:'guard-vision' as const}))] };
       return this.detection.get(agent.id)!.update(grid, guard.guard, observed, this.tick, input.gradualDetection ?? true, guard.intrusionConfirmed);
     });
@@ -156,7 +170,7 @@ export class Game {
         closeDoor: (id,from) => actions.push({id,from,guardId:agent.id,kind:'close-door'}),
         replaceBulb: (id,from) => actions.push({id,from,guardId:agent.id,kind:'replace-bulb'}),
         restoreLight: (id,from) => actions.push({id,from,guardId:agent.id,kind:'restore-light'}),
-        openDoor: (id,from) => actions.push({id,from,guardId:agent.id,kind:'open-door'})}, input.playerPrediction ?? false));
+        openDoor: (id,from) => actions.push({id,from,guardId:agent.id,kind:'open-door'})}, input.playerPrediction ?? false, input.deceptionEnabled ?? false));
     // Commit shared changes only after every guard has sensed and acted this tick.
     const occupiedAfter = new Set([this.player,...this.agents.map(agent => agent.sensorState().guard)]);
     for (const action of actions.sort((a,b) => a.guardId.localeCompare(b.guardId))) {

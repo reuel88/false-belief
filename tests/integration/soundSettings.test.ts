@@ -37,3 +37,29 @@ test('silent sneaking stays inaudible with through-wall sound enabled',()=>{
     assert.match(state.lastObservation,/Inspected/);
   } finally {game.dispose();}
 });
+
+test('zero sneak range is silent and increasing the slider makes subsequent steps audible',()=>{
+  const game=new Game(createGuardController(),level);
+  try {
+    game.step();
+    const silent=game.step({move:{x:1,y:0},sneak:true,audibleSneaking:true,soundThroughWalls:true,sneakRange:0});
+    assert.equal(silent.steps[0].range,0);assert.equal(silent.steps[0].silent,true);
+    assert.match(silent.lastObservation,/Inspected/);
+    const skipped=game.step({move:{x:1,y:0},sneak:true,audibleSneaking:true,sneakRange:15});
+    assert.equal(skipped.player,silent.player); // Half-speed movement remains unchanged.
+    const audible=game.step({move:{x:1,y:0},sneak:true,audibleSneaking:true,soundThroughWalls:true,sneakRange:15});
+    assert.equal(audible.steps[1].range,15);assert.equal(audible.steps[1].silent,false);
+    assert.equal(audible.steps[0].range,0);assert.match(audible.lastObservation,/Heard footsteps/);
+  } finally {game.dispose();}
+});
+
+test('walking defaults to three tiles of hearing instead of seven',()=>{
+  const mission={...level,guardSpawn:at(7,3),patrol:[at(7,3)]};
+  const defaults=new Game(createGuardController(),mission),louder=new Game(createGuardController(),mission);
+  try {
+    const quiet=defaults.step({move:{x:1,y:0},soundThroughWalls:true});
+    const loud=louder.step({move:{x:1,y:0},soundThroughWalls:true,footstepRange:7});
+    assert.equal(quiet.steps[0].range,3);assert.match(quiet.lastObservation,/Inspected/);
+    assert.match(loud.lastObservation,/Heard footsteps/);
+  } finally {defaults.dispose();louder.dispose();}
+});

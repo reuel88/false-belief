@@ -16,24 +16,25 @@ test('patrol stays put, looks both ways, and then advances to the next waypoint'
   const a=agent();
   try {
     const turns=new Set<string>();
-    const duration=AI.patrolPauseTicks+2;
+    const duration=AI.patrolPauseTicks+2+8; // Eight ticks turning, plus the observation dwell.
     for(let tick=1;tick<=duration;tick++) {
       a.step(empty,tick);
       const s=a.snapshot();
       assert.equal(s.guard,8);assert.equal(s.looking,true);assert.equal(s.target,8);
       turns.add(JSON.stringify(s.facing));
     }
-    assert.equal(turns.size,3);
+    assert.ok(turns.size>=5);
     a.step(empty,duration+1);
     assert.equal(a.snapshot().looking,false);assert.equal(a.snapshot().target,12);
-    a.step(empty,duration+2);assert.equal(a.snapshot().guard,9);
+    for(let tick=duration+2;tick<=20;tick++)a.step(empty,tick);
+    assert.equal(a.snapshot().guard,9);
   } finally {a.dispose();}
 });
 
 test('guard IDs stagger pause durations without changing sensing rules',()=>{
   const a=agent('A'),b=agent('B');
   try {
-    for(let tick=1;tick<=7;tick++){a.step(empty,tick);b.step(empty,tick);}
+    for(let tick=1;tick<=15;tick++){a.step(empty,tick);b.step(empty,tick);}
     assert.equal(a.snapshot().looking,true);assert.equal(b.snapshot().looking,false);
   } finally {a.dispose();b.dispose();}
 });
@@ -76,7 +77,7 @@ test('investigation inspects its destination before transitioning to search',()=
       }
       if(state.mode==='search')break;
     }
-    assert.equal(inspected,AI.investigationPauseTicks+2);
+    assert.equal(inspected,AI.investigationPauseTicks+2+8);
     assert.equal(a.snapshot().mode,'search');
   } finally {a.dispose();}
 });

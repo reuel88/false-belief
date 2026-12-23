@@ -1,3 +1,4 @@
+import { AI } from './game/config.ts';
 import { PERSONALITIES } from './game/personality.ts';
 import type { PersonalityId } from './game/personality.ts';
 import { SneakControl } from './game/sneakControl.ts';
@@ -27,7 +28,7 @@ const coord = (cell: Cell) => { const { x, y } = grid.point(cell); return `${x},
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 const modeDescriptions = {
   panic: 'Theft discovered. Frantically sweeping likely escape locations.',
-  patrol: 'Following a routine. No recent positive evidence.',
+  patrol: 'Following a routine. Calm guards move slowly between their look-around stops; suspicion restores normal speed.',
   investigate: 'Moving toward a likely source of sound.',
   search: 'Checking likely locations; confirmed intrusions trigger room-by-room sweeps.',
   chase: 'Direct visual contact at the last observation.',
@@ -126,7 +127,7 @@ function Board({ state, aiming, heatmap, showVision, overlays, onThrow }: { stat
         <path d={`M ${exit.x - 5} ${exit.y} h 10 m-4 -4 l4 4 -4 4`} fill="none" stroke={state.hasObjective ? '#52e0aa' : '#78949b'} strokeWidth="2" />
         {!state.hasObjective && <g transform={`translate(${goal.x} ${goal.y})`}><rect x="-10" y="-10" width="20" height="20" rx="2" fill="#79b9f7" transform="rotate(45)" /><rect x="-5" y="-5" width="10" height="10" fill="#25394b" /></g>}
         {overlays.destination && !(overlays.investigationGhosts && state.mode === 'investigate') && <g opacity=".75"><circle cx={target.x} cy={target.y} r="10" stroke="#ffbd7a" strokeDasharray="3 3" strokeWidth="1.5" fill="none" /><path d={`M ${target.x - 4} ${target.y} h 8 M ${target.x} ${target.y - 4} v 8`} stroke="#ffbd7a" strokeWidth="1.3" /></g>}
-        {overlays.sounds && [...state.steps.map(step => ({...step,id:`step-${step.tick}`})), ...(noise && state.lastNoise ? [{...state.lastNoise,silent:false,id:`decoy-${state.lastNoise.tick}`}] : [])].map(step => {
+        {overlays.sounds && [...state.steps.map(step => ({...step,id:`step-${step.tick}`})), ...state.decoyRipples.map(ripple=>({...ripple,silent:false,id:ripple.id}))].map(step => {
           const origin = center(step.cell);
           const progress = (state.tick - step.tick + 1) / STEP_RIPPLE_TICKS;
           const radius = step.silent ? 8 + progress * 6 : progress * step.range * tile;
@@ -142,6 +143,14 @@ function Board({ state, aiming, heatmap, showVision, overlays, onThrow }: { stat
           </g>;
         })}
         {overlays.sounds && noise && <g><circle cx={noise.x} cy={noise.y} r="4" fill="#f9d48c" /></g>}
+        {state.decoyDevices.map(device => {
+          const point=center(device.cell), remaining=Math.max(0,device.triggerAt-state.tick);
+          return <g key={device.id} pointerEvents="none" role="img" aria-label={device.spent ? `Spent distraction at ${coord(device.cell)}` : `Armed distraction at ${coord(device.cell)}, ${remaining} ticks remaining`}>
+            <title>{device.spent ? 'Spent device: guards can recognise it within two visible tiles' : `Delayed distraction: sounds in ${remaining} ticks`}</title>
+            <rect x={point.x-5} y={point.y-5} width="10" height="10" rx="2" fill={device.spent ? '#697b81' : '#f9d48c'} stroke="#101719" strokeWidth="1.5" />
+            {!device.spent && <text x={point.x} y={point.y-10} textAnchor="middle" fill="#f9d48c" stroke="#111719" strokeWidth="3" paintOrder="stroke" fontSize="11">{remaining}</text>}
+          </g>;
+        })}
         {[...investigations].map(([cell, ids]) => {
           const point = center(cell), label = `${ids.join('/')} investigating`;
           const labelX = Math.max(62, Math.min(grid.width * tile - 62, point.x));
@@ -175,6 +184,8 @@ export function App() {
   const [paused, setPaused] = useState(false);
   const [heatmap, setHeatmap] = useState(false);
   const [showVision, setShowVision] = useState(true);
+  const [deceptionEnabled, setDeceptionEnabled] = useState(true);
+  const [decoyDelay, setDecoyDelay] = useState(0);
   const [playerPrediction, setPlayerPrediction] = useState(true);
   const [radioEnabled, setRadioEnabled] = useState(true);
   const [gradualDetection, setGradualDetection] = useState(true);
@@ -183,7 +194,6 @@ export function App() {
   const [sneaking, setSneaking] = useState(false);
   const [soundThroughWalls, setSoundThroughWalls] = useState(true);
   const [soundRanges, setSoundRanges] = useState({footstepRange: RULES.footstepRange as number, sneakRange: RULES.sneakRange as number, decoyRange: RULES.decoyRange as number});
-  const [audibleSneaking, setAudibleSneaking] = useState(true);
   const [aiming, setAiming] = useState(false);
   const [message, setMessage] = useState('Press Q to aim a distraction. Lure the guard away, then sneak past.');
   const pressed = useRef(new Set<string>());
@@ -199,8 +209,8 @@ export function App() {
     const decoy = pendingDecoy.current;
     const interact = pendingInteraction.current; pendingInteraction.current = undefined;
     pendingDecoy.current = undefined;
-    setState(game.step({ playerPrediction, soundThroughWalls, ...soundRanges, move, sneak: sneakControl.current.active, audibleSneaking, gradualDetection, radioEnabled, decoy, interact }));
-  }, [game, audibleSneaking, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction]);
+    setState(game.step({ deceptionEnabled, decoyDelay, playerPrediction, soundThroughWalls, ...soundRanges, move, sneak: sneakControl.current.active, audibleSneaking: true, gradualDetection, radioEnabled, decoy, interact }));
+  }, [game, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction, deceptionEnabled, decoyDelay]);
   const restart = useCallback(() => {
     setGeneration(value => value + 1);
     pressed.current.clear();
@@ -273,7 +283,7 @@ export function App() {
   return (
     <main className="shell">
       <header className="hero">
-        <div><div className="eyebrow"><span className="signal" /> STEALTH / PROBABILITY LAB <span className="version">0.7</span></div><h1>False Belief<span>.</span></h1><p>Manipulate what the guard believes, not what it knows.</p></div>
+        <div><div className="eyebrow"><span className="signal" /> STEALTH / PROBABILITY LAB <span className="version">0.8</span></div><h1>False Belief<span>.</span></h1><p>Manipulate what the guard believes, not what it knows.</p></div>
         <div className="header-actions"><button onClick={() => setPaused(v => !v)} disabled={ended}>{paused ? 'Resume' : 'Pause'} <kbd>P</kbd></button><button onClick={manualStep} disabled={!paused || ended}>Step <kbd>N</kbd></button><button onClick={restart}>Restart <kbd>R</kbd></button></div>
       </header>
       <div className="layout">
@@ -282,14 +292,14 @@ export function App() {
           <div className="board-wrap"><Board state={state} aiming={aiming && !ended && state.decoys > 0} heatmap={heatmap} showVision={showVision} overlays={overlays} onThrow={throwDecoy} />
             {ended && <div className="end-overlay"><div className={`end-dialog ${state.status}`}><span className="eyebrow">MISSION {state.status === 'won' ? 'COMPLETE' : 'FAILED'}</span><h2>{state.status === 'won' ? 'Extraction successful.' : 'You were caught.'}</h2><p>{state.status === 'won' ? 'The guard never needed to know the truth.' : 'Break line of sight, sneak, or send the guard after a decoy.'}</p><button className="primary" onClick={restart}>Play again <kbd>R</kbd></button></div></div>}
           </div>
-          <div className="throw-guide"><button aria-pressed={aiming && !ended} disabled={ended || state.decoys === 0} onClick={() => { if (pendingDecoy.current === undefined) setAiming(value => !value); }}>{aiming && !ended ? 'Cancel aim' : 'Aim distraction'} <kbd>Q</kbd></button><span>{aiming && !ended ? (paused ? 'PAUSED · Click a green outlined tile to queue a throw. Esc cancels.' : `AIMING · ${RULES.aimTimeScale * 100}% speed. Click a green outlined tile to throw. Esc cancels.`) : 'Aim to slow time and choose a landing tile. Each throw uses one decoy.'}</span></div>
+          <div className="throw-guide"><button aria-pressed={aiming && !ended} disabled={ended || state.decoys === 0} onClick={() => { if (pendingDecoy.current === undefined) setAiming(value => !value); }}>{aiming && !ended ? 'Cancel aim' : 'Aim distraction'} <kbd>Q</kbd></button><span>{aiming && !ended ? (paused ? 'PAUSED · Click a green outlined tile to queue a throw. Esc cancels.' : `AIMING · ${RULES.aimTimeScale * 100}% speed. Click a green outlined tile to throw. Esc cancels.`) : `Aim to slow time and choose a landing tile. ${decoyDelay ? `Next throw sounds after ${decoyDelay} ticks.` : 'Next throw sounds immediately.'}`}</span></div>
           <div className="throw-guide" aria-label="Nearby environmental interactions">
             <span><kbd>E</kbd> Interact · {state.interactions.length ? 'Nearby:' : 'Stand beside a lamp, supply case, or door.'}</span>
             {state.interactions.map((item,i) => <button key={item.id} disabled={ended} onClick={() => queueInteraction(item.id)}>{item.label}{i === 0 && <> <kbd>E</kbd></>}</button>)}
           </div>
           <div className="legend">{aiming && !ended && <span><i className="throw-symbol" /> Can throw here</span>}<span><i className="player-symbol" /> You</span><span><i className="guard-symbol" /> Guard</span><span><i className="goal-symbol" /> Data</span><span><i className="exit-symbol" /> Exit</span><span><i className="vision-symbol" /> Vision · red wave = identifying · solid dark red = confirmed</span><span>Brown squares: doors · E to open / close</span><span>Gold ripple: footsteps · faint dashed ripple: silent step</span><span>Guard: ? heard / clue · ! spotted · !! theft discovered</span><span><i className="target-symbol" /> Guard target</span><span><i className="ghost-symbol" /> Ghost: investigation destination</span></div>
-          <div className="controls"><div><span className="label">MOVE</span><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows</span></div><div><span className="label">SNEAK</span><span>{sneakMode === 'toggle' ? 'Tap' : 'Hold'} <kbd>Shift</kbd> · half speed · {audibleSneaking ? `${soundRanges.sneakRange}-tile sound` : 'silent'}</span></div><div><span className="label">DISTRACT</span><span><kbd>Q</kbd> to aim, then click · {RULES.throwRange} tile range</span></div></div>
-          <div className="message" role="status"><strong>{(ended ? state.sneaking : sneaking) ? (audibleSneaking ? `SNEAKING · Footsteps carry ${soundRanges.sneakRange} tiles` : "SNEAKING · Silent footsteps") : `WALKING · Footsteps carry ${soundRanges.footstepRange} tiles`}</strong> · {paused && !ended ? 'PAUSED · Hold a direction and press N to advance. ' : aiming && !ended ? `AIMING · ${RULES.aimTimeScale * 100}% speed. Click to throw or Esc to cancel. ` : ''}{message}</div>
+          <div className="controls"><div><span className="label">MOVE</span><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows</span></div><div><span className="label">SNEAK</span><span>{sneakMode === 'toggle' ? 'Tap' : 'Hold'} <kbd>Shift</kbd> · half speed · {soundRanges.sneakRange > 0 ? `${soundRanges.sneakRange}-tile sound` : 'silent'}</span></div><div><span className="label">DISTRACT</span><span><kbd>Q</kbd> to aim, then click · {RULES.throwRange} tile range</span></div></div>
+          <div className="message" role="status"><strong>{(ended ? state.sneaking : sneaking) ? (soundRanges.sneakRange > 0 ? `SNEAKING · Footsteps carry ${soundRanges.sneakRange} tiles` : "SNEAKING · Silent footsteps") : `WALKING · Footsteps carry ${soundRanges.footstepRange} tiles`}</strong> · {paused && !ended ? 'PAUSED · Hold a direction and press N to advance. ' : aiming && !ended ? `AIMING · ${RULES.aimTimeScale * 100}% speed. Click to throw or Esc to cancel. ` : ''}{message}</div>
         </section>
         <aside className="debug-panel" aria-label="Bayesian guard debug information">
           <div className="section-title"><h2>Guard {state.id} intelligence</h2><span className="live-dot">{ended ? 'ENDED' : paused ? 'PAUSED' : aiming ? `AIMING · ${RULES.aimTimeScale * 100}%` : 'LIVE'}</span></div>
@@ -312,9 +322,11 @@ export function App() {
             <p>Press E beside lamps, supply cases, or doors. Dark tiles conceal you beyond two tiles. Guards inspect and restore disabled lamps; repeated noticed outages raise suspicion. Closed doors block sight and movement. Guards stop to open them and close behind themselves until an intruder is confirmed. Supply cases do not block movement.</p>
             <p>Noticed outages: {state.noticedOutages.length ? state.noticedOutages.map(o => `${o.name}: ${o.count}`).join(' · ') : 'None'}</p>
             <p>Changed lights/cases: {state.fixtures.filter(f => f.kind !== 'door' && f.changed).length} · Open doors: {state.fixtures.filter(f => f.kind === 'door' && f.changed).length}</p>
+            <label className="sound-range"><span>Next distraction delay: {decoyDelay === 0 ? 'Immediate' : `${decoyDelay} ticks`}</span><input aria-label="Distraction delay" type="range" min="0" max="12" step="1" value={decoyDelay} onChange={event=>setDecoyDelay(Number(event.target.value))} /></label>
+            <p>Throw a timed distraction, then leave before it sounds. Gold squares count down; grey squares are spent devices. Guards can recognise spent devices within two visible tiles. Timers use simulation ticks and stop while paused.</p>
             <div className="label">GAMEPLAY EXPERIMENT</div>
             <label className="toggle vision"><input type="checkbox" checked={radioEnabled} onChange={e => setRadioEnabled(e.target.checked)} /> Guard radio communication</label>
-            <p>This guard calls “Possible intruder” at {Math.round(state.personality.policy.radioThreshold * 100)}% suspicion, then calls again on confirmation. Ordinary noises stay local. Calls briefly stop the sender and receiver. Reports arrive after 3 ticks. Trusted sightings alert teammates, but only direct sight starts a chase. Turning radio off clears queued messages and room claims on the next tick; learned information remains.</p>
+            <p>This guard calls “Possible intruder” at {Math.round(state.personality.policy.radioThreshold * 100)}% suspicion, then calls again on confirmation. Ordinary noises stay local. Calls stop the sender and receiver for {AI.radioPauseTicks} ticks (about {(AI.radioPauseTicks * RULES.tickMs / 1000).toFixed(1)} seconds at normal speed). Reports arrive after {AI.radioDelayTicks} ticks. Trusted sightings alert teammates, but only direct sight starts a chase. Turning radio off clears queued messages and room claims on the next tick; learned information remains.</p>
             <p aria-live="polite">{state.radioMessage}{state.radioTick !== null ? ` · received tick ${state.radioTick}` : ''}</p>
             <p>Reports in transit: {state.radioPending} · Default trust {Math.round(state.personality.beliefs.radioTrust * 100)}% × report reliability 90%</p>
             <p>Teammate search claims: {state.radioClaims.length ? state.radioClaims.map(c => `${c.sourceId}: ${c.area}`).join(' · ') : 'None'}</p>
@@ -332,13 +344,22 @@ export function App() {
             <label className="toggle vision"><input type="checkbox" checked={soundThroughWalls} onChange={e => setSoundThroughWalls(e.target.checked)} /> Sound passes through walls</label>
             <p>{soundThroughWalls ? 'Sound expands in a circle through walls and doors.' : 'Sound follows floor paths around walls, so nearby rooms can be harder to hear.'} Applies to footsteps and distractions. Changes apply to new sounds and are kept on restart.</p>
             {([['footstepRange','Walking sound'],['sneakRange','Sneaking sound'],['decoyRange','Distraction sound']] as const).map(([key,label]) => <label className="sound-range" key={key}>
-              <span>{label}: {soundRanges[key]} tiles</span>
-              <input aria-label={`${label} distance`} type="range" min="1" max="15" step="1" value={soundRanges[key]} onChange={event => setSoundRanges(previous => ({...previous,[key]:Number(event.target.value)}))} />
+              <span>{label}: {key === 'sneakRange' && soundRanges[key] === 0 ? 'Silent (0 tiles)' : `${soundRanges[key]} tiles`}</span>
+              <input aria-label={`${label} distance`} type="range" min={key === 'sneakRange' ? 0 : 1} max="15" step="1" value={soundRanges[key]} onChange={event => setSoundRanges(previous => ({...previous,[key]:Number(event.target.value)}))} />
             </label>)}
-            <label className="toggle vision"><input type="checkbox" checked={audibleSneaking} onChange={e => setAudibleSneaking(e.target.checked)} /> Audible sneaking ({soundRanges.sneakRange} tiles)</label>
-            <p>{audibleSneaking ? `Sneaking makes quiet footsteps within ${soundRanges.sneakRange} tiles.` : 'Sneaking is silent. Its small dashed ripple is visual feedback only.'} Applies to your next step; kept on restart.</p>
+            <p>{soundRanges.sneakRange > 0 ? `Sneaking makes quiet footsteps within ${soundRanges.sneakRange} tiles.` : 'Sneaking is silent. Its small dashed ripple is visual feedback only.'} Set sneaking sound to 0 for silence. Applies to your next step; kept on restart.</p>
           </div>
           <div className="debug-section"><div className="label">BEHAVIOUR / XSTATE</div><div className={`mode ${state.mode}`}><span />{state.mode}</div><p>{state.activity}</p><p>{modeDescriptions[state.mode]}</p><div className="state-flow">{(['patrol', 'investigate', 'search', 'chase', 'panic'] as const).map(mode => <span key={mode} className={mode === state.mode ? 'active' : ''}>{mode}</span>)}</div></div>
+          <div className="debug-section">
+            <div className="label">CONFLICTING EVIDENCE</div>
+            <label className="toggle vision"><input type="checkbox" checked={deceptionEnabled} onChange={event=>setDeceptionEnabled(event.target.checked)} /> Compare clues and recognise diversions</label>
+            <p>{state.deception.enabled ? state.deception.explanation : 'Original sound interpretation active.'}</p>
+            {state.deception.enabled && <>
+              <p>Discovered devices: {state.deception.discoveredDecoys} · Clang influence: {Math.round(state.deception.clangCredibility*100)}%</p>
+              <div className="events" aria-label="Sound evidence history">{state.deception.leads.length ? state.deception.leads.map(lead=><p key={lead.id}>Tick {lead.tick} · ({coord(lead.cell)}) · {lead.status.replaceAll('-',' ')}</p>) : <p>No recent clangs heard.</p>}</div>
+            </>}
+            <p>Nearby disturbed objects can support a noise. Empty checks weaken repeated false leads. Finding a device reduces trust in later clangs for a while; sight and footsteps retain their normal influence. Switching clears this guard memory next tick, not confirmed alerts. Settings stay on restart.</p>
+          </div>
           <div className="debug-section">
             <div className="label">PLAYER BEHAVIOUR PREDICTION</div>
             <label className="toggle vision"><input type="checkbox" checked={playerPrediction} onChange={event => setPlayerPrediction(event.target.checked)} /> Predict player movement and intent</label>

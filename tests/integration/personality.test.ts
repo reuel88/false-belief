@@ -47,13 +47,13 @@ test('personalities use different radio thresholds for the same uncertain eviden
   const network=new RadioNetwork();
   assert.equal(network.publish('A',sound,1,.9,.7,false,PERSONALITIES.methodical.policy.radioThreshold),false);
   assert.equal(network.publish('B',sound,1,.9,.7,false,PERSONALITIES.impulsive.policy.radioThreshold),true);
-  assert.equal(network.take(4).reports[0].kind,'suspicion');
+  assert.equal(network.take(7).reports[0].kind,'suspicion');
 });
 
 test('methodical patrol inspections last longer than impulsive inspections', () => {
   const methodical=make('methodical'),impulsive=make('impulsive');
   try {
-    for(let tick=1;tick<=6;tick++){methodical.step(empty,tick);impulsive.step(empty,tick);}
+    for(let tick=1;tick<=16;tick++){methodical.step(empty,tick);impulsive.step(empty,tick);}
     assert.equal(methodical.snapshot().guard,level.guardSpawn);
     assert.notEqual(impulsive.snapshot().guard,level.guardSpawn);
   } finally {methodical.dispose();impulsive.dispose();}
@@ -116,7 +116,7 @@ test('default personality mission supports full extraction with doors and radio 
     let state=game.snapshot();
     for(let tick=0;tick<180&&state.status==='playing';tick++){
       let input={};
-      if(tick>=41){
+      if(tick>=7){
         const next=grid.nextStep(state.player,state.hasObjective?PERSONALITY_LEVEL.exit:PERSONALITY_LEVEL.objective);
         const door=state.fixtures.find(f=>f.kind==='door'&&f.cell===next&&!f.changed);
         if(door)input={interact:door.id};

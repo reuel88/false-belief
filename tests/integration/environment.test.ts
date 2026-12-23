@@ -105,15 +105,15 @@ test('radio preserves historical provenance and low suspicion keeps a clue local
   const radio=new RadioNetwork();const observation={...empty,evidence:[clue]};
   assert.equal(radio.publish('A',observation,1,.9,.25),false);
   assert.equal(radio.publish('A',observation,2,.9,.9),true);
-  const [report]=radio.take(5).reports;
+  const [report]=radio.take(8).reports;
   assert.equal(report.id,clue.id);assert.equal(report.kind,'suspicion');assert.equal(report.historical,true);
   const guard=agent();
   try {
-    guard.step(empty,5,{reports:[{...report,sourceId:'B'}],claims:[]});
+    guard.step(empty,8,{reports:[{...report,sourceId:'B'}],claims:[]});
     assert.equal(guard.snapshot().intrusionConfirmed,false);
     assert.equal(guard.snapshot().lastConfirmed,null);
     const expected=guard.snapshot().presence;
-    guard.step({...empty,evidence:[{...clue,tick:6}]},6);
+    guard.step({...empty,evidence:[{...clue,tick:9}]},9);
     assert.ok(guard.snapshot().presence<=expected); // direct rediscovery doesn't count again
   } finally {guard.dispose();}
 });
@@ -140,12 +140,12 @@ test('default mission remains completable with a disabled lamp left as persisten
   const game=new Game([createGuardController(),createGuardController()],mission);
   try {
     let state=game.step({interact:'west-light'});
-    for(let tick=1;tick<22;tick++)state=game.step();
+    for(let tick=1;tick<58;tick++)state=game.step();
     for(let tick=0;tick<200&&state.status==='playing';tick++) {
       const a=mission.grid.point(state.player),b=mission.grid.point(mission.grid.nextStep(state.player,state.hasObjective?mission.exit:mission.objective));
       state=game.step({move:{x:b.x-a.x,y:b.y-a.y}});
     }
-    assert.equal(state.status,'won');assert.equal(state.tick,80);
+    assert.equal(state.status,'won');assert.equal(state.tick,116);
     assert.equal(state.fixtures.find(f=>f.id==='west-light')?.changed,true);
     assert.ok(state.log.some(e=>e.text.includes('Discovered disabled light')));
   } finally {game.dispose();}

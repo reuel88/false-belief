@@ -1,7 +1,8 @@
 import { AI } from '../../src/game/config.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Grid } from '../../src/game/grid.ts';
+import { turnToward } from '../../src/game/turning.ts';
+import { Grid, DIRECTIONS } from '../../src/game/grid.ts';
 import { RoomSearch } from '../../src/game/roomSearch.ts';
 import { uniformBelief } from '../../src/game/belief.ts';
 import { LEVEL } from '../../src/game/level.ts';
@@ -45,7 +46,7 @@ test('default-map dynamic search inspects every floor tile and continues repeate
   const { RULES } = await import('../../src/game/level.ts');
   const { grid } = LEVEL;
   const search = new RoomSearch(grid, LEVEL.guardSpawn, LEVEL.searchAreas);
-  let guard = LEVEL.guardSpawn, facing = LEVEL.guardFacing, target = guard;
+  let guard = LEVEL.guardSpawn, facing = LEVEL.guardFacing, target = guard, desiredFacing = facing;
   let belief = uniformBelief(grid);
   const covered = new Set<number>(), areas = new Set<string>();
   let transitions = 0, lastArea: string | null = null;
@@ -55,18 +56,19 @@ test('default-map dynamic search inspects every floor tile and continues repeate
     visible.forEach(cell => covered.add(cell));
     search.observe(visible);
     belief = noSight(grid, belief, visible);
-    const action = search.plan(belief, guard, false);
+    const action = search.plan(belief, guard, false, facing);
     target = action.target;
     if (action.hold) {
-      if (action.facing) facing = action.facing;
+      if (action.facing) desiredFacing = action.facing;
     } else if (tick % RULES.patrolMoveEvery === 0) {
       const next = grid.nextStep(guard, target);
       if (next !== guard) {
         const a = grid.point(guard), b = grid.point(next);
-        facing = { x: b.x - a.x, y: b.y - a.y };
+        desiredFacing = { x: b.x - a.x, y: b.y - a.y };
         guard = next;
-      } else facing = { x: -facing.y, y: facing.x };
+      } else desiredFacing = { x: -facing.y, y: facing.x };
     }
+    facing = turnToward(facing, desiredFacing, AI.turnDegrees);
     if (search.area) areas.add(search.area);
     if (search.area !== lastArea) { transitions++; lastArea = search.area; }
   }
@@ -79,32 +81,32 @@ test('deliberate search commits to an entrance, inspects four directions, then f
   const grid = new Grid(['......']);
   const search = new RoomSearch(grid,0,[{name:'Room',cells:[3,4,5],entrances:[3],viewpoints:[4,5]}]);
   const belief = uniformBelief(grid);
-  assert.equal(search.plan(belief,0,false).target,3);
+  assert.equal(search.plan(belief,0,false,DIRECTIONS[0]).target,3);
   const changed = belief.slice(); changed[5]=1;
-  assert.equal(search.plan(changed,1,false).target,3);
+  assert.equal(search.plan(changed,1,false,DIRECTIONS[0]).target,3);
   const directions = new Set<string>();
   for(let tick=0;tick<4 * AI.searchLookTicks;tick++) {
-    const action=search.plan(belief,3,false);
+    const action=search.plan(belief,3,false,DIRECTIONS[Math.floor(tick/AI.searchLookTicks)]);
     assert.equal(action.hold,true);
     directions.add(JSON.stringify(action.facing));
   }
   assert.equal(directions.size,4);
-  assert.equal(search.plan(belief,3,false).target,4);
+  assert.equal(search.plan(belief,3,false,DIRECTIONS[3]).target,4);
   assert.equal(search.intent,'Sweeping Room');
   search.interrupt();
   assert.equal(search.area,null);
-  assert.equal(search.plan(belief,1,false).target,3);
+  assert.equal(search.plan(belief,1,false,DIRECTIONS[0]).target,3);
 });
 
 test('panic inspection is shorter and pausing does not advance inspection', () => {
   const grid = new Grid(['....']);
   const search = new RoomSearch(grid,0,[{name:'Room',cells:[2,3],entrances:[2],viewpoints:[3]}]);
   const belief = uniformBelief(grid);
-  search.plan(belief,0,true);
+  search.plan(belief,0,true,DIRECTIONS[0]);
   const initial=search.intent;
   assert.equal(search.intent,initial); // Read-only dashboard access does not step the planner.
-  for(let tick=0;tick<4;tick++) assert.equal(search.plan(belief,2,true).hold,true);
-  assert.equal(search.plan(belief,2,true).target,3);
+  for(let tick=0;tick<4;tick++) assert.equal(search.plan(belief,2,true,DIRECTIONS[tick]).hold,true);
+  assert.equal(search.plan(belief,2,true,DIRECTIONS[3]).target,3);
 });
 
 test('authored entrances and viewpoints are walkable and reachable', () => {

@@ -1,3 +1,5 @@
+import { Deception } from './deception.ts';
+import type { DeceptionSnapshot } from './deception.ts';
 import { PlayerPrediction } from './playerPrediction.ts';
 import type { PredictionSnapshot } from './playerPrediction.ts';
 import { PERSONALITIES } from './personality.ts';
@@ -5,6 +7,7 @@ import type { Personality, PersonalityId } from './personality.ts';
 import type { GuardEnvironmentActions } from './environment.ts';
 import { evidenceRoot } from './radio.ts';
 import type { RadioDelivery, SearchClaim } from './radio.ts';
+import { turnToward } from './turning.ts';
 import { LookAround } from './lookAround.ts';
 import { RoomSearch } from './roomSearch.ts';
 import { guardReaction } from './guardReaction.ts';
@@ -25,6 +28,7 @@ import type { LogEntry } from './game.ts';
 export type RadioActivity = Readonly<{ kind: 'sending' | 'receiving' | 'both'; tick: number }>;
 
 export type GuardSnapshot = Readonly<{
+  deception: DeceptionSnapshot;
   prediction: PredictionSnapshot;
   personality: Personality;
   activity: string; looking: boolean;
@@ -46,6 +50,7 @@ export class GuardAgent {
   readonly random: () => number;
   private readonly level: Level;
   private readonly roomSearch: RoomSearch;
+  private readonly deception: Deception;
   private readonly playerPrediction: PlayerPrediction;
   private suspicion = initialSuspicion();
   private lastConfirmed: Cell | null = null;
@@ -72,6 +77,7 @@ export class GuardAgent {
   private tick = 0;
   private guard: Cell;
   private facing: Vector;
+  private desiredFacing: Vector;
   private target: Cell;
   private belief: Belief;
   private readonly lookAround = new LookAround();
@@ -91,10 +97,11 @@ export class GuardAgent {
     this.suspicion = initialSuspicion(this.personality.beliefs);
     this.trust = { ...trust }; this.reportReliability = Math.max(0, Math.min(1, reliability));
     this.controller = controller; this.level = level; this.id = id; this.name = name;
+    this.deception = new Deception(level.grid);
     this.playerPrediction = new PlayerPrediction(level.grid,level.objective,level.exit);
     this.roomSearch = new RoomSearch(level.grid, level.guardSpawn, level.searchAreas);
     this.random = seededRandom(seed);
-    this.guard = level.guardSpawn; this.facing = level.guardFacing;
+    this.guard = level.guardSpawn; this.facing = level.guardFacing; this.desiredFacing = level.guardFacing;
     this.target = level.patrol[0] ?? level.guardSpawn;
     this.belief = uniformBelief(level.grid);
   }
@@ -115,6 +122,7 @@ export class GuardAgent {
       path.push(next);
     }
     return {
+      deception: this.deception.snapshot(this.tick),
       prediction: this.playerPrediction.snapshot(this.tick),
       personality: this.personality,
       activity: this.activity, looking: this.looking,
@@ -136,8 +144,10 @@ export class GuardAgent {
 
   clearRadio(): void { this.radioActivity = null; this.radioPauseUntil = 0; this.nextRadioPause = 0; this.claims.clear(); this.roomSearch.setClaims([]); }
   private trustFor(id: string): number { return Math.max(0, Math.min(1, this.trust[id] ?? this.personality.beliefs.radioTrust)); }
-  step(observation: Observation, tick: number, delivery: RadioDelivery = { reports: [], claims: [] }, sending: boolean | ((presence: number, confirmed: boolean) => boolean) = false, environment?: GuardEnvironmentActions, predictionEnabled = false): void {
+  step(observation: Observation, tick: number, delivery: RadioDelivery = { reports: [], claims: [] }, sending: boolean | ((presence: number, confirmed: boolean) => boolean) = false, environment?: GuardEnvironmentActions, predictionEnabled = false, deceptionEnabled = false): void {
     this.tick = tick;
+    this.deception.configure(deceptionEnabled);
+    this.deception.observe(observation,tick);
     this.playerPrediction.configure(predictionEnabled);
     this.playerPrediction.advance();
     this.environmentActivity = null;
@@ -179,7 +189,7 @@ export class GuardAgent {
       }
       // At most one spatial correction per batch; direct sight and newer local sightings win.
       // A convex mixture avoids multiplying another guard's correlated posterior into ours.
-      if (!corrected && report.kind !== 'theft' && observation.seen === null && report.observedAt > this.lastVisualTick) {
+      if (!corrected && !report.nonSpatial && report.kind !== 'theft' && observation.seen === null && report.observedAt > this.lastVisualTick) {
         let estimate = uniformBelief(grid);
         estimate.fill(0);
         for (const cell of report.cells) if (grid.isWalkable(cell)) estimate[cell] += 1/report.cells.length;
@@ -201,10 +211,16 @@ export class GuardAgent {
         if (this.environmentalEvidence.has(evidence.id)) continue;
         this.environmentalEvidence.add(evidence.id);
       }
-      this.suspicion = updateSuspicion(this.suspicion, evidence, this.belief, this.personality.beliefs);
+      const credibility = evidence.type==='sound' && evidence.category==='clang' ? this.deception.weight(tick,evidence.eventId) : 1;
+      const assumptions = credibility===1 ? this.personality.beliefs : {...this.personality.beliefs,evidenceStrength:this.personality.beliefs.evidenceStrength*credibility};
+      this.suspicion = updateSuspicion(this.suspicion, evidence, this.belief, assumptions);
       switch (evidence.type) {
         case 'environment': {
           // A disturbed landmark is a historical clue, never a live position fix.
+          if(evidence.kind==='spent-decoy') {
+            this.addLog('intel','Found a spent distraction device. Treating later clangs more cautiously.');
+            break;
+          }
           const region = new Set([evidence.cell,...grid.neighbours[evidence.cell]]);
           const estimate = uniformBelief(grid);
           for (const cell of grid.walkable) estimate[cell] = region.has(cell) ? 1/region.size : 0;
@@ -218,7 +234,11 @@ export class GuardAgent {
         case 'glimpse': this.belief = updateBelief(grid, this.belief, cell => evidence.cells.includes(cell) ? AI.glimpseLocationLikelihood : AI.glimpseBackgroundLikelihood); this.lastEvidence = tick; this.addLog('intel', 'Glimpsed movement — identity unconfirmed.'); break;
         case 'theft': this.addLog('intel', 'Data missing! Theft confirmed. Starting emergency search.'); break;
         case 'sight': this.belief = sight(grid, evidence.cell); break;
-        case 'sound': this.belief = hear(grid, this.belief, evidence.source, evidence.category === 'clang' ? 'decoy' : 'footstep', this.personality.beliefs.hearingSpreadScale, evidence.throughWalls); break;
+        case 'sound': {
+          const correction=hear(grid,this.belief,evidence.source,evidence.category==='clang'?'decoy':'footstep',this.personality.beliefs.hearingSpreadScale,evidence.throughWalls);
+          this.belief=this.belief.map((p,c)=>(1-credibility)*p+credibility*correction[c]);
+          break;
+        }
         case 'empty': if (this.suspicion.intrusionConfirmed) this.roomSearch.observe(evidence.cells); this.belief = noSight(grid, this.belief, evidence.cells, this.personality.beliefs.missedDetection); break;
       }
     }
@@ -254,7 +274,7 @@ export class GuardAgent {
       }
 
     }
-    if (clue && observation.seen === null) this.lastObservation = `Found ${clue.kind === 'disabled-light' ? 'a disabled light' : clue.kind === 'opened-door' ? 'an unexpectedly open door' : 'a moved object'}: ${clue.name}`;
+    if (clue && observation.seen === null) this.lastObservation = `Found ${clue.kind === 'disabled-light' ? 'a disabled light' : clue.kind === 'opened-door' ? 'an unexpectedly open door' : clue.kind === 'spent-decoy' ? 'a spent distraction device' : 'a moved object'}: ${clue.name}`;
     if (observation.acquiring) this.lastObservation = 'Unidentified movement in view — trying to identify it';
     if (previousMode === 'chase' && observation.seen === null) this.addLog('intel', 'Visual contact lost. Predicting possible escape routes.');
 
@@ -273,7 +293,7 @@ export class GuardAgent {
         this.lookAround.start('Lost contact — checking escape directions', this.facing, this.suspicion.theftKnown ? AI.panicLookTicks * 2 : AI.lostSightPauseTicks + stagger);
       }
     }
-    const look = this.lookAround.step();
+    const look = this.lookAround.step(this.facing);
     const mode = this.controller.evaluate({
       theftKnown: this.suspicion.theftKnown,
       intrusionConfirmed: this.suspicion.intrusionConfirmed, reported: reported && actOnSuspicion,
@@ -298,7 +318,7 @@ export class GuardAgent {
       this.target = observation.seen;
       this.roomSearch.interrupt();
     } else if ((mode === 'search' || mode === 'panic') && this.suspicion.intrusionConfirmed && !this.pendingSoundRetarget) {
-      inspection = this.roomSearch.plan(this.belief, this.guard, mode === 'panic', this.personality.policy.searchLookTicks);
+      inspection = this.roomSearch.plan(this.belief, this.guard, mode === 'panic', this.facing, this.personality.policy.searchLookTicks);
       this.target = inspection.target;
     } else if (shouldRetarget(mode, previousMode, reached, this.tick - this.lastRetarget, this.pendingSoundRetarget, RULES.retargetEvery)) {
       const previousTarget = this.target;
@@ -380,16 +400,19 @@ export class GuardAgent {
     }
     if (this.environmentActivity) this.activity = this.environmentActivity;
     this.looking = !!inspection?.hold;
+    const calmPatrol = mode === 'patrol' && !this.suspicion.intrusionConfirmed && this.suspicion.presence < AI.calmThreshold && !this.environmentActivity;
+    if (calmPatrol && !inspection?.hold && this.tick >= this.radioPauseUntil) this.activity = 'Calm patrol — moving slowly between stops';
+    const moveEvery = calmPatrol ? RULES.calmPatrolMoveEvery : RULES.patrolMoveEvery;
     // Perception keeps running during radio use, but movement pauses even during a chase.
     if (this.tick < this.radioPauseUntil) {
       // Keep position; hearing can still turn attention below.
     } else if (inspection?.hold) {
-      if (inspection.facing) this.facing = inspection.facing;
-    } else if ((mode === 'panic' && this.tick % AI.panicMoveEvery === 0) || (mode === 'chase' && previousMode === 'chase') || this.tick % RULES.patrolMoveEvery === 0) {
+      if (inspection.facing) this.desiredFacing = inspection.facing;
+    } else if ((mode === 'panic' && this.tick % AI.panicMoveEvery === 0) || (mode === 'chase' && previousMode === 'chase') || this.tick % moveEvery === 0) {
       const next = grid.nextStep(this.guard, this.target);
       if (next !== this.guard) {
         const a = grid.point(this.guard), b = grid.point(next);
-        this.facing = { x: b.x - a.x, y: b.y - a.y };
+        this.desiredFacing = { x: b.x - a.x, y: b.y - a.y };
         if (!this.suspicion.intrusionConfirmed && environment?.doorState && environment.closeDoor) {
           if (this.crossingDoor && this.guard === this.crossingDoor.cell) {
             if (next !== this.crossingDoor.entry) this.closeTask = {id:this.crossingDoor.id,cell:this.crossingDoor.cell,progress:0};
@@ -400,7 +423,7 @@ export class GuardAgent {
         }
         this.guard = next;
       } else if (mode === 'search' || mode === 'panic' || mode === 'investigate') {
-        this.facing = { x: -this.facing.y, y: this.facing.x };
+        this.desiredFacing = { x: -this.facing.y, y: this.facing.x };
       }
     }
     // A heard location controls attention, not the belief-selected destination.
@@ -409,8 +432,9 @@ export class GuardAgent {
       const from = grid.point(this.guard), source = grid.point(observation.heard.source);
       const dx = source.x - from.x, dy = source.y - from.y;
       const length = Math.hypot(dx, dy);
-      if (length > 0) this.facing = { x: dx / length, y: dy / length };
+      if (length > 0) this.desiredFacing = { x: dx / length, y: dy / length };
     }
+    this.facing = turnToward(this.facing, this.desiredFacing, mode === 'chase' || mode === 'panic' ? AI.urgentTurnDegrees : AI.turnDegrees);
     this.visited.set(this.guard, this.tick);
   }
   dispose(): void { this.controller.dispose(); }

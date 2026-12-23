@@ -30,11 +30,11 @@ test('learned movement changes lost-sight beliefs while direct sight stays exact
     assert.equal(a.prediction.observedTransitions,2);
     assert.equal(a.intrusionConfirmed,true);assert.notEqual(a.mode,'patrol');
     assert.notEqual(a.lastConfirmed,null);
-    for(let tick=5;tick<=9;tick++){
+    for(let tick=5;tick<=17;tick++){
       learned.step(empty,tick,undefined,false,undefined,true);baseline.step(empty,tick);
     }
     assert.equal(learned.snapshot().target,at(6));
-    assert.equal(baseline.snapshot().target,at(5));
+    assert.equal(baseline.snapshot().target,at(3,1));
   } finally {learned.dispose();baseline.dispose();}
 });
 
@@ -124,7 +124,7 @@ test('complete mission with predictions, through-wall hearing, gradual detection
     let state=game.snapshot();
     for(let tick=0;tick<180&&state.status==='playing';tick++){
       let input:Parameters<Game['step']>[0]={playerPrediction:true,soundThroughWalls:true,audibleSneaking:true};
-      if(tick>=5){
+      if(tick>=46){
         const next=grid.nextStep(state.player,state.hasObjective?PERSONALITY_LEVEL.exit:PERSONALITY_LEVEL.objective);
         const door=state.fixtures.find(f=>f.kind==='door'&&f.cell===next&&!f.changed);
         if(door)input={...input,interact:door.id};
