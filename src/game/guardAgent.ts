@@ -1,3 +1,5 @@
+import { PlayerPrediction } from './playerPrediction.ts';
+import type { PredictionSnapshot } from './playerPrediction.ts';
 import { PERSONALITIES } from './personality.ts';
 import type { Personality, PersonalityId } from './personality.ts';
 import type { GuardEnvironmentActions } from './environment.ts';
@@ -23,6 +25,7 @@ import type { LogEntry } from './game.ts';
 export type RadioActivity = Readonly<{ kind: 'sending' | 'receiving' | 'both'; tick: number }>;
 
 export type GuardSnapshot = Readonly<{
+  prediction: PredictionSnapshot;
   personality: Personality;
   activity: string; looking: boolean;
   environmentActivity: string | null; noticedOutages: readonly Readonly<{ name: string; count: number }>[];
@@ -43,6 +46,7 @@ export class GuardAgent {
   readonly random: () => number;
   private readonly level: Level;
   private readonly roomSearch: RoomSearch;
+  private readonly playerPrediction: PlayerPrediction;
   private suspicion = initialSuspicion();
   private lastConfirmed: Cell | null = null;
   private lastVisualTick = -Infinity;
@@ -87,6 +91,7 @@ export class GuardAgent {
     this.suspicion = initialSuspicion(this.personality.beliefs);
     this.trust = { ...trust }; this.reportReliability = Math.max(0, Math.min(1, reliability));
     this.controller = controller; this.level = level; this.id = id; this.name = name;
+    this.playerPrediction = new PlayerPrediction(level.grid,level.objective,level.exit);
     this.roomSearch = new RoomSearch(level.grid, level.guardSpawn, level.searchAreas);
     this.random = seededRandom(seed);
     this.guard = level.guardSpawn; this.facing = level.guardFacing;
@@ -110,6 +115,7 @@ export class GuardAgent {
       path.push(next);
     }
     return {
+      prediction: this.playerPrediction.snapshot(this.tick),
       personality: this.personality,
       activity: this.activity, looking: this.looking,
       environmentActivity: this.environmentActivity, noticedOutages: [...this.noticedOutages.values()].map(o => ({...o})),
@@ -130,8 +136,10 @@ export class GuardAgent {
 
   clearRadio(): void { this.radioActivity = null; this.radioPauseUntil = 0; this.nextRadioPause = 0; this.claims.clear(); this.roomSearch.setClaims([]); }
   private trustFor(id: string): number { return Math.max(0, Math.min(1, this.trust[id] ?? this.personality.beliefs.radioTrust)); }
-  step(observation: Observation, tick: number, delivery: RadioDelivery = { reports: [], claims: [] }, sending: boolean | ((presence: number, confirmed: boolean) => boolean) = false, environment?: GuardEnvironmentActions): void {
+  step(observation: Observation, tick: number, delivery: RadioDelivery = { reports: [], claims: [] }, sending: boolean | ((presence: number, confirmed: boolean) => boolean) = false, environment?: GuardEnvironmentActions, predictionEnabled = false): void {
     this.tick = tick;
+    this.playerPrediction.configure(predictionEnabled);
+    this.playerPrediction.advance();
     this.environmentActivity = null;
     const { grid } = this.level;
     const previousMode = this.controller.mode;
@@ -142,7 +150,7 @@ export class GuardAgent {
       this.noticedOutages.set(evidence.fixtureId,{name:evidence.name,count:evidence.occurrences ?? 1});
     }
     // Bayesian prediction -> correction. Ground truth enters only via perception.
-    this.belief = predict(grid, this.belief);
+    this.belief = this.playerPrediction.predict(this.belief,tick);
     for (const [root, at] of this.received) if (tick-at > AI.radioMaxAge) this.received.delete(root);
     for (const evidence of observation.evidence) this.received.set(evidenceRoot(this.id,evidence),tick);
     for (const claim of delivery.claims) {
@@ -214,6 +222,7 @@ export class GuardAgent {
         case 'empty': if (this.suspicion.intrusionConfirmed) this.roomSearch.observe(evidence.cells); this.belief = noSight(grid, this.belief, evidence.cells, this.personality.beliefs.missedDetection); break;
       }
     }
+    this.playerPrediction.observe(observation,tick,this.suspicion.theftKnown);
     const receiving = delivery.reports.some(report => report.sourceId !== this.id && tick-report.observedAt <= AI.radioMaxAge);
     const sent = typeof sending === 'function' ? sending(this.suspicion.presence, this.suspicion.intrusionConfirmed) : sending;
     if (sent || receiving) {

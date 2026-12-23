@@ -1,6 +1,6 @@
 # False Belief
 
-Current version: **v0.6 — guard personalities**. The default browser mission has two guards, A and B. Use **Inspect guard** in the sidebar to switch the probability heatmap, patrol route, target, search intent, suspicion, and evidence log. Both guards and both vision fields remain visible; the selected guard has a gold outline.
+Current version: **v0.7 — player behaviour prediction**. The default browser mission has two guards, A and B. Use **Inspect guard** in the sidebar to switch the probability heatmap, patrol route, target, search intent, suspicion, and evidence log. Both guards and both vision fields remain visible; the selected guard has a gold outline.
 
 A 2D top-down stealth game prototype about manipulating a guard's beliefs. Its first purpose is to make Bayesian reasoning observable and testable, not to create polished graphics.
 
@@ -291,3 +291,20 @@ Simulation coverage checks differing decisions from identical beliefs, personali
 The sidebar's **Sound passes through walls** toggle defaults to on in the browser. Footsteps and distractions use straight-line circular hearing distance through walls and doors. Footstep rings draw uninterrupted circles, and the guard's sound-location inference uses the same distance rule. Turn it off to restore floor-path hearing around walls. Vision remains blocked by walls and closed doors.
 
 Separate sliders adjust walking, sneaking, and distraction hearing distance from 1–15 tiles (defaults 7, 3, and 9). The distraction slider changes hearing range, not throw range. Silent sneaking remains silent when Audible sneaking is off. Changes affect new sounds immediately, persist on restart, and reset on reload. Existing ripples retain the settings of their original step.
+
+
+## v0.7 — Player behaviour prediction
+
+**Predict player movement and intent** defaults to on in the browser. Each guard independently estimates whether the player is roaming, heading for the data, or heading for the exit. The sidebar shows these hypotheses, the number of observed transitions, estimated movement frequency, and recent direction. These estimates are conditional on an intruder being present; they do not increase intrusion suspicion by themselves.
+
+`src/game/playerPrediction.ts` implements a small intent filter and a mixture of movement models. Consecutive confirmed sightings supply observations of movement or waiting. Moving closer to a known destination increases that intent's weight; moving away reduces it. A Beta-style movement estimate starts at a 50% chance of moving each tick, adapts to observed moves/stops, and remains bounded. Recent direction biases likely next steps, fades over time, and expires after 12 ticks. Estimates gradually forget old behaviour so players can change tactics.
+
+The model changes the prediction stage of the existing location filter. It moves probability to adjacent floor cells, favouring recent direction and plausible goals while retaining alternative directions and the existing uncertainty floor. Sight, sound, and empty-view evidence still correct the result afterward. The resulting belief map influences investigation destinations and which rooms guards search. Direct visual contact still overrides prediction; this does not grant interception coordinates or perfect tracking.
+
+No hidden player position, movement input, or inventory enters the model. Gaps in sight do not invent movement samples. Glimpses, footsteps, decoys, and radio sightings can affect existing location beliefs but do not teach exact movement habits. Theft raises the escape hypothesis only after that guard discovers it or accepts a trusted theft report. Both the objective and extraction location are assumed known map landmarks. Closed doors remain physically enforced; the prediction model, like the original, assumes floor routes may become available as doors open.
+
+Turning prediction off restores the original unbiased movement transition. Switching either direction clears learned habits on the next tick, while retaining current location beliefs, confirmed intrusion, and known theft. Restart clears habits but keeps the toggle choice; reload restores the default. Headless legacy fixtures retain the original model unless `Game.step({playerPrediction:true})` enables the experiment.
+
+This is an approximate factorized intent/location model with fixed likelihood weights and decaying movement counts, not a full joint HMM or POMDP planner. It does not identify player personalities, learn routes across missions, share learned habits over radio, or compute expected information gain. Those remain optional research extensions rather than dependencies.
+
+Tests cover intent learning, waiting, heading expiry, changing tactics, impossible movement, reacquisition gaps, misleading sounds, local versus reported theft, hidden-data isolation, normalization, toggle reset, changed search destinations, guard independence, and complete extraction with all current default experiments enabled. Browser playtesting on 2026-12-24 verified observed movement/waiting, no learning from sounds or glimpses, independent guard histories, fading direction confidence, toggle/reset behaviour, delayed theft knowledge, and a full extraction at tick 66. A matched on/off replay changed location probabilities but retained the same room-search route; the visible effect can be subtle while guards finish planned room checks. Human difficulty and readability tuning remains open.

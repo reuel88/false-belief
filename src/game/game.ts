@@ -20,7 +20,7 @@ import type { Sound } from './perception.ts';
 const soundRange = (value: number | undefined, fallback: number) => value !== undefined && Number.isFinite(value) ? Math.max(1, Math.min(15, Math.round(value))) : fallback;
 
 export type GameStatus = 'playing' | 'won' | 'caught';
-export type GameInput = Readonly<{ soundThroughWalls?: boolean; footstepRange?: number; sneakRange?: number; decoyRange?: number; move?: Vector; sneak?: boolean; audibleSneaking?: boolean; gradualDetection?: boolean; radioEnabled?: boolean; decoy?: Cell; interact?: string }>;
+export type GameInput = Readonly<{ playerPrediction?: boolean; soundThroughWalls?: boolean; footstepRange?: number; sneakRange?: number; decoyRange?: number; move?: Vector; sneak?: boolean; audibleSneaking?: boolean; gradualDetection?: boolean; radioEnabled?: boolean; decoy?: Cell; interact?: string }>;
 export type LogEntry = Readonly<{ tick: number; kind: 'intel' | 'state' | 'player'; text: string; guardId?: string }>;
 export type Snapshot = GuardSnapshot & Readonly<{
   guards: readonly (GuardSnapshot & { detection: DetectionSnapshot })[];
@@ -156,7 +156,7 @@ export class Game {
         closeDoor: (id,from) => actions.push({id,from,guardId:agent.id,kind:'close-door'}),
         replaceBulb: (id,from) => actions.push({id,from,guardId:agent.id,kind:'replace-bulb'}),
         restoreLight: (id,from) => actions.push({id,from,guardId:agent.id,kind:'restore-light'}),
-        openDoor: (id,from) => actions.push({id,from,guardId:agent.id,kind:'open-door'})}));
+        openDoor: (id,from) => actions.push({id,from,guardId:agent.id,kind:'open-door'})}, input.playerPrediction ?? false));
     // Commit shared changes only after every guard has sensed and acted this tick.
     const occupiedAfter = new Set([this.player,...this.agents.map(agent => agent.sensorState().guard)]);
     for (const action of actions.sort((a,b) => a.guardId.localeCompare(b.guardId))) {

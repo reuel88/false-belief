@@ -78,3 +78,18 @@ Radio defaults to on. Trust is configurable but fixed; v0.6 adds personality def
 - [x] Regression coverage for inference versus decisions, maintenance, confirmation, and independent guards.
 - [ ] Human playtest: distinguish personalities through behaviour and compare sneak/distraction opportunities.
 - [ ] Tune personality thresholds and stop durations for readable, fair difficulty.
+
+
+## v0.7 — Player behaviour prediction
+
+- [x] Per-guard intent estimates for roaming, seeking data, and escaping.
+- [x] Learn movement frequency and recent direction from consecutive confirmed sightings.
+- [x] Feed uncertain goal/direction predictions into the existing location filter and search decisions.
+- [x] Raise escape estimates only from known theft; never read hidden player inventory or movement.
+- [x] Preserve alternative routes, forget old patterns, and avoid learning trajectories from sounds or sight gaps.
+- [x] Default-on comparison toggle and sidebar details, with reset on restart or mode switch.
+- [x] Regression coverage for inference, actual search targets, hidden-state isolation, independent guards, and full extraction.
+- [x] Browser playtest: observed movement/waiting, independent learning, toggle/restart, theft knowledge, and complete extraction (2026-12-24).
+- [ ] Human playtest: are anticipation and deliberate reversals readable and fair? Matched browser replay changed beliefs but kept the same planned room-search route.
+- [ ] Compare sneak/distraction strategies with prediction enabled and disabled; tune likelihoods and forgetting.
+- [ ] Explore joint intent/location filtering, learned routes, and information-gain search only if playtesting supports the added complexity.

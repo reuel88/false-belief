@@ -175,6 +175,7 @@ export function App() {
   const [paused, setPaused] = useState(false);
   const [heatmap, setHeatmap] = useState(false);
   const [showVision, setShowVision] = useState(true);
+  const [playerPrediction, setPlayerPrediction] = useState(true);
   const [radioEnabled, setRadioEnabled] = useState(true);
   const [gradualDetection, setGradualDetection] = useState(true);
   const sneakControl = useRef(new SneakControl());
@@ -198,8 +199,8 @@ export function App() {
     const decoy = pendingDecoy.current;
     const interact = pendingInteraction.current; pendingInteraction.current = undefined;
     pendingDecoy.current = undefined;
-    setState(game.step({ soundThroughWalls, ...soundRanges, move, sneak: sneakControl.current.active, audibleSneaking, gradualDetection, radioEnabled, decoy, interact }));
-  }, [game, audibleSneaking, gradualDetection, radioEnabled, soundThroughWalls, soundRanges]);
+    setState(game.step({ playerPrediction, soundThroughWalls, ...soundRanges, move, sneak: sneakControl.current.active, audibleSneaking, gradualDetection, radioEnabled, decoy, interact }));
+  }, [game, audibleSneaking, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction]);
   const restart = useCallback(() => {
     setGeneration(value => value + 1);
     pressed.current.clear();
@@ -272,7 +273,7 @@ export function App() {
   return (
     <main className="shell">
       <header className="hero">
-        <div><div className="eyebrow"><span className="signal" /> STEALTH / PROBABILITY LAB <span className="version">0.6</span></div><h1>False Belief<span>.</span></h1><p>Manipulate what the guard believes, not what it knows.</p></div>
+        <div><div className="eyebrow"><span className="signal" /> STEALTH / PROBABILITY LAB <span className="version">0.7</span></div><h1>False Belief<span>.</span></h1><p>Manipulate what the guard believes, not what it knows.</p></div>
         <div className="header-actions"><button onClick={() => setPaused(v => !v)} disabled={ended}>{paused ? 'Resume' : 'Pause'} <kbd>P</kbd></button><button onClick={manualStep} disabled={!paused || ended}>Step <kbd>N</kbd></button><button onClick={restart}>Restart <kbd>R</kbd></button></div>
       </header>
       <div className="layout">
@@ -338,6 +339,17 @@ export function App() {
             <p>{audibleSneaking ? `Sneaking makes quiet footsteps within ${soundRanges.sneakRange} tiles.` : 'Sneaking is silent. Its small dashed ripple is visual feedback only.'} Applies to your next step; kept on restart.</p>
           </div>
           <div className="debug-section"><div className="label">BEHAVIOUR / XSTATE</div><div className={`mode ${state.mode}`}><span />{state.mode}</div><p>{state.activity}</p><p>{modeDescriptions[state.mode]}</p><div className="state-flow">{(['patrol', 'investigate', 'search', 'chase', 'panic'] as const).map(mode => <span key={mode} className={mode === state.mode ? 'active' : ''}>{mode}</span>)}</div></div>
+          <div className="debug-section">
+            <div className="label">PLAYER BEHAVIOUR PREDICTION</div>
+            <label className="toggle vision"><input type="checkbox" checked={playerPrediction} onChange={event => setPlayerPrediction(event.target.checked)} /> Predict player movement and intent</label>
+            <p>Learn from consecutive confirmed sightings, then anticipate movement after losing sight. Turning this off restores uniform movement prediction. Switching clears learned patterns on the next tick; current location beliefs remain.</p>
+            {state.prediction.enabled ? <>
+              <div className="candidates">{([['roaming','Roaming / hiding'],['objective','Heading for data'],['escape','Heading for exit']] as const).map(([intent,label]) => <div key={intent}><span>{label}</span><span>{percent(state.prediction.intentions[intent])}</span><div className="mini-track"><div style={{width:`${state.prediction.intentions[intent]*100}%`}} /></div></div>)}</div>
+              <p>Observed transitions: {state.prediction.observedTransitions} · Estimated chance of moving per tick: {Math.round(state.prediction.moveProbability*100)}%</p>
+              <p>{state.prediction.heading ? `Recent direction: ${state.prediction.heading.x > 0 ? 'east' : state.prediction.heading.x < 0 ? 'west' : state.prediction.heading.y > 0 ? 'south' : 'north'} · confidence ${Math.round(state.prediction.headingConfidence*100)}%` : 'No recent observed direction'}</p>
+              <p>{state.prediction.theftKnown ? 'Known theft raises the escape hypothesis.' : 'No known theft: intent comes from observed movement.'} These are estimates, not the player’s actual plan. Sounds change location beliefs but do not teach movement habits.</p>
+            </> : <p>Uniform movement model active. No movement habits are being learned.</p>}
+          </div>
           <div className="debug-section"><div className="section-title"><span className="label">BAYESIAN BELIEF MAP</span><label className="toggle"><input type="checkbox" checked={heatmap} onChange={e => setHeatmap(e.target.checked)} /> Heatmap</label></div><div className="gradient" /><div className="range-labels"><span>Less likely</span><span>Most likely</span></div><p>Relative intensity highlights tiles above the uniform prior. Belief is conditioned on an intruder being somewhere on the map.</p><div className="metrics"><div><span className="label">PEAK CELL</span><strong>{percent(top[0]?.probability ?? 0)}</strong></div><div><span className="label">TOTAL MASS</span><strong>{percent(probability)}</strong></div></div><div className="candidates">{top.map(({ cell, probability }, i) => <div key={cell}><span>{i + 1}. Tile ({coord(cell)})</span><span>{percent(probability)}</span><div className="mini-track"><div style={{ width: `${probability / (top[0]?.probability || 1) * 100}%` }} /></div></div>)}</div><label className="toggle vision"><input type="checkbox" checked={showVision} onChange={e => setShowVision(e.target.checked)} /> Show guard field of view</label></div>
           <div className="debug-section">
             {Object.entries({ patrol: 'Patrol route', path: 'Planned path', destination: 'Destination', investigationGhosts: 'Investigation ghosts', lastSeen: 'Last confirmed location', sounds: 'Sound events' }).map(([key, label]) => <label className="toggle vision" key={key}><input type="checkbox" checked={overlays[key]} onChange={e => setOverlays(old => ({ ...old, [key]: e.target.checked }))} />{label}</label>)}
