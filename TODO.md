@@ -48,3 +48,20 @@ The gradual-detection experiment supplies uncertain glimpse observations as a fo
 - [ ] Tune report delay, trust, and search-claim duration against sneak/distraction strategies.
 
 Radio defaults to on. Trust is configurable but fixed; adaptive trust and personality-based interpretation remain future extensions.
+
+
+## v0.5 — Persistent environmental evidence
+
+- [x] Persistent movable supply cases and switchable lamps, with E and nearby-action buttons.
+- [x] Independent line-of-sight discovery after the player leaves; restoration before discovery removes the current clue.
+- [x] Historical evidence affects suspicion and investigation without revealing a hidden player.
+- [x] Stable clue provenance and per-guard deduplication across direct and radio reports.
+- [x] Darkness conceals distant players and prevents false empty-area observations.
+- [x] Regression coverage and complete extraction with an altered environment.
+- [ ] Browser/human playtest: interaction readability, darkness balance, and useful environmental deception.
+- [x] Add doors that block movement and sight; guards pause to open them during patrol and search.
+- [x] Let guards inspect and restore lamps, remember noticed outages, and grow more suspicious of repeated failures.
+- [ ] Browser/human playtest door interactions, repair timing, and repeated-outage tactics.
+- [x] Unconfirmed guards close doors after crossing; confirmed guards leave them open, with safe occupied-door handling.
+- [ ] Extend environmental interactions with additional missing items or locks.
+- [ ] v0.6: personality-specific fault checks, bulb replacement, and sabotage interpretations.

@@ -8,3 +8,5 @@
 .floor-tile.throw-target:hover { stroke: #a6ffda; stroke-opacity: 1; stroke-width: 2.5; cursor: crosshair; }
 
 #guard-select { width: 100%; margin-top: 9px; padding: 8px; background: #172126; color: #e5ece9; border: 1px solid #44565b; border-radius: 4px; }
+
+.ghost-symbol { display: inline-block; width: 12px; height: 12px; border: 1px dashed #d4cffc; border-radius: 50%; background: #b9b3f538; }

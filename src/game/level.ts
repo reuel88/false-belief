@@ -1,8 +1,10 @@
+import type { Fixture } from './environment.ts';
 import type { SearchArea } from './roomSearch.ts';
 import { Grid } from './grid.ts';
 import type { Cell, Vector } from './grid.ts';
 
 export type Level = Readonly<{
+  fixtures?: readonly Fixture[];
   guards?: readonly Readonly<{ id: string; name: string; spawn: Cell; facing: Vector; patrol: readonly Cell[]; trust?: Readonly<Record<string, number>>; reportReliability?: number }>[];
   grid: Grid;
   searchAreas?: readonly SearchArea[];
@@ -63,8 +65,27 @@ export const RULES = {
 /** v0.3 mission; LEVEL remains the original single-guard scenario for regression testing. */
 export const MULTI_GUARD_LEVEL: Level = {
   ...LEVEL,
+  fixtures: [
+    {id:'west-light',name:'west lamp',kind:'light',cell:at(3,13),radius:3},
+    {id:'office-light',name:'office lamp',kind:'light',cell:at(12,4),radius:3},
+    {id:'data-light',name:'data-room lamp',kind:'light',cell:at(19,7),radius:3},
+    {id:'west-case',name:'west supply case',kind:'case',cell:at(5,7),movedCell:at(5,8)},
+    {id:'office-case',name:'office supply case',kind:'case',cell:at(13,3),movedCell:at(14,3)},
+  ],
   guards: [
     { id: 'A', name: 'A · Roaming patrol', spawn: LEVEL.guardSpawn, facing: LEVEL.guardFacing, patrol: LEVEL.patrol },
     { id: 'B', name: 'B · East patrol', spawn: at(19,13), facing: {x:1,y:0}, patrol: [at(21,13),at(19,12),at(19,8),at(17,4),at(20,2),at(19,8),at(19,13)] },
+  ],
+};
+
+
+/** Current interactive mission; earlier fixtures remain available for isolated regressions. */
+export const INTERACTIVE_LEVEL: Level = {
+  ...MULTI_GUARD_LEVEL,
+  fixtures: [...(MULTI_GUARD_LEVEL.fixtures ?? []),
+    {id:'west-door',name:'west office door',kind:'door',cell:at(7,7)},
+    {id:'office-door',name:'central office door',kind:'door',cell:at(11,6)},
+    {id:'data-door',name:'data-room door',kind:'door',cell:at(15,4)},
+    {id:'storage-door',name:'storage door',kind:'door',cell:at(19,11)},
   ],
 };

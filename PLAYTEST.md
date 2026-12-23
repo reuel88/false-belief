@@ -92,3 +92,45 @@ Played a complete mission through the actual browser UI, with radio and gradual 
 - No captured browser runtime errors or warnings. No implementation fix was needed. Latest automated validation: 94 tests, TypeScript, and production build pass.
 
 This checks tick-by-tick behaviour and UI feedback. Suspicion rearming after calming below 25% is covered by automated tests; subjective real-time difficulty remains for human playtesting.
+
+# v0.5 environmental-discovery browser playtest
+
+Used actual keyboard interactions (E), movement, guard selection, and single-step controls in the browser. Automatic interval scheduling was disabled only in the test tab. No environment or guard state was injected. Compared discovery ticks with line of sight calculated from the rendered guard position/facing immediately before each step.
+
+- Disabled the west lamp at tick 1. Neither guard learned about it remotely. B discovered it at tick 76, when the lamp first entered its inspection view in this run, and logged `environment:west-light:1` once. Completed extraction at tick 80 with the lamp still off; no repeated discovery before extraction.
+- A first moved-case mission attempt left the case out of view and ended in capture at tick 65, with no environmental discovery. This was a failed player route, not a discovery defect.
+- In the dedicated case run, switched the west lamp off at tick 1 and restored it at tick 2. Moved the west supply case at tick 11, then returned to (2,13) by tick 19 and remained there.
+- A did not see the displaced case at tick 151. It entered A's inspection view at tick 152 and was discovered immediately. A showed the environmental-clue question mark, logged the case and its stable event ID, and changed from patrol to investigate. Suspicion rose from 6.90% to 10.41%, with no confirmed intrusion or radio call from the clue. B remained on patrol.
+- Continued through tick 182. A retained exactly one discovery entry for the case; B had none. The restored lamp entered inspection view starting at tick 167 and produced no disabled-light clue. Later direct player sightings correctly triggered confirmation separately.
+- Visually inspected the moved-case marker, old-position outline, guard clue badge, and sidebar explanation. Restart restored the lamp and case states.
+- No captured browser runtime errors or warnings. No implementation fixes were needed. Existing automated coverage remains 104 passing tests, TypeScript, and production build.
+
+This verifies discovery, persistence, restoration, and duplicate suppression through the UI. Darkness balance and subjective real-time play remain for human feedback.
+
+# Door-closing browser playtest
+
+Used actual UI keyboard single-stepping, movement, and nearby door-action buttons. Disabled automatic interval scheduling only in the test tab; no guard state or door state was injected.
+
+- On an undisturbed patrol, A opened the central-office door at tick 22, entered the doorway at tick 24, and cleared it at tick 26. It remained at (11,7) while showing Closing door… on ticks 27–28; the door closed at tick 28. A resumed movement at tick 30.
+- B opened storage at tick 24, entered at tick 26, cleared the doorway at tick 28, and stood at (19,10) while closing on ticks 29–30. Storage closed at tick 30. Both guards were unconfirmed throughout these crossings.
+- Visually inspected B's closing label and the closed door behind it. The door stayed open while each guard occupied its doorway.
+- Restarted and completed the interactive mission with the 25-tick opening wait, opening three doors using their nearby-action buttons. Extracted at tick 86.
+- After confirmation, A exited the central-office doorway at tick 50 and the data-room doorway at tick 65. Both doors remained open without a closing pause, and stayed open through extraction. Neither guard entered Closing door… after confirmation in this run.
+- No captured browser runtime errors or warnings. No implementation fix was needed. Existing validation remains 121 automated tests plus TypeScript and production build.
+
+This browser run directly checks normal closing for both guards and confirmed crossings for A. Shared-door occupancy races and alerts arriving mid-crossing remain covered by the automated tests. Real-time pacing was not assessed by this single-step playback.
+
+# Investigation-ghost browser playtest
+
+Used actual keyboard movement, single-step controls, nearby door buttons, guard selection, and the Investigation ghosts checkbox. Automatic interval scheduling was disabled only in the test tab; no guard modes or targets were injected.
+
+- Verified the overlay defaults on and shows no ghosts during patrol.
+- Across the complete 86-tick mission, compared each rendered ghost's coordinates and A/B label with the corresponding guard's sidebar target and investigation state on every step. No mismatches occurred.
+- At tick 40, A's ghost appeared at (8,7), matching its target. Switching ghosts off removed it and restored the selected guard's crosshair; switching on restored the ghost and suppressed the duplicate crosshair without advancing the tick or changing the target.
+- At tick 41, A entered chase and its ghost disappeared while B's investigation ghost remained.
+- At tick 44, both guards targeted (11,7), producing one A/B investigating marker. At tick 50, their separate targets produced two correctly labeled markers. Visually inspected the single and separate markers in the browser.
+- Ghosts followed subsequent target changes and disappeared in panic/chase. Computed pointer-events was none, keeping the overlays from intercepting board interactions.
+- Completed extraction at tick 86. The disabled overlay preference survived restart, and restart cleared the prior investigation markers.
+- No captured runtime errors, warnings, or marker/crosshair validation failures. No implementation fix was needed.
+
+This verifies rendering and UI behaviour with deterministic single-step play, not subjective real-time readability under pressure.

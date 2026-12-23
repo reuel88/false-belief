@@ -76,8 +76,9 @@ export class Grid {
   }
 
   /** Grid ray from centre to centre. No seeing diagonally through wall corners. */
-  lineClear(from: Cell, to: Cell): boolean {
-    if (!this.isWalkable(from) || !this.isWalkable(to)) return false;
+  lineClear(from: Cell, to: Cell, blocked: ReadonlySet<Cell> = new Set()): boolean {
+    const clear = (cell: Cell) => this.isWalkable(cell) && !blocked.has(cell);
+    if (!clear(from) || !clear(to)) return false;
     const a = this.point(from), b = this.point(to);
     let x = a.x, y = a.y;
     const dx = Math.abs(b.x - x), dy = Math.abs(b.y - y);
@@ -86,16 +87,16 @@ export class Grid {
     while (ix < dx || iy < dy) {
       const decision = (1 + 2 * ix) * dy - (1 + 2 * iy) * dx;
       if (decision === 0) {
-        if (!this.isWalkable(this.cell(x + sx, y)) || !this.isWalkable(this.cell(x, y + sy))) return false;
+        if (!clear(this.cell(x + sx, y)) || !clear(this.cell(x, y + sy))) return false;
         x += sx; y += sy; ix++; iy++;
       } else if (decision < 0) { x += sx; ix++; }
       else { y += sy; iy++; }
-      if (!this.isWalkable(this.cell(x, y))) return false;
+      if (!clear(this.cell(x, y))) return false;
     }
     return true;
   }
 
-  visibleFrom(origin: Cell, facing: Vector, range: number): Set<Cell> {
+  visibleFrom(origin: Cell, facing: Vector, range: number, blocked: ReadonlySet<Cell> = new Set()): Set<Cell> {
     const a = this.point(origin);
     const cells = new Set<Cell>();
     for (const cell of this.walkable) {
@@ -103,7 +104,7 @@ export class Grid {
       const distance = Math.hypot(dx, dy);
       // A 90-degree cone; facing vectors have unit length.
       if (distance <= range && (distance === 0 || (dx * facing.x + dy * facing.y) >= distance * Math.cos(AI.visionAngle * Math.PI / 360) - 1e-9)
-        && this.lineClear(origin, cell)) cells.add(cell);
+        && this.lineClear(origin, cell, blocked)) cells.add(cell);
     }
     return cells;
   }

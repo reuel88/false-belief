@@ -1,6 +1,6 @@
 # False Belief
 
-Current version: **v0.4 — communication and trust**. The default browser mission has two guards, A and B. Use **Inspect guard** in the sidebar to switch the probability heatmap, patrol route, target, search intent, suspicion, and evidence log. Both guards and both vision fields remain visible; the selected guard has a gold outline.
+Current version: **v0.5 — persistent environmental evidence**. The default browser mission has two guards, A and B. Use **Inspect guard** in the sidebar to switch the probability heatmap, patrol route, target, search intent, suspicion, and evidence log. Both guards and both vision fields remain visible; the selected guard has a gold outline.
 
 A 2D top-down stealth game prototype about manipulating a guard's beliefs. Its first purpose is to make Bayesian reasoning observable and testable, not to create polished graphics.
 
@@ -31,6 +31,7 @@ You are the green circle. Retrieve the blue diamond and return to the marked exi
 | Control | Action |
 | --- | --- |
 | WASD / arrow keys | Move in four directions |
+| E | Interact with the first nearby lamp, supply case, or door; nearby buttons choose a specific object |
 | Shift | Toggle sneaking on/off (default); choose hold-to-sneak in the sidebar |
 | Q, then click a highlighted tile | Aim and throw a decoy (three per run, max six tiles, clear line required) |
 | P | Pause / resume |
@@ -229,3 +230,39 @@ Tuning is in `config.ts`. Level guard definitions optionally override `reportRel
 ### Sneak controls
 
 The sidebar **Sneak control** selector offers **Toggle** (default) and **Hold**. Toggle mode switches sneaking on/off with each Shift press; holding the key does not repeatedly toggle. Hold mode sneaks while either Shift key is down. The movement status updates immediately, including while paused; movement remains half speed and uses the existing audible-sneaking setting. Switching modes and restarting clear active sneaking, while restart keeps the selected control mode. Losing browser focus clears held keys and pauses the game; a toggled sneak preference remains active when you resume. Reload defaults to Toggle.
+
+
+## v0.5 — Persistent environmental evidence
+
+The default mission now includes three switchable lamps, two movable supply cases, and four doors. Stand on or orthogonally beside one and press **E**, or use its named button beneath the board. E selects the first nearby object. Actions happen on the next simulation tick, before movement; while paused, press N to perform the queued action. Interactions are silent. Cases move between two authored positions and can be put back; they are small props that do not block movement. Lamps can be switched back on. Restart restores the environment.
+
+An off lamp darkens its three-tile area, clipped by walls; overlapping lit lamps still illuminate shared tiles. Darkness hides the player beyond two tiles, including from already-confirmed guards. Close-range vision, facing, and wall occlusion still apply. Guard cones show the effective player-visible tiles. Hidden dark tiles produce no empty-floor evidence, so a guard cannot clear a dark hiding place remotely. Switching off a lamp does not alter hearing.
+
+Changed objects persist after the player leaves. Guards notice a moved case or disabled lamp only when its current position enters their normal, wall-occluded landmark inspection cone. Fixed landmarks remain inspectable in darkness even where the player could hide. Each guard discovers each revision independently, once; restoring an object before inspection leaves no new clue. Restoring it after discovery does not erase what a guard already learned. A fresh disturbance creates a new revision. Existing missing-data discovery remains confirmed theft; cases and lamps are ambiguous clues, not automatic confirmation.
+
+A discovered clue displays a question-mark reaction, names the object in the observation and evidence log, raises suspicion, and prompts investigation. Location belief receives only a weak, spread-out historical hint around the object. Guards are not told the player's current location or the time the change occurred. Current sight and empty views take precedence over historical clues. Clues can contribute to the existing 80% suspicion radio threshold; ordinary discoveries do not automatically trigger a call. Radio reports preserve the original clue ID and historical uncertainty, and direct/radio rediscovery cannot repeatedly increase confidence in the same clue.
+
+Validation covers interaction reach, persistent changes and restoration, independent discovery, shared provenance, duplicate suppression beyond radio-cache expiry, walls, overlapping lights, dark concealment and negative evidence, close-range sight, direct-sight precedence, radio gating, restart, and complete extraction with the west lamp disabled (tick 80). Browser playtesting verified delayed lamp discovery, moved-case investigation after leaving the area, restoration before inspection, and no repeated clues; see PLAYTEST.md. Difficulty still needs human feedback.
+
+This version implements moved objects and disabled lights alongside the existing stolen-data evidence. Doors and guard light restoration are implemented below. Additional missing-item interactions and personality-specific bulb replacement remain future extensions. Light coverage is a discrete tile rule, not a continuous lighting simulation.
+
+
+### Guard maintenance and doors
+
+The default browser level is `INTERACTIVE_LEVEL`, with doors in the west office, central office, data-room entrance, and storage entrance. Earlier level fixtures remain available for isolated regression tests. Doors start closed. Use **E** or a nearby named button to open/close them. Closed doors block player movement, vision, thrown distractions, and light propagation. They do not currently attenuate sound. A doorway occupied by the player or a guard cannot be closed. Door operations are silent in this version.
+
+Guards route through openable doors, stop for two simulation ticks with **Opening door…**, then continue through. They do not walk through a closed door. Room searches can traverse doors as well. Player-opened doors are ambiguous persistent clues when inspected, with the same provenance and deduplication rules as other environmental changes. Guard-opened doors are considered routine, so neither the opener nor its colleagues generate a false alarm from that opening. Before confirmed intrusion, guards stop for two ticks to close doors after crossing, including doors they found already open. Merely suspicious guards still close doors. Confirmed guards leave them open during pursuit and searches. Confirmation during crossing or closing cancels the closing task. Guards wait beside an occupied doorway with **Waiting for doorway…**, then show **Closing door…** when clear. Occupancy is checked again after all actors move, and a rejected close is retried. Guard-operated doors remain normal activity. Locks and forced entry are not implemented.
+
+After noticing an off lamp, a guard remembers its location, approaches it, and stops for three ticks: **Checking light…**, then **Restoring light…**. Repair restores the actual lighting but does not erase evidence, suspicion, or confirmed intrusion. Direct sight, heard sounds, acquisition, and radio pauses take priority; the guard retains the task and resumes inspection when the interruption ends. It may inspect a lamp another actor already restored, since it cannot know a remote fixture's state without approaching it. Shared door and repair changes commit after all guards have sampled and acted, preventing guard iteration order from changing perception.
+
+Each guard separately remembers outages it actually witnessed during a rolling 120-tick interval. Repeated noticed outages use stronger suspicion evidence and log possible sabotage; unseen on/off flickers are not counted as witnessed failures. The sidebar lists noticed outage counts. These remain uncertain clues and use the existing suspicion threshold for radio calls. Restart clears tasks and history. Personality-specific interpretations and bulb replacement remain v0.6 work; the current guards all follow the same repair policy.
+
+Validation includes blocked movement/sight/throws, occupied-door protection, ordinary versus player-opened doors, guard opening pauses, room searches through doors, lamp approach and restoration, repeated outages, sight interruptions, outage-memory expiry, and guard-order independence. The interactive mission has a complete tested extraction route at tick 86 (25-tick opening wait; player opens three doors). Browser playtesting verified both guards closing behind themselves on patrol and A leaving doors open after confirmation; see PLAYTEST.md. Browser playtesting of repair actions and human pacing feedback remain pending.
+
+
+Door-closing regression tests additionally cover crossing in both directions, already-open doors, suspicious versus confirmed guards, radio confirmation mid-crossing, direct sight during the closing pause, occupied doorways, a new occupant arriving during the closing tick, and two guards crossing a shared doorway without becoming stuck.
+
+
+### Investigation ghosts
+
+**Investigation ghosts** is enabled by default in the sidebar. A translucent lavender copy of the player marker shows each investigating guard's intended destination, labeled A or B. Shared destinations use one A/B marker. Ghosts follow target changes and disappear when the guard leaves investigation mode, including for patrol or chase. They do not reveal a true player position or change AI behaviour. The selected guard's ordinary target crosshair is hidden while its ghost is shown; disabling ghosts restores the normal destination overlay. The preference survives restart and defaults to on after reload.

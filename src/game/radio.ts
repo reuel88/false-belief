@@ -5,6 +5,7 @@ import type { Evidence, Observation } from './perception.ts';
 export type ReportKind = 'sight' | 'glimpse' | 'sound' | 'theft' | 'suspicion';
 export type RadioReport = Readonly<{
   id: string; sourceId: string; observedAt: number; deliverAt: number;
+  historical?: boolean;
   reliability: number; kind: ReportKind; cells: readonly Cell[];
 }>;
 export type SearchClaim = Readonly<{ sourceId: string; area: string | null; sentAt: number; deliverAt: number; expiresAt: number }>;
@@ -12,6 +13,7 @@ export type RadioDelivery = Readonly<{ reports: readonly RadioReport[]; claims: 
 
 /** A physical event has the same root across witnesses; radio never creates a new root. */
 export function evidenceRoot(sourceId: string, evidence: Evidence): string {
+  if (evidence.type === 'environment') return evidence.id;
   if (evidence.type === 'theft') return 'objective:missing';
   if (evidence.type === 'sound') return `${evidence.tick}:sound:${evidence.category}`;
   if (evidence.type === 'sight') return `${evidence.tick}:sight:${evidence.cell}`;
@@ -38,7 +40,7 @@ export class RadioNetwork {
     if (presence < AI.calmThreshold) this.suspected.delete(sourceId);
     const theft = observation.evidence.find(e => e.type === 'theft');
     const sight = observation.evidence.find(e => e.type === 'sight');
-    const uncertain = observation.evidence.find(e => e.type === 'glimpse') ?? observation.evidence.find(e => e.type === 'sound');
+    const uncertain = observation.evidence.find(e => e.type === 'environment') ?? observation.evidence.find(e => e.type === 'glimpse') ?? observation.evidence.find(e => e.type === 'sound');
     // Only local evidence can originate a call. Received reports never create relay loops.
     const evidence = theft && !this.theft.has(sourceId) ? theft
       : sight && !this.confirmed.has(sourceId) ? sight
@@ -50,7 +52,7 @@ export class RadioNetwork {
     if (kind === 'sight' || kind === 'theft') this.confirmed.add(sourceId);
     else this.suspected.add(sourceId);
     this.reports.push({ id: evidenceRoot(sourceId,evidence), sourceId, observedAt: evidence.tick,
-      deliverAt: tick + AI.radioDelayTicks, reliability, kind,
+      deliverAt: tick + AI.radioDelayTicks, reliability, kind, historical: evidence.type === 'environment',
       cells: evidence.type === 'glimpse' ? [...evidence.cells] : [evidence.type === 'sound' ? evidence.source : evidence.cell] });
     return true;
   }

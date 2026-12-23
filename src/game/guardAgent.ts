@@ -1,3 +1,4 @@
+import type { GuardEnvironmentActions } from './environment.ts';
 import { evidenceRoot } from './radio.ts';
 import type { RadioDelivery, SearchClaim } from './radio.ts';
 import { LookAround } from './lookAround.ts';
@@ -21,6 +22,7 @@ export type RadioActivity = Readonly<{ kind: 'sending' | 'receiving' | 'both'; t
 
 export type GuardSnapshot = Readonly<{
   activity: string; looking: boolean;
+  environmentActivity: string | null; noticedOutages: readonly Readonly<{ name: string; count: number }>[];
   radioActivity: RadioActivity | null; radioHolding: boolean;
   radioMessage: string; radioTick: number | null; radioClaims: readonly SearchClaim[];
   id: string; name: string; patrol: readonly Cell[];
@@ -41,6 +43,13 @@ export class GuardAgent {
   private suspicion = initialSuspicion();
   private lastConfirmed: Cell | null = null;
   private lastVisualTick = -Infinity;
+  private readonly lightTasks = new Map<string, {cell: Cell; name: string; evidenceId: string; progress: number}>();
+  private readonly noticedOutages = new Map<string, {name: string; count: number}>();
+  private crossingDoor: {id: string; cell: Cell; entry: Cell} | null = null;
+  private closeTask: {id: string; cell: Cell; progress: number} | null = null;
+  private doorTask: {id: string; progress: number} | null = null;
+  private environmentActivity: string | null = null;
+  private readonly environmentalEvidence = new Set<string>();
   private readonly received = new Map<string, number>();
   private readonly claims = new Map<string, SearchClaim>();
   private radioActivity: RadioActivity | null = null;
@@ -95,6 +104,7 @@ export class GuardAgent {
     }
     return {
       activity: this.activity, looking: this.looking,
+      environmentActivity: this.environmentActivity, noticedOutages: [...this.noticedOutages.values()].map(o => ({...o})),
       radioActivity: this.radioActivity ? { ...this.radioActivity } : null, radioHolding: this.tick < this.radioPauseUntil,
       radioMessage: this.radioMessage, radioTick: this.radioTick, radioClaims: [...this.claims.values()].sort((a,b) => a.sourceId.localeCompare(b.sourceId)).map(c => ({ ...c })),
       id: this.id, name: this.name, patrol: [...this.level.patrol],
@@ -112,11 +122,17 @@ export class GuardAgent {
 
   clearRadio(): void { this.radioActivity = null; this.radioPauseUntil = 0; this.nextRadioPause = 0; this.claims.clear(); this.roomSearch.setClaims([]); }
   private trustFor(id: string): number { return Math.max(0, Math.min(1, this.trust[id] ?? AI.radioTrust)); }
-  step(observation: Observation, tick: number, delivery: RadioDelivery = { reports: [], claims: [] }, sending: boolean | ((presence: number, confirmed: boolean) => boolean) = false): void {
+  step(observation: Observation, tick: number, delivery: RadioDelivery = { reports: [], claims: [] }, sending: boolean | ((presence: number, confirmed: boolean) => boolean) = false, environment?: GuardEnvironmentActions): void {
     this.tick = tick;
+    this.environmentActivity = null;
     const { grid } = this.level;
     const previousMode = this.controller.mode;
     const glimpse = observation.evidence.find(e => e.type === 'glimpse');
+    const clue = observation.evidence.find(e => e.type === 'environment');
+    for (const evidence of observation.evidence) if (evidence.type === 'environment' && evidence.kind === 'disabled-light' && evidence.fixtureId) {
+      if (this.lightTasks.get(evidence.fixtureId)?.evidenceId !== evidence.id) this.lightTasks.set(evidence.fixtureId,{cell:evidence.cell,name:evidence.name,evidenceId:evidence.id,progress:0});
+      this.noticedOutages.set(evidence.fixtureId,{name:evidence.name,count:evidence.occurrences ?? 1});
+    }
     // Bayesian prediction -> correction. Ground truth enters only via perception.
     this.belief = predict(grid, this.belief);
     for (const [root, at] of this.received) if (tick-at > AI.radioMaxAge) this.received.delete(root);
@@ -131,11 +147,12 @@ export class GuardAgent {
     this.roomSearch.setClaims([...this.claims.values()].filter(c => c.area !== this.roomSearch.area || c.sourceId < this.id).map(c => c.area!));
     let reported = false, corrected = false;
     for (const report of [...delivery.reports].sort((a,b) => (b.reliability*this.trustFor(b.sourceId))-(a.reliability*this.trustFor(a.sourceId)) || a.sourceId.localeCompare(b.sourceId))) {
-      if (report.sourceId === this.id || this.received.has(report.id) || tick-report.observedAt > AI.radioMaxAge) continue;
+      if (report.sourceId === this.id || this.received.has(report.id) || this.environmentalEvidence.has(report.id) || tick-report.observedAt > AI.radioMaxAge) continue;
       this.received.set(report.id,tick);
       if (report.kind !== 'theft' && (observation.seen !== null || report.observedAt <= this.lastVisualTick)) continue;
       const weight = report.reliability * this.trustFor(report.sourceId);
       if (weight <= 0) continue;
+      if (report.historical) this.environmentalEvidence.add(report.id);
       this.radioTick = tick;
       this.radioMessage = `${report.sourceId}: ${report.kind === 'suspicion' ? 'Possible intruder' : report.kind === 'sight' ? 'Intruder confirmed' : report.kind === 'theft' ? 'Theft confirmed' : report.kind} report from tick ${report.observedAt} · ${Math.round(weight*100)}% confidence`;
       this.addLog('intel', `Radio ${this.radioMessage} [${report.id}]`);
@@ -150,20 +167,38 @@ export class GuardAgent {
         let estimate = uniformBelief(grid);
         estimate.fill(0);
         for (const cell of report.cells) if (grid.isWalkable(cell)) estimate[cell] += 1/report.cells.length;
-        for (let age=0; age<tick-report.observedAt; age++) estimate = predict(grid,estimate);
-        this.belief = this.belief.map((p,c) => (1-weight)*p + weight*estimate[c]);
+        for (let age=0; age<tick-report.observedAt+(report.historical ? 6 : 0); age++) estimate = predict(grid,estimate);
+        const locationWeight = report.historical ? weight*AI.environmentLocationWeight : weight;
+        this.belief = this.belief.map((p,c) => (1-locationWeight)*p + locationWeight*estimate[c]);
         corrected = true;
       }
       reported = true;
     }
     if (reported) { this.lastEvidence = tick; this.pendingSoundRetarget = true; }
     if (observation.seen !== null) this.pendingSoundRetarget = false;
-    else if (observation.heard || glimpse) this.pendingSoundRetarget = true;
+    else if (observation.heard || glimpse || clue) this.pendingSoundRetarget = true;
     this.reaction = guardReaction(this.reaction, observation.evidence, this.tick);
     this.suspicion = predictSuspicion(this.suspicion);
-    for (const evidence of observation.evidence) {
+    // Historical clues are corrected first; live sight and empty views take precedence.
+    for (const evidence of [...observation.evidence].sort((a,b) => Number(b.type === 'environment')-Number(a.type === 'environment'))) {
+      if (evidence.type === 'environment') {
+        if (this.environmentalEvidence.has(evidence.id)) continue;
+        this.environmentalEvidence.add(evidence.id);
+      }
       this.suspicion = updateSuspicion(this.suspicion, evidence, this.belief);
       switch (evidence.type) {
+        case 'environment': {
+          // A disturbed landmark is a historical clue, never a live position fix.
+          const region = new Set([evidence.cell,...grid.neighbours[evidence.cell]]);
+          const estimate = uniformBelief(grid);
+          for (const cell of grid.walkable) estimate[cell] = region.has(cell) ? 1/region.size : 0;
+          let spread = estimate;
+          for (let i=0;i<6;i++) spread = predict(grid,spread);
+          this.belief = this.belief.map((p,c) => (1-AI.environmentLocationWeight)*p + AI.environmentLocationWeight*spread[c]);
+          this.lastEvidence = tick;
+          this.addLog('intel', `Discovered ${evidence.kind === 'disabled-light' ? 'disabled light' : evidence.kind === 'opened-door' ? 'unexpectedly open door' : 'moved object'}: ${evidence.name} at ${this.describe(evidence.cell)}. Investigating an old trace.${(evidence.occurrences ?? 1) > 1 ? ` ${evidence.occurrences} noticed outages — possible sabotage.` : ''} [${evidence.id}]`);
+          break;
+        }
         case 'glimpse': this.belief = updateBelief(grid, this.belief, cell => evidence.cells.includes(cell) ? AI.glimpseLocationLikelihood : AI.glimpseBackgroundLikelihood); this.lastEvidence = tick; this.addLog('intel', 'Glimpsed movement — investigating, identity unconfirmed.'); break;
         case 'theft': this.addLog('intel', 'Data missing! Theft confirmed. Starting emergency search.'); break;
         case 'sight': this.belief = sight(grid, evidence.cell); break;
@@ -202,11 +237,12 @@ export class GuardAgent {
       }
 
     }
+    if (clue && observation.seen === null) this.lastObservation = `Found ${clue.kind === 'disabled-light' ? 'a disabled light' : clue.kind === 'opened-door' ? 'an unexpectedly open door' : 'a moved object'}: ${clue.name}`;
     if (observation.acquiring) this.lastObservation = 'Unidentified movement in view — trying to identify it';
     if (previousMode === 'chase' && observation.seen === null) this.addLog('intel', 'Visual contact lost. Predicting possible escape routes.');
 
     const reached = this.guard === this.target;
-    const freshEvidence = reported || observation.seen !== null || observation.heard !== null || observation.acquiring || observation.evidence.some(e => e.type === 'theft');
+    const freshEvidence = !!clue || reported || observation.seen !== null || observation.heard !== null || observation.acquiring || observation.evidence.some(e => e.type === 'theft');
     if (freshEvidence) this.lookAround.cancel();
     else if (!this.lookAround.active) {
       const stagger = [...this.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % AI.pauseStaggerTicks;
@@ -224,7 +260,7 @@ export class GuardAgent {
       intrusionConfirmed: this.suspicion.intrusionConfirmed, reported,
       seesPlayer: observation.seen !== null,
       heardNoise: observation.heard !== null,
-      glimpsed: !!glimpse,
+      glimpsed: !!glimpse || !!clue,
       reachedTarget: reached && !look.hold,
       evidenceExpired: this.tick - this.lastEvidence > RULES.evidenceTimeout && this.suspicion.presence < AI.calmThreshold,
     });
@@ -260,12 +296,64 @@ export class GuardAgent {
       this.lastRetarget = this.tick;
     }
 
+    if (this.suspicion.intrusionConfirmed) { this.closeTask = null; this.crossingDoor = null; }
+    if (this.closeTask && !environment?.doorState?.(this.closeTask.cell)?.open) this.closeTask = null;
+    const canMaintain = !this.closeTask && environment && observation.seen === null && !observation.heard && !observation.acquiring && !glimpse && tick >= this.radioPauseUntil;
+    if (canMaintain && this.lightTasks.size) {
+      const distance = grid.distances(this.guard);
+      const task = [...this.lightTasks.entries()].filter(([,t]) => distance[t.cell] >= 0).sort((a,b) => distance[a[1].cell]-distance[b[1].cell] || a[0].localeCompare(b[0]))[0];
+      if (task) {
+        const [id, light] = task;
+        this.lookAround.cancel(); this.roomSearch.interrupt();
+        const near = [light.cell,...grid.neighbours[light.cell]].filter(c => distance[c] >= 0).sort((a,b) => distance[a]-distance[b]);
+        this.target = near[0];
+        inspection = undefined;
+        if (this.guard === this.target) {
+          light.progress++;
+          const a=grid.point(this.guard), b=grid.point(light.cell), length=Math.hypot(b.x-a.x,b.y-a.y);
+          inspection = {target:this.guard,hold:true,facing:length ? {x:(b.x-a.x)/length,y:(b.y-a.y)/length} : this.facing};
+          this.environmentActivity = light.progress < AI.lightInspectionTicks ? 'Checking light…' : 'Restoring light…';
+          if (light.progress >= AI.lightInspectionTicks) { environment.restoreLight(id,this.guard); this.lightTasks.delete(id); }
+        } else {
+          light.progress = 0;
+          this.environmentActivity = 'Going to check light…';
+        }
+      }
+    } else if (!canMaintain) {
+      for (const task of this.lightTasks.values()) task.progress = 0;
+    }
+
     if (observation.acquiring && observation.seen === null) inspection = { target: this.guard, hold: true };
     this.looking = !!inspection?.hold;
     this.activity = observation.acquiring ? 'Focusing on unidentified movement' : look.hold ? look.label! : inspection ? this.roomSearch.intent : mode === 'patrol' ? 'Moving to next patrol stop' : mode === 'chase' ? 'Pursuing visible player' : 'Moving toward suspected location';
     if (this.tick < this.radioPauseUntil) {
       this.activity = this.radioActivity?.kind === 'sending' ? 'Standing still — sending radio report' : this.radioActivity?.kind === 'both' ? 'Standing still — exchanging radio reports' : 'Standing still — receiving radio report';
     }
+    const nextDoor = !this.closeTask && !inspection?.hold && tick >= this.radioPauseUntil ? environment?.doorAt(grid.nextStep(this.guard,this.target)) : undefined;
+    if (nextDoor) {
+      if (this.doorTask?.id !== nextDoor.id) this.doorTask = {id:nextDoor.id,progress:0};
+      this.doorTask.progress++;
+      this.environmentActivity = 'Opening door…';
+      inspection = {target:this.guard,hold:true};
+      if (this.doorTask.progress >= AI.doorOpenTicks) { environment!.openDoor(nextDoor.id,this.guard); this.doorTask = null; }
+    } else this.doorTask = null;
+    if (this.closeTask && environment?.closeDoor && tick >= this.radioPauseUntil) {
+      const door = this.closeTask;
+      inspection = {target:this.guard,hold:true};
+      const from = grid.point(this.guard), to = grid.point(door.cell), length = Math.hypot(to.x-from.x,to.y-from.y);
+      if (length) inspection.facing = {x:(to.x-from.x)/length,y:(to.y-from.y)/length};
+      if (environment.doorOccupied?.(door.cell)) {
+        door.progress = 0;
+        this.environmentActivity = 'Waiting for doorway…';
+      } else {
+        door.progress++;
+        this.environmentActivity = 'Closing door…';
+        // Keep the task until a later tick observes closure: another actor may enter this tick.
+        if (door.progress >= AI.doorCloseTicks) environment.closeDoor(door.id,this.guard);
+      }
+    }
+    if (this.environmentActivity) this.activity = this.environmentActivity;
+    this.looking = !!inspection?.hold;
     // Perception keeps running during radio use, but movement pauses even during a chase.
     if (this.tick < this.radioPauseUntil) {
       // Keep position; hearing can still turn attention below.
@@ -276,6 +364,14 @@ export class GuardAgent {
       if (next !== this.guard) {
         const a = grid.point(this.guard), b = grid.point(next);
         this.facing = { x: b.x - a.x, y: b.y - a.y };
+        if (!this.suspicion.intrusionConfirmed && environment?.doorState && environment.closeDoor) {
+          if (this.crossingDoor && this.guard === this.crossingDoor.cell) {
+            if (next !== this.crossingDoor.entry) this.closeTask = {id:this.crossingDoor.id,cell:this.crossingDoor.cell,progress:0};
+            this.crossingDoor = null;
+          }
+          const entering = environment.doorState(next);
+          if (entering?.open) this.crossingDoor = {id:entering.id,cell:next,entry:this.guard};
+        }
         this.guard = next;
       } else if (mode === 'search' || mode === 'panic' || mode === 'investigate') {
         this.facing = { x: -this.facing.y, y: this.facing.x };

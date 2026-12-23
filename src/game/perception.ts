@@ -1,3 +1,4 @@
+import { visibleInLight } from './environment.ts';
 import type { NoiseKind } from './belief.ts';
 import type { Cell, Grid, Vector } from './grid.ts';
 import { RULES } from './level.ts';
@@ -5,6 +6,7 @@ import { RULES } from './level.ts';
 export type Sound = Readonly<{ source: Cell; kind: NoiseKind; range?: number }>;
 export type Evidence = Readonly<{ id: string; tick: number; sensor: 'guard-vision' | 'guard-hearing' }> & (
   | Readonly<{ type: 'theft'; cell: Cell }>
+  | Readonly<{ type: 'environment'; cell: Cell; kind: 'disabled-light' | 'moved-object' | 'opened-door'; name: string; fixtureId?: string; occurrences?: number }>
   | Readonly<{ type: 'glimpse'; cells: readonly Cell[] }>
   | Readonly<{ type: 'sight'; cell: Cell }>
   | Readonly<{ type: 'sound'; source: Cell; category: 'footstep' | 'clang' }>
@@ -19,8 +21,8 @@ export type Observation = Readonly<{
 }>;
 
 /** The only layer that reads ground truth to produce guard observations. */
-export function perceive(grid: Grid, guard: Cell, facing: Vector, player: Cell, sounds: readonly Sound[], random: () => number, tick = 0, objective?: Readonly<{ cell: Cell; missing: boolean; discovered: boolean }>): Observation {
-  const visible = grid.visibleFrom(guard, facing, RULES.visionRange);
+export function perceive(grid: Grid, guard: Cell, facing: Vector, player: Cell, sounds: readonly Sound[], random: () => number, tick = 0, objective?: Readonly<{ cell: Cell; missing: boolean; discovered: boolean }>, dark: ReadonlySet<Cell> = new Set(), blocked: ReadonlySet<Cell> = new Set()): Observation {
+  const visible = visibleInLight(grid, guard, facing, RULES.visionRange, dark, blocked);
   const distance = grid.distances(guard);
   // Prefer the loudest audible event this tick; don't treat simultaneous noise as independent.
   const heard = sounds.filter(sound => distance[sound.source] >= 0 &&
@@ -40,7 +42,7 @@ export function perceive(grid: Grid, guard: Cell, facing: Vector, player: Cell, 
       ...(report ? [{ id: `${tick}:hearing`, tick, sensor: 'guard-hearing' as const, type: 'sound' as const, source: report.source, category: report.kind === 'decoy' ? 'clang' as const : 'footstep' as const }] : []),
       { id: `${tick}:vision`, tick, sensor: 'guard-vision', type: 'empty', cells: visible },
     ];
-  if (objective?.missing && !objective.discovered && visible.has(objective.cell)) {
+  if (objective?.missing && !objective.discovered && grid.visibleFrom(guard, facing, RULES.visionRange, blocked).has(objective.cell)) {
     evidence.push({ id: 'objective:missing', tick, sensor: 'guard-vision', type: 'theft', cell: objective.cell });
   }
   return { evidence, visible, seen: visible.has(player) ? player : null, heard: report };

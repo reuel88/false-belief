@@ -1,5 +1,14 @@
 /** Modelling assumptions, intentionally adjustable for playtesting. */
 export const AI = {
+  lightInspectionTicks: 3,
+  doorOpenTicks: 2,
+  doorCloseTicks: 2,
+  lightOutageMemoryTicks: 120,
+  repeatedOutageLikelihood: 0.85,
+  repeatedOutageAmbientLikelihood: 0.12,
+  environmentPresenceLikelihood: 0.65,
+  ambientEnvironmentLikelihood: 0.3,
+  environmentLocationWeight: 0.2,
   radioDelayTicks: 3,
   radioPauseTicks: 3,
   radioPauseCooldown: 8,
