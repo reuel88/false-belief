@@ -6,6 +6,7 @@ export type GuardMode = 'patrol' | 'investigate' | 'search' | 'chase' | 'panic';
 export type Assessment = Readonly<{
   theftKnown?: boolean;
   seesPlayer: boolean;
+  glimpsed?: boolean;
   heardNoise: boolean;
   reachedTarget: boolean;
   evidenceExpired: boolean;

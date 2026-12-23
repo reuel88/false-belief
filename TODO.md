@@ -21,3 +21,15 @@ Success criterion: players can explain when and why they chose to sneak or throw
 - [x] Keep the search driven by evidence and location beliefs. Discovering the theft must not reveal the player's current position or trigger an instant alert before the guard notices it.
 
 Implemented in v0.2: stronger footstep hearing, separate suspicion, valid-throw feedback, objective-room patrol, and persistent theft-triggered panic. Broader ability balancing and human playtesting remain open.
+
+## Future: fear and personality responses to ambiguous sightings
+
+- [ ] Preserve a history of unconfirmed glimpses and their provenance without repeatedly counting one continuous sighting as independent evidence.
+- [ ] Add fear as a separate state from suspicion, location belief, recognition progress, and confirmed intrusion.
+- [ ] Introduce personality-dependent interpretation: repeated unexplained glimpses could frighten a superstitious guard without proving an intruder exists.
+- [ ] Explore fleeing, hiding, calling for help, and erratic searches as readable fear responses.
+- [ ] Explore extreme panic or mistaken identity leading to attacks on friendly guards, with clear telegraphing and appropriate friendly-unit mechanics.
+- [ ] Let players deliberately create frightening glimpses and test whether those tactics are understandable and fun.
+- [ ] Test fear decay, recovery, guard independence, and correlated-evidence handling before adding communication.
+
+The gradual-detection experiment supplies uncertain glimpse observations as a foundation. Fear, personality traits, fleeing, and friendly-fire behaviours are not implemented yet.

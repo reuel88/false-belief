@@ -4,7 +4,7 @@ import { initialSuspicion, predictSuspicion, updateSuspicion } from '../../src/g
 import { uniformBelief } from '../../src/game/belief.ts';
 import { perceive, seededRandom } from '../../src/game/perception.ts';
 import { Grid } from '../../src/game/grid.ts';
-import { Game } from '../../src/game/game.ts';
+import { Game } from '../instantGame.ts';
 import { createGuardController } from '../../src/game/guardMachine.ts';
 import type { Level } from '../../src/game/level.ts';
 

@@ -5,11 +5,13 @@ import { RULES } from './level.ts';
 export type Sound = Readonly<{ source: Cell; kind: NoiseKind; range?: number }>;
 export type Evidence = Readonly<{ id: string; tick: number; sensor: 'guard-vision' | 'guard-hearing' }> & (
   | Readonly<{ type: 'theft'; cell: Cell }>
+  | Readonly<{ type: 'glimpse'; cells: readonly Cell[] }>
   | Readonly<{ type: 'sight'; cell: Cell }>
   | Readonly<{ type: 'sound'; source: Cell; category: 'footstep' | 'clang' }>
   | Readonly<{ type: 'empty'; cells: ReadonlySet<Cell> }>
 );
 export type Observation = Readonly<{
+  acquiring?: boolean;
   evidence: readonly Evidence[];
   visible: ReadonlySet<Cell>;
   seen: Cell | null;

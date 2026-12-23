@@ -6,3 +6,5 @@
 .throw-guide { display: flex; align-items: center; gap: 9px; padding: 12px 17px; background: #192d27; color: #c4eedc; font-size: 12px; line-height: 1.5; border-top: 1px solid #335548; }
 .throw-symbol { display: inline-block; flex-shrink: 0; width: 12px; height: 12px; border: 1px solid #52e0aa; background: #52e0aa12; }
 .floor-tile.throw-target:hover { stroke: #a6ffda; stroke-opacity: 1; stroke-width: 2.5; cursor: crosshair; }
+
+#guard-select { width: 100%; margin-top: 9px; padding: 8px; background: #172126; color: #e5ece9; border: 1px solid #44565b; border-radius: 4px; }

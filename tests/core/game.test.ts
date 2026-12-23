@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Game } from '../../src/game/game.ts';
+import { Game } from '../instantGame.ts';
 import { Grid } from '../../src/game/grid.ts';
 import type { Assessment, GuardController, GuardMode } from '../../src/game/guard.ts';
 import { LEVEL, RULES } from '../../src/game/level.ts';
@@ -72,7 +72,7 @@ test('default level has a successful deterministic playthrough using the control
   const game = new Game(controller());
   const { grid, objective, exit } = LEVEL;
   let state = game.snapshot();
-  for (let i = 0; i < 15; i++) state = game.step();
+  for (let i = 0; i < 30; i++) state = game.step();
   for (let i = 0; i < 200 && state.status === 'playing'; i++) {
     const next = grid.nextStep(state.player, state.hasObjective ? exit : objective);
     const a = grid.point(state.player), b = grid.point(next);

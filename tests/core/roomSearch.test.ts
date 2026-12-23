@@ -1,3 +1,4 @@
+import { AI } from '../../src/game/config.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Grid } from '../../src/game/grid.ts';
@@ -82,7 +83,7 @@ test('deliberate search commits to an entrance, inspects four directions, then f
   const changed = belief.slice(); changed[5]=1;
   assert.equal(search.plan(changed,1,false).target,3);
   const directions = new Set<string>();
-  for(let tick=0;tick<8;tick++) {
+  for(let tick=0;tick<4 * AI.searchLookTicks;tick++) {
     const action=search.plan(belief,3,false);
     assert.equal(action.hold,true);
     directions.add(JSON.stringify(action.facing));

@@ -3,6 +3,7 @@ import { Grid } from './grid.ts';
 import type { Cell, Vector } from './grid.ts';
 
 export type Level = Readonly<{
+  guards?: readonly Readonly<{ id: string; name: string; spawn: Cell; facing: Vector; patrol: readonly Cell[] }>[];
   grid: Grid;
   searchAreas?: readonly SearchArea[];
   spawn: Cell;
@@ -58,3 +59,12 @@ export const RULES = {
   evidenceTimeout: 32,
   retargetEvery: 6,
 } as const;
+
+/** v0.3 mission; LEVEL remains the original single-guard scenario for regression testing. */
+export const MULTI_GUARD_LEVEL: Level = {
+  ...LEVEL,
+  guards: [
+    { id: 'A', name: 'A · Roaming patrol', spawn: LEVEL.guardSpawn, facing: LEVEL.guardFacing, patrol: LEVEL.patrol },
+    { id: 'B', name: 'B · East patrol', spawn: at(19,13), facing: {x:1,y:0}, patrol: [at(21,13),at(19,12),at(19,8),at(17,4),at(20,2),at(19,8),at(19,13)] },
+  ],
+};

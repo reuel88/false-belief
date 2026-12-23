@@ -10,10 +10,10 @@ export function updateSuspicion(state: Suspicion, evidence: Evidence, location: 
   if (evidence.type === 'theft') return { presence: 1, intrusionConfirmed: true, theftKnown: true };
   if (evidence.type === 'sight') return { ...state, presence: 1, intrusionConfirmed: true };
   if (state.intrusionConfirmed) return state;
-  const likelihood = evidence.type === 'sound'
+  const likelihood = evidence.type === 'glimpse' ? AI.glimpsePresenceLikelihood : evidence.type === 'sound'
     ? (evidence.category === 'footstep' ? AI.footstepPresenceLikelihood : AI.clangPresenceLikelihood)
     : 1 - [...evidence.cells].reduce((sum, cell) => sum + location[cell], 0) * (1 - AI.missedDetection);
-  const absentLikelihood = evidence.type === 'sound'
+  const absentLikelihood = evidence.type === 'glimpse' ? AI.ambientGlimpseLikelihood : evidence.type === 'sound'
     ? (evidence.category === 'footstep' ? AI.ambientFootstepLikelihood : AI.ambientClangLikelihood) : 1;
   const weight = state.presence * Math.max(0, likelihood);
   const total = weight + (1 - state.presence) * absentLikelihood;

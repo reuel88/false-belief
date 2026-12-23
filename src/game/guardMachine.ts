@@ -10,7 +10,7 @@ export const guardMachine = setup({
   guards: {
     theft: ({ event }) => !!event.assessment.theftKnown,
     sees: ({ event }) => event.assessment.seesPlayer,
-    heard: ({ event }) => event.assessment.heardNoise,
+    heard: ({ event }) => event.assessment.heardNoise || !!event.assessment.glimpsed,
     expired: ({ event, context }) => event.assessment.evidenceExpired && !context.confirmed,
     reached: ({ event }) => event.assessment.reachedTarget,
     lostSight: ({ event }) => !event.assessment.seesPlayer,

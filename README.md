@@ -1,5 +1,7 @@
 # False Belief
 
+Current version: **v0.3 — independent guards**. The default browser mission has two guards, A and B. Use **Inspect guard** in the sidebar to switch the probability heatmap, patrol route, target, search intent, suspicion, and evidence log. Both guards and both vision fields remain visible; the selected guard has a gold outline.
+
 A 2D top-down stealth game prototype about manipulating a guard's beliefs. Its first purpose is to make Bayesian reasoning observable and testable, not to create polished graphics.
 
 ## Run locally
@@ -35,7 +37,7 @@ You are the green circle. Retrieve the blue diamond and return to the marked exi
 | N | Advance one tick while paused; hold a direction to move |
 | R | Restart with the same random seed |
 
-The simulation pauses if the browser loses focus. Turn off the heatmap and vision in the debug panel to try a less assisted stealth experience. The amber crosshair is the guard's current destination, not necessarily the most likely exact player tile.
+The simulation pauses if the browser loses focus. The heatmap is off by default; enable it in the debug panel to inspect guard beliefs. Turn off vision too for a less assisted stealth experience. The amber crosshair is the guard's current destination, not necessarily the most likely exact player tile.
 
 ## Architecture
 
@@ -175,3 +177,35 @@ Search areas now define doorway/entrance cells and an ordered set of inspection 
 Ordinary inspection takes two ticks per direction (eight ticks total); panic takes one tick per direction (four total), configured in `config.ts`. The normal simulation perception pass observes each new facing on the following tick. Inspection never marks a room clear by itself: only real empty visual observations contribute coverage. Sound evidence cancels the current sequence so the guard can investigate, while preserving checked tiles; direct sight immediately resumes chase. The sidebar exposes the current intent: entering, checking entrance/corners, or sweeping.
 
 Validation after this change: all 47 tests, strict TypeScript, and production build pass. The 1,200-tick coverage regression now uses the deliberate planner, its pauses and facing changes; it still covers all 237 floor tiles and repeats sweeps through all six areas. Added checks for committed destinations, entrance/viewpoint reachability, four-direction inspection, and shorter panic pauses. The earlier browser playtest predates this choreography; the new motion is ready for manual playtesting.
+
+## v0.3 — Independent guards
+
+The shared `Game` now owns player input, inventory, objective state, capture/extraction, and time. Each `GuardAgent` owns its XState controller, belief distribution, seeded random stream, suspicion, confirmed sightings, theft knowledge, evidence history, patrol progress, target, visited cells, and room-search coverage/choreography. Agent updates consume perception reports rather than player coordinates. All guards sample the world before any guard moves, and their random streams are keyed by stable guard IDs, so guard iteration order does not change their observations.
+
+`MULTI_GUARD_LEVEL` supplies the default two-guard mission: A follows a roaming patrol and B patrols the eastern rooms. The original `LEVEL` remains a single-guard regression fixture. Additional guard definitions require distinct IDs and distinct controller instances. Either guard can capture the player. Player movement, decoy consumption, and objective collection happen once per tick regardless of guard count. Restart constructs fresh agents, and effect cleanup disposes every XState actor.
+
+There is deliberately no guard communication in v0.3. A guard seeing the player or discovering missing data does not alert the other. Their beliefs and search areas can disagree, and they may independently investigate the same sound. They currently use the same sensor and behaviour tuning; personality differences and coordination remain future work. Guards do not block each other's movement, so they can overlap or pass through one another. This avoids doorway deadlocks but is a visible MVP limitation.
+
+Validation: 54 automated tests cover the existing single-guard behaviour plus independent sight/theft knowledge, isolated hearing, per-guard logs and belief arrays, secondary-guard capture, single inventory consumption, restart/disposal, deterministic replay, iteration-order independence, and a complete two-guard mission (tick 155). Type checking and production build pass. The two-guard UI has now passed browser playtesting: full extraction at tick 155, secondary-guard capture, independent states and dashboard selection, aiming slowdown, pause, and rapid restarts. A stale-timer/disposed-actor issue was fixed during testing. Final validation is 55 passing tests plus TypeScript and production build. See PLAYTEST.md for methods and limits. Broader difficulty balancing still benefits from human playtesting.
+
+## Guard pacing and breathing room
+
+Guards now stop at patrol waypoints and turn left, right, then forward before moving on. Normal patrol and sound-location inspections last 6–8 ticks (1.32–1.76 seconds); stable guard-ID offsets give A and B different durations. On losing sight, a guard briefly checks escape directions before searching (3–5 ticks, or two ticks after confirmed theft). Continuous visual chase is not delayed. New visual contact, audible evidence, or theft discovery interrupts a pause immediately.
+
+Room-search viewpoint inspections are more deliberate: three ticks per direction normally, one during panic. Actual perception uses each facing; pauses do not mark unseen cells searched. All pauses advance only with simulation ticks, so manual pause freezes them and distraction aiming slows them with everything else. The board displays “Looking…” when there is no higher-priority reaction badge, and the sidebar shows the guard's current activity.
+
+These changes intentionally alter patrol timing. Updated deterministic completion routes finish the single-guard regression at tick 88 and the two-guard regression at tick 119. Hearing and vision ranges are unchanged. Automated coverage includes stopping, turning, proceeding, staggered timing, sight/sound interruption, and investigation inspection. The new pacing still needs human feedback to establish whether it feels easier; the earlier browser playtest predates these pauses.
+
+Latest browser pacing check: both guards visibly stopped and turned left/right/forward at patrol waypoints with their distinct six/eight-tick pauses, then resumed movement. Sound interrupted A's inspection at tick 81. The updated two-guard UI mission completed at tick 119 without captured runtime errors or warnings. See PLAYTEST.md for details and the distinction between browser checks and automated investigation/sight-interruption tests.
+
+## Gradual visual detection (enabled by default)
+
+The sidebar **Gradual visual detection** experiment replaces immediate recognition with a per-guard temporal sensor. While the player is actually inside the unobstructed field of view, a dark red identification wave advances one tile per simulation tick. It identifies the player when its radius reaches their distance: one tile can identify in one tick, six tiles take six ticks (about 1.32 seconds at normal speed). The guard stops briefly to focus during acquisition. Once a guard confirms an intrusion, its entire current vision cone stays dark red and subsequent visual contact identifies the player immediately, including after losing sight.
+
+The first frame of an unconfirmed contact emits a coarse `glimpse` observation: a small patch of possible locations rather than a perfect location measurement. It raises suspicion modestly, updates location beliefs, cancels look-around pauses, and triggers investigation with a question-mark badge. It does not set confirmed intrusion or `lastConfirmed`. Continuous contact emits one glimpse, not repeated independent Bayesian corrections. Other visible tiles can receive negative evidence, but the glimpse patch is excluded from that empty-area report. Sounds continue to provide separate evidence and can turn the guard toward the player.
+
+Before confirmation, breaking sight fades the wave by two tiles per tick and ends the contact episode. No hidden player position is retained by the detector; after sight is broken the guard investigates its beliefs. A quick reappearance can benefit from residual progress until it fades completely. Re-entering view starts a new glimpse episode. Confirmed intrusion and theft knowledge remain permanent. A guard with confirmed sight or discovered theft bypasses gradual acquisition thereafter; other guards still require their own confirmation. Walls, facing, and vision range still limit perception, and confirmation does not reveal a hidden player. Physical contact still captures immediately, and missing-data discovery is unchanged.
+
+The overlay uses the sampled vision footprint and guard origin from the observation that advanced the wave, clipped to visible floor tiles. This keeps walls and the recognition radius aligned; after movement or loss of sight, the fading sampled footprint can lag the current cone by a tick. Hiding the vision overlay affects only rendering. Aiming slowdown and manual pause apply to detection through the shared simulation clock. Switching the experiment resets unconfirmed wave progress on the next tick without clearing confirmation; turning it off restores instant recognition. Its selection survives restart and defaults to on after reload.
+
+Tuning lives in `config.ts`: wave speed, fade rate, glimpse likelihoods, and ambient-glimpse likelihood. Fear, superstition, fleeing, and friendly-fire responses are future ideas tracked in TODO.md; no emotional model is implemented yet. Existing regression fixtures explicitly test instant-detection compatibility, while the new detection suite covers the default gradual mode, distance, occlusion, glimpses, fading, toggles, independent guards, contact capture, and a successful two-guard mission at tick 79. The visual experiment still needs manual playtesting.
