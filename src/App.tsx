@@ -7,6 +7,8 @@ import { audibleTiles, STEP_RIPPLE_TICKS } from './game/stepRipple.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Game } from './game/game.ts';
 import type { GuardSnapshot } from './game/guardAgent.ts';
+import type { Level } from './game/level.ts';
+import type { GameInput } from './game/game.ts';
 import type { Snapshot } from './game/game.ts';
 import { createGuardController } from './game/guardMachine.ts';
 import { topCells } from './game/belief.ts';
@@ -19,12 +21,10 @@ const keys: Record<string, Vector> = {
   s: { x: 0, y: 1 }, arrowdown: { x: 0, y: 1 },
   a: { x: -1, y: 0 }, arrowleft: { x: -1, y: 0 },
 };
-const defaultPersonalities = Object.fromEntries(LEVEL.guards!.map(guard => [guard.id,guard.personality ?? 'balanced'])) as Record<string,PersonalityId>;
-const makeGame = (personalities: Record<string,PersonalityId>) => new Game(LEVEL.guards!.map(() => createGuardController()), {...LEVEL,guards:LEVEL.guards!.map(guard => ({...guard,personality:personalities[guard.id]}))});
+const makeGame = (level: Level, seed: number, personalities: Record<string,PersonalityId>) => new Game(level.guards!.map(() => createGuardController()), {...level,guards:level.guards!.map(guard => ({...guard,personality:personalities[guard.id]}))}, seed);
 const tile = 32;
-const { grid } = LEVEL;
-const center = (cell: Cell) => { const { x, y } = grid.point(cell); return { x: (x + 0.5) * tile, y: (y + 0.5) * tile }; };
-const coord = (cell: Cell) => { const { x, y } = grid.point(cell); return `${x}, ${y}`; };
+const centerFor = (grid: Level['grid']) => (cell: Cell) => { const { x, y } = grid.point(cell); return { x: (x + 0.5) * tile, y: (y + 0.5) * tile }; };
+const coordFor = (grid: Level['grid']) => (cell: Cell) => { const { x, y } = grid.point(cell); return `${x}, ${y}`; };
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 const modeDescriptions = {
   panic: 'Theft discovered. Frantically sweeping likely escape locations.',
@@ -34,7 +34,8 @@ const modeDescriptions = {
   chase: 'Direct visual contact at the last observation.',
 } as const;
 
-function GuardMarker({ state, selected }: { state: GuardSnapshot; selected: boolean }) {
+function GuardMarker({ state, selected, grid }: { state: GuardSnapshot; selected: boolean; grid: Level['grid'] }) {
+  const center = centerFor(grid);
   const guard = center(state.guard);
   const rotation = Math.atan2(state.facing.y, state.facing.x) * 180 / Math.PI;
   const uncertainReaction = state.reaction?.kind === 'sound' || state.reaction?.kind === 'glimpse' || state.reaction?.kind === 'environment';
@@ -63,14 +64,16 @@ function GuardMarker({ state, selected }: { state: GuardSnapshot; selected: bool
   </g>;
 }
 
-function Board({ state, aiming, heatmap, showVision, overlays, onThrow }: { state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
+export function Board({ level = LEVEL, state, aiming, heatmap, showVision, overlays, onThrow }: { level?: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
+  const { grid } = level;
+  const center = centerFor(grid), coord = coordFor(grid);
   const player = center(state.player);
   const investigations = new Map<Cell, string[]>();
   if (overlays.investigationGhosts) for (const guard of state.guards) {
     if (guard.mode !== 'investigate') continue;
     investigations.set(guard.target, [...(investigations.get(guard.target) ?? []), guard.id]);
   }
-  const target = center(state.target), goal = center(LEVEL.objective), exit = center(LEVEL.exit);
+  const target = center(state.target), goal = center(level.objective), exit = center(level.exit);
   const maximum = Math.max(...state.belief, 1e-10);
   const baseline = 1 / grid.walkable.length;
   const noise = state.lastNoise && state.tick - state.lastNoise.tick < STEP_RIPPLE_TICKS ? center(state.lastNoise.cell) : null;
@@ -166,19 +169,21 @@ function Board({ state, aiming, heatmap, showVision, overlays, onThrow }: { stat
         <circle cx={player.x} cy={player.y} r="14" fill="#52e0aa" fillOpacity=".1" />
         <circle cx={player.x} cy={player.y} r="9" fill="#52e0aa" stroke="#d1fff1" strokeWidth="1.5" />
         <circle cx={player.x} cy={player.y} r="2.5" fill="#173e34" />
-        {state.guards.map(agent => <GuardMarker key={agent.id} state={agent} selected={agent.id === state.id} />)}
+        {state.guards.map(agent => <GuardMarker grid={grid} key={agent.id} state={agent} selected={agent.id === state.id} />)}
       </g>
     </svg>
   );
 }
 
-export function App() {
+export function App({ level = LEVEL, seed = AI.seed, onStart, onInput }: { level?: Level; seed?: number; onStart?: (level:Level,seed:number)=>void; onInput?: (input:GameInput)=>void }) {
+  const { grid } = level;
+  const coord = coordFor(grid);
   const [game, setGame] = useState<Game | null>(null);
   const [snapshot, setState] = useState<Snapshot | null>(null);
   const [selectedGuard, setSelectedGuard] = useState('A');
   const selected = snapshot?.guards.find(guard => guard.id === selectedGuard) ?? snapshot?.guards[0];
   const state = snapshot && selected ? { ...snapshot, ...selected, log: snapshot.log.filter(entry => !entry.guardId || entry.guardId === selected.id) } : null;
-  const [personalities, setPersonalities] = useState(defaultPersonalities);
+  const [personalities, setPersonalities] = useState(() => Object.fromEntries(level.guards!.map(g=>[g.id,g.personality ?? 'balanced'])) as Record<string,PersonalityId>);
   const [generation, setGeneration] = useState(0);
   const [overlays, setOverlays] = useState<Record<string, boolean>>({ patrol: false, path: false, destination: true, investigationGhosts: true, lastSeen: true, sounds: true });
   const [paused, setPaused] = useState(false);
@@ -209,8 +214,10 @@ export function App() {
     const decoy = pendingDecoy.current;
     const interact = pendingInteraction.current; pendingInteraction.current = undefined;
     pendingDecoy.current = undefined;
-    setState(game.step({ deceptionEnabled, decoyDelay, playerPrediction, soundThroughWalls, ...soundRanges, move, sneak: sneakControl.current.active, audibleSneaking: true, gradualDetection, radioEnabled, decoy, interact }));
-  }, [game, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction, deceptionEnabled, decoyDelay]);
+    const input: GameInput = { deceptionEnabled, decoyDelay, playerPrediction, soundThroughWalls, ...soundRanges, ...(move ? {move} : {}), sneak: sneakControl.current.active, audibleSneaking: true, gradualDetection, radioEnabled, ...(decoy !== undefined ? {decoy} : {}), ...(interact ? {interact} : {}) };
+    if (game.snapshot().status === 'playing') onInput?.(input);
+    setState(game.step(input));
+  }, [game, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction, deceptionEnabled, decoyDelay, onInput]);
   const restart = useCallback(() => {
     setGeneration(value => value + 1);
     pressed.current.clear();
@@ -222,10 +229,11 @@ export function App() {
     setMessage('Press Q to aim a distraction. Lure the guard away, then sneak past.');
   }, []);
   useEffect(() => {
-    const next = makeGame(personalities);
+    const next = makeGame(level, seed, personalities);
+    onStart?.(next.level, seed);
     setGame(next); setState(next.snapshot());
     return () => next.dispose();
-  }, [generation, personalities]);
+  }, [generation, personalities, level, seed, onStart]);
   useEffect(() => {
     if (paused || state?.status !== 'playing') return;
     const timer = window.setInterval(manualStep, RULES.tickMs / (aiming ? RULES.aimTimeScale : 1));
@@ -283,13 +291,13 @@ export function App() {
   return (
     <main className="shell">
       <header className="hero">
-        <div><div className="eyebrow"><span className="signal" /> STEALTH / PROBABILITY LAB <span className="version">0.8</span></div><h1>False Belief<span>.</span></h1><p>Manipulate what the guard believes, not what it knows.</p></div>
+        <div><div className="eyebrow"><span className="signal" /> STEALTH / PROBABILITY LAB <span className="version">0.9</span></div><h1>False Belief<span>.</span></h1><p>Manipulate what the guard believes, not what it knows.</p></div>
         <div className="header-actions"><button onClick={() => setPaused(v => !v)} disabled={ended}>{paused ? 'Resume' : 'Pause'} <kbd>P</kbd></button><button onClick={manualStep} disabled={!paused || ended}>Step <kbd>N</kbd></button><button onClick={restart}>Restart <kbd>R</kbd></button></div>
       </header>
       <div className="layout">
         <section className="game-panel">
           <div className="panel-bar"><div className="mission"><span className="label">MISSION</span><strong>{state.hasObjective ? '02 · Return to extraction' : '01 · Retrieve the data'}</strong></div><div className="inventory"><span className="label">DECOYS</span><div className="decoys">{Array.from({ length: RULES.initialDecoys }, (_, i) => <span key={i} className={i < state.decoys ? 'available' : ''} />)} <strong>{state.decoys}</strong></div></div></div>
-          <div className="board-wrap"><Board state={state} aiming={aiming && !ended && state.decoys > 0} heatmap={heatmap} showVision={showVision} overlays={overlays} onThrow={throwDecoy} />
+          <div className="board-wrap"><Board level={level} state={state} aiming={aiming && !ended && state.decoys > 0} heatmap={heatmap} showVision={showVision} overlays={overlays} onThrow={throwDecoy} />
             {ended && <div className="end-overlay"><div className={`end-dialog ${state.status}`}><span className="eyebrow">MISSION {state.status === 'won' ? 'COMPLETE' : 'FAILED'}</span><h2>{state.status === 'won' ? 'Extraction successful.' : 'You were caught.'}</h2><p>{state.status === 'won' ? 'The guard never needed to know the truth.' : 'Break line of sight, sneak, or send the guard after a decoy.'}</p><button className="primary" onClick={restart}>Play again <kbd>R</kbd></button></div></div>}
           </div>
           <div className="throw-guide"><button aria-pressed={aiming && !ended} disabled={ended || state.decoys === 0} onClick={() => { if (pendingDecoy.current === undefined) setAiming(value => !value); }}>{aiming && !ended ? 'Cancel aim' : 'Aim distraction'} <kbd>Q</kbd></button><span>{aiming && !ended ? (paused ? 'PAUSED · Click a green outlined tile to queue a throw. Esc cancels.' : `AIMING · ${RULES.aimTimeScale * 100}% speed. Click a green outlined tile to throw. Esc cancels.`) : `Aim to slow time and choose a landing tile. ${decoyDelay ? `Next throw sounds after ${decoyDelay} ticks.` : 'Next throw sounds immediately.'}`}</span></div>

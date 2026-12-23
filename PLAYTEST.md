@@ -156,3 +156,21 @@ Browser checks used normal keyboard movement, nearby door buttons, and paused si
 - The full route completed extraction at tick 107. B's reports from ticks 73, 77, and 78 arrived at A at ticks 79, 83, and 84 respectively. Overlapping calls retain the existing cooldown behavior; they do not indefinitely extend a stationary pause.
 - An earlier receiving check stopped the player too close to A and ended in capture at tick 74; terminal frames were excluded from timing checks. The repeated check above completed the receiving pause while the mission remained active.
 - No runtime errors were shown in browser diagnostics. No implementation changes were needed. These timing checks use simulation steps; subjective real-time pacing remains a playtesting preference.
+
+# v0.9 editor and simulation laboratory — 2026-12-24
+
+Used the actual editor controls, file upload/download controls, gameplay keyboard inputs, door/lamp buttons, replay timeline, and experiment buttons. No game state was injected.
+
+- Created an 11×9 blank draft, named it Browser lab check, and set seed 123. Painted/erased walls and floors; moved player/exit/data markers; placed two guards with Methodical/Careless personalities and right-facing starts; added/removed patrol stops; added/removed a third guard; placed a door, lamp, and case; erased a test lamp.
+- Walls over occupied markers were rejected with a useful error. Removing a guard's only patrol stop disabled Play and displayed validation feedback; adding it back restored validity.
+- Exported the scenario, changed the draft name, and imported the exported file. The original name, dimensions, seed, guards, and fixtures returned. An invalid-version import displayed an error and preserved the valid draft.
+- Played the custom scenario with the correct 352×288 SVG viewBox. Waited 20 ticks, switched off the lamp, opened the door, collected the data, and extracted at tick 28. Both guard markers, vision, and environment interactions rendered correctly on the custom grid.
+- Captured the recording in the laboratory. Compared the DOM-rendered player, both guard positions/facings, fixtures, and visible tiles at every replay position (0–28) against the original live snapshots: zero mismatches. Rewinding past the lamp interaction restored it, and stepping forward turned it off again. Guard selection changed the inspection panel.
+- Playback advanced automatically, paused without advancing further, and stopped at the end. Previous/next tick, rewind, and timeline seeking worked. Exporting and importing the recording reset the cursor to zero and reproduced the same final state. Invalid recording import retained the existing recording.
+- Ran all three comparison configurations over seeds 123–125. Nine results completed and a repeated batch produced identical rows. This deliberately easy custom scenario won in 28 ticks for every configuration; it checks repeatability, not whether personalities have equal difficulty.
+- Downloaded scenario, recording, and experiment JSON files. Scenario and recording downloads passed browser re-import checks. The results download completed; its file contents were not independently checked before the preview closed.
+- Cancelled a running comparison and confirmed controls were usable with no partial result table. Navigating to the editor during another batch also stopped it, and returning allowed a fresh batch.
+- Fixed a minor UI issue: cancellation and recording import retained old comparison progress text. Cancellation now says Comparisons cancelled; importing clears progress. Both paths were rechecked in the browser.
+- Visually inspected editor and comparison layouts at 1280×800; no horizontal page overflow or runtime errors were observed. Drafts/recordings remain export-based rather than persisted across reloads, as documented.
+
+Regression verification after the UI fix: all 189 tests passed, the production build passed, and git diff --check passed.

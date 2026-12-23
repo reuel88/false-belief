@@ -108,3 +108,18 @@ Radio defaults to on. Trust is configurable but fixed; v0.6 adds personality def
 - [ ] Browser/human playtest: compare isolated throws with staged clues and delayed escapes.
 - [ ] Tune influence weights, recognition distance, memory windows, and countdown readability.
 - [ ] Consider disarming visible armed devices or richer competing explanations after playtesting.
+
+
+## v0.9 — Level editor and simulation laboratory
+
+- [x] Visual tile editor for terrain, mission markers, guards, ordered patrol stops, doors, lights, and supply cases.
+- [x] Configurable map dimensions, scenario seed, guard count, starting facing, and personalities.
+- [x] Validated, versioned scenario import/export; isolated drafts and custom-level gameplay.
+- [x] Automatic bounded input recordings with scenario/seed/settings and recording import/export.
+- [x] Deterministic replay, backward/forward seeking, playback, and per-guard inspection.
+- [x] Repeatable multi-seed comparisons for recorded settings, prediction off, and balanced guards.
+- [x] Outcome metrics, source-recording export, cancellation, and workload bounds.
+- [x] Regression coverage for validation, full-mission replay, backward resets, and experiment determinism.
+- [x] Browser playtest editor tools, custom scenarios, timeline controls, imports/exports, and experiment cancellation (2026-12-24).
+- [ ] Human playtest scenario authoring and comparison readability.
+- [ ] Consider visual room-region editing, multiple saved recordings, persistent draft storage, and adaptive scripted player policies after feedback.

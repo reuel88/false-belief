@@ -1,6 +1,6 @@
 # False Belief
 
-Current version: **v0.8 — emergent deception**. The default browser mission has two guards, A and B. Use **Inspect guard** in the sidebar to switch the probability heatmap, patrol route, target, search intent, suspicion, and evidence log. Both guards and both vision fields remain visible; the selected guard has a gold outline.
+Current version: **v0.9 — level editor and simulation laboratory**. The default browser mission has two guards, A and B. Use **Inspect guard** in the sidebar to switch the probability heatmap, patrol route, target, search intent, suspicion, and evidence log. Both guards and both vision fields remain visible; the selected guard has a gold outline.
 
 A 2D top-down stealth game prototype about manipulating a guard's beliefs. Its first purpose is to make Bayesian reasoning observable and testable, not to create polished graphics.
 
@@ -349,3 +349,34 @@ Vision rendering, detection, and empty-space observations use the actual facing,
 ### Slower radio calls and quieter walking
 
 Radio transmission and report delivery now take 6 ticks (1.32 seconds at normal speed). Sending and receiving each hold the guard stationary for 6 ticks, with the radio indicator visible. Reports reach teammates only after the transmission delay. Existing suspicion/confirmation thresholds and the protection against indefinitely extended pauses are unchanged. Walking sound now defaults to 3 tiles; sneaking remains at 1 tile. The sidebar describes the configured radio timing. Automated tests cover delayed delivery, stationary calls, indicators, and complete extraction routes; browser playtesting verified six-tick sending/receiving holds, six-tick delivery, the three-tile walking ripple, and successful extraction at tick 107 (see PLAYTEST.md).
+
+
+## v0.9 — Level editor and simulation laboratory
+
+The workspace now has **Play**, **Level editor**, and **Simulation lab** tabs.
+
+### Create a scenario
+
+Open **Level editor**, choose a tool, then click tiles to paint walls/floors or place the player, exit, data, guards, patrol stops, doors, lamps, and supply cases. Select a guard to choose its personality and initial facing. Patrol stops are visited in click order; clicking an existing stop removes it. Add up to four guards. Create a blank map with custom dimensions or restore the original draft. Set the scenario name and simulation seed, then choose **Play this scenario**.
+
+The draft is separate from the running scenario. Invalid drafts remain editable but cannot run or export: all floor must connect, markers and patrol stops must be on floor, spawns must be distinct, and every guard needs a patrol stop. Painting walls/floors resets authored search rooms to the connected-floor fallback. The editor explains this change; custom room regions, entrances, viewpoints, trust weights, light radii, and moved-case positions can also be authored in exported JSON. Closed doors are traversable for connectivity validation because actors can open them.
+
+**Export scenario** downloads versioned JSON; **Import scenario** validates it before replacing the draft. Coordinates use row-major cell IDs (`y * width + x`), and rows use `.` for floor and `#` for walls. Maps are limited to 5–32 columns and 5–24 rows. Drafts live in memory: export to keep them across reloads.
+
+### Record and replay
+
+Play automatically records up to 1,000 simulation ticks, including waits, movement, sneaking, interactions, timed distractions, and experiment settings on each tick. Opening the editor or lab captures the current run. Restart or a personality change starts a new recording. The captured scenario includes the actual guard personalities and initial seed.
+
+In **Simulation lab**, use the timeline, previous/next tick buttons, or playback to inspect the recording. The original simulation is rerun deterministically; forward playback reuses its actors, while seeking backward reconstructs the initial world. Guard beliefs, radio messages, doors, device timers, and theft knowledge are recreated rather than restored selectively. Select either guard to inspect its heatmap, behavior, recent events, and search intent. **Export recording** / **Import recording** transfers the complete scenario and tick inputs. Replay files target engine version 0.9; future engine changes may require migration.
+
+Opening another tab ends the live session; returning to Play starts fresh. The previously captured recording remains available until another live run is captured or a recording is imported. Export recordings and experiment results to retain them across reloads. The last retained recording is a bounded prefix when a run exceeds 1,000 ticks.
+
+### Repeatable comparisons
+
+**Run comparisons** executes the same commands under three configurations: recorded settings, prediction disabled, and all guards using the Balanced personality. Choose one to four consecutive seeds, beginning at the recording seed. Every configuration gets identical seeds and commands. Results show completion/capture/unresolved outcome, elapsed ticks, first intrusion confirmation, alerted guards, originated radio reports, and decoys consumed. Exported results include the source recording.
+
+These are matched-command experiments, not adaptive player strategies. An input may become ineffective when a configuration catches the player sooner or changes a door's state. “Playing” means the recorded commands ended before the mission resolved; it is not a win. Experiments yield periodically to keep cancellation and controls responsive, and stop on cancellation or tab exit. Runs are bounded to 12,000 total simulated ticks.
+
+Implementation: `src/lab/scenario.ts` validates and compiles scenarios; `recording.ts` handles replay and experiments; `Editor.tsx` and `Workbench.tsx` supply the interface. The main game and SVG board now take their level explicitly, including map dimensions, objective, exit, and guard definitions. Agents still receive only legitimate observations.
+
+Validation covers malformed imports, custom maps, authored-level round trips, replay of a complete 107-tick extraction, backward seeks, settings changes, deterministic comparisons, and cancellation. Browser playtesting verified an authored 11×9 scenario, exact replay at all 29 positions of its completed run, timeline controls, file round trips, repeatable comparisons, and cancellation. A stale comparison-progress message was fixed and rechecked; see PLAYTEST.md.
