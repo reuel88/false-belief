@@ -36,7 +36,7 @@ export class RadioNetwork {
     this.claims = this.claims.filter(c => c.deliverAt > tick);
     return { reports, claims };
   }
-  publish(sourceId: string, observation: Observation, tick: number, reliability: number, presence = 0, intrusionConfirmed = false): boolean {
+  publish(sourceId: string, observation: Observation, tick: number, reliability: number, presence = 0, intrusionConfirmed = false, suspicionThreshold: number = AI.radioSuspicionThreshold): boolean {
     if (presence < AI.calmThreshold) this.suspected.delete(sourceId);
     const theft = observation.evidence.find(e => e.type === 'theft');
     const sight = observation.evidence.find(e => e.type === 'sight');
@@ -44,7 +44,7 @@ export class RadioNetwork {
     // Only local evidence can originate a call. Received reports never create relay loops.
     const evidence = theft && !this.theft.has(sourceId) ? theft
       : sight && !this.confirmed.has(sourceId) ? sight
-      : !intrusionConfirmed && !this.confirmed.has(sourceId) && presence >= AI.radioSuspicionThreshold && !this.suspected.has(sourceId) ? uncertain
+      : !intrusionConfirmed && !this.confirmed.has(sourceId) && presence >= suspicionThreshold && !this.suspected.has(sourceId) ? uncertain
       : undefined;
     if (!evidence) return false;
     const kind = evidence.type === 'sight' || evidence.type === 'theft' ? evidence.type : 'suspicion';

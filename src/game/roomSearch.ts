@@ -38,8 +38,8 @@ export class RoomSearch {
     this.route = []; this.looking = 0; this.description = 'Following new evidence';
   }
   /** Called once per simulation tick. Movement and actual perception remain external. */
-  plan(belief: Belief, from: Cell, panic: boolean): { target: Cell; hold: boolean; facing?: Vector } {
-    const dwell = panic ? AI.panicLookTicks : AI.searchLookTicks;
+  plan(belief: Belief, from: Cell, panic: boolean, searchLookTicks: number = AI.searchLookTicks): { target: Cell; hold: boolean; facing?: Vector } {
+    const dwell = panic ? AI.panicLookTicks : searchLookTicks;
     if (this.destination !== null && from === this.destination) {
       if (this.looking < 4 * dwell) {
         const facing = DIRECTIONS[Math.floor(this.looking / dwell)];

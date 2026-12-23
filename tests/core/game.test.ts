@@ -88,7 +88,7 @@ test('step ripples occur only on successful moves, remain at the step, and expir
     assert.equal(game.step().steps.length, 0);
     assert.equal(game.step({ move: { x: 0, y: -1 } }).steps.length, 0);
     const walk = game.step({ move: { x: 1, y: 0 } });
-    assert.deepEqual(walk.steps, [{ cell: walk.player, tick: 3, silent: false, range: RULES.footstepRange }]);
+    assert.deepEqual(walk.steps, [{ cell: walk.player, tick: 3, silent: false, range: RULES.footstepRange, throughWalls: false }]);
     const sneak = game.step({ move: { x: 0, y: 1 }, sneak: true });
     assert.equal(sneak.steps.length, 2);
     assert.deepEqual(sneak.steps[0], walk.steps[0]);

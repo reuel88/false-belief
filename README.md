@@ -1,6 +1,6 @@
 # False Belief
 
-Current version: **v0.5 — persistent environmental evidence**. The default browser mission has two guards, A and B. Use **Inspect guard** in the sidebar to switch the probability heatmap, patrol route, target, search intent, suspicion, and evidence log. Both guards and both vision fields remain visible; the selected guard has a gold outline.
+Current version: **v0.6 — guard personalities**. The default browser mission has two guards, A and B. Use **Inspect guard** in the sidebar to switch the probability heatmap, patrol route, target, search intent, suspicion, and evidence log. Both guards and both vision fields remain visible; the selected guard has a gold outline.
 
 A 2D top-down stealth game prototype about manipulating a guard's beliefs. Its first purpose is to make Bayesian reasoning observable and testable, not to create polished graphics.
 
@@ -185,7 +185,7 @@ The shared `Game` now owns player input, inventory, objective state, capture/ext
 
 `MULTI_GUARD_LEVEL` supplies the default two-guard mission: A follows a roaming patrol and B patrols the eastern rooms. The original `LEVEL` remains a single-guard regression fixture. Additional guard definitions require distinct IDs and distinct controller instances. Either guard can capture the player. Player movement, decoy consumption, and objective collection happen once per tick regardless of guard count. Restart constructs fresh agents, and effect cleanup disposes every XState actor.
 
-In v0.3 (or with radio disabled), there is no guard communication. A guard seeing the player or discovering missing data does not alert the other. Their beliefs and search areas can disagree, and they may independently investigate the same sound. They currently use the same sensor and behaviour tuning; personality differences and coordination remain future work. Guards do not block each other's movement, so they can overlap or pass through one another. This avoids doorway deadlocks but is a visible MVP limitation.
+In v0.3 (or with radio disabled), there is no guard communication. A guard seeing the player or discovering missing data does not alert the other. Their beliefs and search areas can disagree, and they may independently investigate the same sound. The original v0.3 fixture uses balanced guards; the current browser mission adds personalities and radio coordination. Guards do not block each other's movement, so they can overlap or pass through one another. This avoids doorway deadlocks but is a visible MVP limitation.
 
 Validation: 54 automated tests cover the existing single-guard behaviour plus independent sight/theft knowledge, isolated hearing, per-guard logs and belief arrays, secondary-guard capture, single inventory consumption, restart/disposal, deterministic replay, iteration-order independence, and a complete two-guard mission (tick 155). Type checking and production build pass. The two-guard UI has now passed browser playtesting: full extraction at tick 155, secondary-guard capture, independent states and dashboard selection, aiming slowdown, pause, and rapid restarts. A stale-timer/disposed-actor issue was fixed during testing. Final validation is 55 passing tests plus TypeScript and production build. See PLAYTEST.md for methods and limits. Broader difficulty balancing still benefits from human playtesting.
 
@@ -224,7 +224,7 @@ After confirmation, guards also radio their current room-search claim. Teammates
 
 The sidebar shows the selected guard's latest report, receipt tick, weighted confidence, messages in transit, and teammate room claims. Blue **Sending…**, **Receiving…**, or **Radioing…** badges appear above guards during radio exchanges. Sending begins on the observation tick; receiving begins when the delayed report arrives. Both pause movement for three ticks (0.66 seconds normally), even during pursuit, while perception continues. Each guard can begin a new radio pause at most once every eight ticks, so repeated traffic cannot immobilize them. Badges remain for six ticks after the latest radio activity. Routine room-claim refreshes do not interrupt movement. Switching radio off clears radio pauses and badges, pending messages, and room claims on the next tick, but does not erase information already learned. Restart clears communication history and guard knowledge while retaining the toggle preference.
 
-Tuning is in `config.ts`. Level guard definitions optionally override `reportReliability` and receiver `trust` keyed by sender ID. Trust is fixed for this version, not learned or a personality system. Defaults are game-design assumptions, not calibrated probabilities. Existing instant-detection regression fixtures also disable radio to preserve v0.3 isolation checks; new radio integration tests exercise the enabled default, delay, trust, deduplication, sight precedence, search claims, toggle cleanup, deterministic guard-order independence, restart, and a complete default mission. Human playtesting is still needed for communication readability and difficulty.
+Tuning is in `config.ts`. Level guard definitions optionally override `reportReliability` and receiver `trust` keyed by sender ID. Trust is fixed rather than learned; v0.6 supplies personality defaults, with explicit per-sender overrides taking precedence. Defaults are game-design assumptions, not calibrated probabilities. Existing instant-detection regression fixtures also disable radio to preserve v0.3 isolation checks; new radio integration tests exercise the enabled default, delay, trust, deduplication, sight precedence, search claims, toggle cleanup, deterministic guard-order independence, restart, and a complete default mission. Human playtesting is still needed for communication readability and difficulty.
 
 
 ### Sneak controls
@@ -244,7 +244,7 @@ A discovered clue displays a question-mark reaction, names the object in the obs
 
 Validation covers interaction reach, persistent changes and restoration, independent discovery, shared provenance, duplicate suppression beyond radio-cache expiry, walls, overlapping lights, dark concealment and negative evidence, close-range sight, direct-sight precedence, radio gating, restart, and complete extraction with the west lamp disabled (tick 80). Browser playtesting verified delayed lamp discovery, moved-case investigation after leaving the area, restoration before inspection, and no repeated clues; see PLAYTEST.md. Difficulty still needs human feedback.
 
-This version implements moved objects and disabled lights alongside the existing stolen-data evidence. Doors and guard light restoration are implemented below. Additional missing-item interactions and personality-specific bulb replacement remain future extensions. Light coverage is a discrete tile rule, not a continuous lighting simulation.
+This version implements moved objects and disabled lights alongside the existing stolen-data evidence. Doors and guard light restoration are implemented below. Additional missing-item interactions remain future work; v0.6 adds personality-specific bulb replacement. Light coverage is a discrete tile rule, not a continuous lighting simulation.
 
 
 ### Guard maintenance and doors
@@ -255,7 +255,7 @@ Guards route through openable doors, stop for two simulation ticks with **Openin
 
 After noticing an off lamp, a guard remembers its location, approaches it, and stops for three ticks: **Checking light…**, then **Restoring light…**. Repair restores the actual lighting but does not erase evidence, suspicion, or confirmed intrusion. Direct sight, heard sounds, acquisition, and radio pauses take priority; the guard retains the task and resumes inspection when the interruption ends. It may inspect a lamp another actor already restored, since it cannot know a remote fixture's state without approaching it. Shared door and repair changes commit after all guards have sampled and acted, preventing guard iteration order from changing perception.
 
-Each guard separately remembers outages it actually witnessed during a rolling 120-tick interval. Repeated noticed outages use stronger suspicion evidence and log possible sabotage; unseen on/off flickers are not counted as witnessed failures. The sidebar lists noticed outage counts. These remain uncertain clues and use the existing suspicion threshold for radio calls. Restart clears tasks and history. Personality-specific interpretations and bulb replacement remain v0.6 work; the current guards all follow the same repair policy.
+Each guard separately remembers outages it actually witnessed during a rolling 120-tick interval. Repeated noticed outages use stronger suspicion evidence and log possible sabotage; unseen on/off flickers are not counted as witnessed failures. The sidebar lists noticed outage counts. These remain uncertain clues and use the existing suspicion threshold for radio calls. Restart clears tasks and history. v0.6 adds personality-specific interpretations, inspection times, and bulb replacement.
 
 Validation includes blocked movement/sight/throws, occupied-door protection, ordinary versus player-opened doors, guard opening pauses, room searches through doors, lamp approach and restoration, repeated outages, sight interruptions, outage-memory expiry, and guard-order independence. The interactive mission has a complete tested extraction route at tick 86 (25-tick opening wait; player opens three doors). Browser playtesting verified both guards closing behind themselves on patrol and A leaving doors open after confirmation; see PLAYTEST.md. Browser playtesting of repair actions and human pacing feedback remain pending.
 
@@ -266,3 +266,28 @@ Door-closing regression tests additionally cover crossing in both directions, al
 ### Investigation ghosts
 
 **Investigation ghosts** is enabled by default in the sidebar. A translucent lavender copy of the player marker shows each investigating guard's intended destination, labeled A or B. Shared destinations use one A/B marker. Ghosts follow target changes and disappear when the guard leaves investigation mode, including for patrol or chase. They do not reveal a true player position or change AI behaviour. The selected guard's ordinary target crosshair is hidden while its ghost is shown; disabling ghosts restores the normal destination overlay. The preference survives restart and defaults to on after reload.
+
+
+## v0.6 — Guard personalities
+
+The browser starts with **Methodical A** and **Impulsive B**. Select a guard, then choose its personality in the sidebar. Changing either personality restarts the mission; ordinary restarts keep both choices. Reloading restores the defaults. Balanced preserves the previous behaviour.
+
+Personality is split into two independent parts in `src/game/personality.ts`:
+
+- **Belief assumptions:** starting suspicion, suspicion decay, ambiguous-evidence strength, assumed missed sightings, sound localization uncertainty, default radio trust, and interpretation of repeated outages.
+- **Action policy:** suspicion required to investigate or radio, patrol and investigation stop lengths, room inspection pacing, and light maintenance.
+
+Methodical and Impulsive deliberately share identical belief assumptions. Given the same observations, they reach the same posterior but can choose different actions. Paranoid starts suspicious and interprets recurring outages as possible sabotage. Careless starts relaxed, discounts ambiguous clues, and performs brief checks. Experienced localizes sounds more precisely and considers bulb faults. Inexperienced trusts reports more and inspects uncertain locations slowly. These are fixed game-design assumptions, not learned traits or calibrated probabilities.
+
+Methodical, Experienced, and Inexperienced guards replace a bulb on the second noticed outage within the existing memory window. Replacement takes extra stationary ticks and restores the lamp, with an activity indicator and log entry. Each guard attempts replacement once per lamp per mission; it does not prevent the player switching the lamp off again. Other profiles restore lights without replacing bulbs. All guards can turn toward an audible sound even when they choose not to investigate it.
+
+Personalities do not change physical visibility, hearing range, darkness, or closed-door rules. Direct confirmation always triggers pursuit and permanent alertness. Fear, superstition, fleeing, and friendly fire remain future experiments in TODO.md.
+
+Simulation coverage checks differing decisions from identical beliefs, personality priors and sound uncertainty, radio thresholds, inspection timing, bulb replacement, persistent confirmation, guard-order independence, and a complete extraction. Human playtesting remains necessary to judge difficulty and readability.
+
+
+### Sound propagation experiment
+
+The sidebar's **Sound passes through walls** toggle defaults to on in the browser. Footsteps and distractions use straight-line circular hearing distance through walls and doors. Footstep rings draw uninterrupted circles, and the guard's sound-location inference uses the same distance rule. Turn it off to restore floor-path hearing around walls. Vision remains blocked by walls and closed doors.
+
+Separate sliders adjust walking, sneaking, and distraction hearing distance from 1–15 tiles (defaults 7, 3, and 9). The distraction slider changes hearing range, not throw range. Silent sneaking remains silent when Audible sneaking is off. Changes affect new sounds immediately, persist on restart, and reset on reload. Existing ripples retain the settings of their original step.

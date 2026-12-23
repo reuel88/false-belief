@@ -11,6 +11,7 @@ export type GuardEnvironmentActions = Readonly<{
   doorState?: (cell: Cell) => Readonly<{id: string; open: boolean}> | undefined;
   doorOccupied?: (cell: Cell) => boolean;
   closeDoor?: (id: string, from: Cell) => void;
+  replaceBulb?: (id: string, from: Cell) => void;
   restoreLight: (id: string, from: Cell) => void;
   openDoor: (id: string, from: Cell) => void;
 }>;
@@ -49,12 +50,12 @@ export class Environment {
     const door = this.fixtures.find(f => f.kind === 'door' && f.cell === cell);
     return door && {id:door.id,open:door.changed};
   }
-  guardAction(id: string, from: Cell, guardId: string, kind: 'restore-light' | 'open-door' | 'close-door', occupied: ReadonlySet<Cell> = new Set([from])): string | null {
+  guardAction(id: string, from: Cell, guardId: string, kind: 'restore-light' | 'replace-bulb' | 'open-door' | 'close-door', occupied: ReadonlySet<Cell> = new Set([from])): string | null {
     const fixture = this.fixtures.find(f => f.id === id);
     if (!fixture || (from !== fixture.cell && !this.grid.neighbours[from].includes(fixture.cell))) return null;
-    if (kind === 'restore-light' ? fixture.kind !== 'light' || !fixture.changed : fixture.kind !== 'door' || (kind === 'open-door' ? fixture.changed : !fixture.changed || occupied.has(fixture.cell))) return null;
+    if (kind === 'restore-light' || kind === 'replace-bulb' ? fixture.kind !== 'light' || !fixture.changed : fixture.kind !== 'door' || (kind === 'open-door' ? fixture.changed : !fixture.changed || occupied.has(fixture.cell))) return null;
     this.fixtures = this.fixtures.map(f => f.id === id ? {...f,changed:kind === 'open-door',changedBy:guardId,revision:f.revision+1} : f);
-    return `Guard ${guardId} ${kind === 'restore-light' ? 'restored' : kind === 'open-door' ? 'opened' : 'closed'} ${fixture.name}.`;
+    return `Guard ${guardId} ${kind === 'replace-bulb' ? 'replaced the bulb in' : kind === 'restore-light' ? 'restored' : kind === 'open-door' ? 'opened' : 'closed'} ${fixture.name}.`;
   }
   darkCells(): ReadonlySet<Cell> {
     const dark = new Set<Cell>(), lit = new Set<Cell>(), blocked = this.closedDoors();

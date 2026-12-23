@@ -17,8 +17,10 @@ import type { StepRipple } from './stepRipple.ts';
 import { perceive } from './perception.ts';
 import type { Sound } from './perception.ts';
 
+const soundRange = (value: number | undefined, fallback: number) => value !== undefined && Number.isFinite(value) ? Math.max(1, Math.min(15, Math.round(value))) : fallback;
+
 export type GameStatus = 'playing' | 'won' | 'caught';
-export type GameInput = Readonly<{ move?: Vector; sneak?: boolean; audibleSneaking?: boolean; gradualDetection?: boolean; radioEnabled?: boolean; decoy?: Cell; interact?: string }>;
+export type GameInput = Readonly<{ soundThroughWalls?: boolean; footstepRange?: number; sneakRange?: number; decoyRange?: number; move?: Vector; sneak?: boolean; audibleSneaking?: boolean; gradualDetection?: boolean; radioEnabled?: boolean; decoy?: Cell; interact?: string }>;
 export type LogEntry = Readonly<{ tick: number; kind: 'intel' | 'state' | 'player'; text: string; guardId?: string }>;
 export type Snapshot = GuardSnapshot & Readonly<{
   guards: readonly (GuardSnapshot & { detection: DetectionSnapshot })[];
@@ -26,7 +28,7 @@ export type Snapshot = GuardSnapshot & Readonly<{
   radioPending: number;
   tick: number; status: GameStatus; player: Cell; sneaking: boolean;
   throwTargets: readonly Cell[]; hasObjective: boolean; decoys: number;
-  steps: readonly StepRipple[]; lastNoise: { cell: Cell; tick: number } | null;
+  steps: readonly StepRipple[]; lastNoise: { cell: Cell; tick: number; range: number; throughWalls: boolean } | null;
 }>;
 
 /** Shared world advances once; each independent agent receives its own perception reports. */
@@ -58,7 +60,7 @@ export class Game {
     definitions.forEach(guard => this.detection.set(guard.id, new VisualDetection()));
     this.agents = definitions.map((guard, i) => new GuardAgent(controllers[i], {
       ...level, guardSpawn: guard.spawn, guardFacing: guard.facing, patrol: guard.patrol,
-    }, seed + [...guard.id].reduce((hash, ch) => (hash * 31 + ch.charCodeAt(0)) >>> 0, 0) - 65, guard.id, guard.name, guard.trust, guard.reportReliability));
+    }, seed + [...guard.id].reduce((hash, ch) => (hash * 31 + ch.charCodeAt(0)) >>> 0, 0) - 65, guard.id, guard.name, guard.trust, guard.reportReliability, guard.personality));
   }
   private addLog(kind: LogEntry['kind'], text: string): void {
     this.log = [{ tick: this.tick, kind, text }, ...this.log].slice(0, 40);
@@ -106,8 +108,8 @@ export class Game {
       if (error) this.addLog('player', error);
       else {
         this.decoys--;
-        sounds.push({ source: input.decoy, kind: 'decoy' });
-        this.lastNoise = { cell: input.decoy, tick: this.tick };
+        sounds.push({ source: input.decoy, kind: 'decoy', range: soundRange(input.decoyRange, RULES.decoyRange) });
+        this.lastNoise = { cell: input.decoy, tick: this.tick, range: soundRange(input.decoyRange, RULES.decoyRange), throughWalls: input.soundThroughWalls ?? false };
         this.addLog('player', `Decoy landed at ${this.describe(input.decoy)}.`);
       }
     }
@@ -115,8 +117,8 @@ export class Game {
       const next = grid.move(this.player, input.move);
       if (next !== this.player && !this.environment.closedDoors().has(next)) {
         this.player = next;
-        const range = input.sneak ? (input.audibleSneaking ? RULES.sneakRange : 0) : RULES.footstepRange;
-        this.steps.push({ cell: next, tick: this.tick, silent: range === 0, range });
+        const range = input.sneak ? (input.audibleSneaking ? soundRange(input.sneakRange, RULES.sneakRange) : 0) : soundRange(input.footstepRange, RULES.footstepRange);
+        this.steps.push({ cell: next, tick: this.tick, silent: range === 0, range, throughWalls: input.soundThroughWalls ?? false });
         if (range > 0) sounds.push({ source: this.player, kind: 'footstep', range });
       }
     }
@@ -135,7 +137,7 @@ export class Game {
     const observations = this.agents.map(agent => {
       const guard = agent.sensorState();
       const raw = perceive(grid, guard.guard, guard.facing, this.player, sounds, agent.random, this.tick,
-        { cell: this.level.objective, missing: this.hasObjective, discovered: guard.theftKnown }, darkCells, closedDoors);
+        { cell: this.level.objective, missing: this.hasObjective, discovered: guard.theftKnown }, darkCells, closedDoors, input.soundThroughWalls ?? false);
       const clues = this.environment.discover(agent.id,grid.visibleFrom(guard.guard,guard.facing,RULES.visionRange,closedDoors),this.tick);
       const observed = { ...raw, evidence: [...raw.evidence,...clues.map(clue => ({...clue,type:'environment' as const,tick:this.tick,sensor:'guard-vision' as const}))] };
       return this.detection.get(agent.id)!.update(grid, guard.guard, observed, this.tick, input.gradualDetection ?? true, guard.intrusionConfirmed);
@@ -143,15 +145,16 @@ export class Game {
     const radioEnabled = input.radioEnabled ?? true;
     if (!radioEnabled) { this.radio.clear(); this.agents.forEach(agent => agent.clearRadio()); }
     const delivery = this.radio.take(this.tick);
-    const actions: {id: string; from: Cell; guardId: string; kind: 'restore-light' | 'open-door' | 'close-door'}[] = [];
+    const actions: {id: string; from: Cell; guardId: string; kind: 'restore-light' | 'replace-bulb' | 'open-door' | 'close-door'}[] = [];
     const occupiedBefore = new Set([this.player,...this.agents.map(agent => agent.sensorState().guard)]);
     this.agents.forEach((agent, i) => agent.step(observations[i], this.tick, delivery,
       (presence, confirmed) => radioEnabled && this.agents.length > 1
-        ? this.radio.publish(agent.id, observations[i], this.tick, agent.reportReliability, presence, confirmed) : false,
+        ? this.radio.publish(agent.id, observations[i], this.tick, agent.reportReliability, presence, confirmed, agent.personality.policy.radioThreshold) : false,
       {doorAt: cell => this.environment.doorAt(cell),
         doorState: cell => this.environment.doorState(cell),
         doorOccupied: cell => occupiedBefore.has(cell),
         closeDoor: (id,from) => actions.push({id,from,guardId:agent.id,kind:'close-door'}),
+        replaceBulb: (id,from) => actions.push({id,from,guardId:agent.id,kind:'replace-bulb'}),
         restoreLight: (id,from) => actions.push({id,from,guardId:agent.id,kind:'restore-light'}),
         openDoor: (id,from) => actions.push({id,from,guardId:agent.id,kind:'open-door'})}));
     // Commit shared changes only after every guard has sensed and acted this tick.

@@ -32,7 +32,7 @@ Implemented in v0.2: stronger footstep hearing, separate suspicion, valid-throw 
 - [ ] Let players deliberately create frightening glimpses and test whether those tactics are understandable and fun.
 - [ ] Test fear decay, recovery, guard independence, and correlated-evidence handling alongside communication; fear-specific report semantics remain future work.
 
-The gradual-detection experiment supplies uncertain glimpse observations as a foundation. Fear, personality traits, fleeing, and friendly-fire behaviours are not implemented yet.
+The gradual-detection experiment supplies uncertain glimpse observations as a foundation. v0.6 adds basic guard personalities. Fear, superstition, fleeing, and friendly-fire behaviours are not implemented yet.
 
 
 ## v0.4 — Communication and trust
@@ -47,7 +47,7 @@ The gradual-detection experiment supplies uncertain glimpse observations as a fo
 - [ ] Human playtest: are radio alerts and coordinated room searches readable and fair?
 - [ ] Tune report delay, trust, and search-claim duration against sneak/distraction strategies.
 
-Radio defaults to on. Trust is configurable but fixed; adaptive trust and personality-based interpretation remain future extensions.
+Radio defaults to on. Trust is configurable but fixed; v0.6 adds personality defaults; adaptive trust remains a future extension.
 
 
 ## v0.5 — Persistent environmental evidence
@@ -64,4 +64,17 @@ Radio defaults to on. Trust is configurable but fixed; adaptive trust and person
 - [ ] Browser/human playtest door interactions, repair timing, and repeated-outage tactics.
 - [x] Unconfirmed guards close doors after crossing; confirmed guards leave them open, with safe occupied-door handling.
 - [ ] Extend environmental interactions with additional missing items or locks.
-- [ ] v0.6: personality-specific fault checks, bulb replacement, and sabotage interpretations.
+- [x] v0.6: personality-specific fault checks, bulb replacement, and sabotage interpretations.
+
+
+## v0.6 — Personalities
+
+- [x] Separate belief assumptions from action policies.
+- [x] Add Balanced, Paranoid, Careless, Experienced, Inexperienced, Methodical, and Impulsive presets.
+- [x] Per-guard sidebar selection, defaulting to Methodical A and Impulsive B; restart retains choices.
+- [x] Vary prior suspicion, evidence interpretation, assumed sensor reliability, and radio trust.
+- [x] Vary investigation/radio thresholds, patrol stops, room inspection pacing, and maintenance.
+- [x] Extra stationary bulb replacement after repeated noticed outages for practical personalities.
+- [x] Regression coverage for inference versus decisions, maintenance, confirmation, and independent guards.
+- [ ] Human playtest: distinguish personalities through behaviour and compare sneak/distraction opportunities.
+- [ ] Tune personality thresholds and stop durations for readable, fair difficulty.

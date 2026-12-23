@@ -1,3 +1,4 @@
+import { soundDistances } from './stepRipple.ts';
 import { AI } from './config.ts';
 import type { Cell, Grid } from './grid.ts';
 
@@ -40,18 +41,18 @@ export function updateBelief(grid: Grid, prior: Belief, likelihood: (cell: Cell)
   return next;
 }
 
-export function hear(grid: Grid, prior: Belief, perceivedSource: Cell, kind: NoiseKind): Belief {
-  const distance = grid.distances(perceivedSource);
+export function hear(grid: Grid, prior: Belief, perceivedSource: Cell, kind: NoiseKind, spreadScale = 1, throughWalls = false): Belief {
+  const distance = soundDistances(grid, perceivedSource, throughWalls);
   // Decoys are more ambiguous than footsteps; both retain a background probability.
-  const spread = kind === 'footstep' ? AI.footstepSpread : AI.clangSpread;
+  const spread = (kind === 'footstep' ? AI.footstepSpread : AI.clangSpread) * spreadScale;
   const floor = kind === 'footstep' ? AI.footstepFloor : AI.clangFloor;
   return updateBelief(grid, prior, cell => distance[cell] < 0 ? floor :
     floor + (1 - floor) * Math.exp(-distance[cell] / spread));
 }
 
-export function noSight(grid: Grid, prior: Belief, visible: ReadonlySet<Cell>): Belief {
+export function noSight(grid: Grid, prior: Belief, visible: ReadonlySet<Cell>, missedDetection: number = AI.missedDetection): Belief {
   // Nonzero miss probability keeps the guard from becoming mathematically overconfident.
-  return updateBelief(grid, prior, cell => visible.has(cell) ? AI.missedDetection : 1);
+  return updateBelief(grid, prior, cell => visible.has(cell) ? missedDetection : 1);
 }
 
 /** Direct visual contact is treated as a perfect observation in the MVP. */

@@ -1,3 +1,4 @@
+import type { PersonalityId } from './personality.ts';
 import type { Fixture } from './environment.ts';
 import type { SearchArea } from './roomSearch.ts';
 import { Grid } from './grid.ts';
@@ -5,7 +6,7 @@ import type { Cell, Vector } from './grid.ts';
 
 export type Level = Readonly<{
   fixtures?: readonly Fixture[];
-  guards?: readonly Readonly<{ id: string; name: string; spawn: Cell; facing: Vector; patrol: readonly Cell[]; trust?: Readonly<Record<string, number>>; reportReliability?: number }>[];
+  guards?: readonly Readonly<{ id: string; name: string; spawn: Cell; facing: Vector; patrol: readonly Cell[]; trust?: Readonly<Record<string, number>>; reportReliability?: number; personality?: PersonalityId }>[];
   grid: Grid;
   searchAreas?: readonly SearchArea[];
   spawn: Cell;
@@ -88,4 +89,11 @@ export const INTERACTIVE_LEVEL: Level = {
     {id:'data-door',name:'data-room door',kind:'door',cell:at(15,4)},
     {id:'storage-door',name:'storage door',kind:'door',cell:at(19,11)},
   ],
+};
+
+
+/** v0.6 default: same world, distinct decision policies for each guard. */
+export const PERSONALITY_LEVEL: Level = {
+  ...INTERACTIVE_LEVEL,
+  guards: INTERACTIVE_LEVEL.guards!.map(g => ({...g,personality:g.id === 'A' ? 'methodical' : 'impulsive'})),
 };
