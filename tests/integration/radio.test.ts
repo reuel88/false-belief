@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RadioNetwork } from '../../src/game/radio.ts';
-import type { RadioReport } from '../../src/game/radio.ts';
-import { GuardAgent } from '../../src/game/guardAgent.ts';
-import { createGuardController } from '../../src/game/guardMachine.ts';
-import { Grid } from '../../src/game/grid.ts';
-import { Game } from '../../src/game/game.ts';
-import type { Level } from '../../src/game/level.ts';
-import type { Observation } from '../../src/game/perception.ts';
-import { RoomSearch } from '../../src/game/roomSearch.ts';
-import { uniformBelief } from '../../src/game/belief.ts';
+import { RadioNetwork } from '../../src/game/ai/radio.ts';
+import type { RadioReport } from '../../src/game/ai/radio.ts';
+import { GuardAgent } from '../../src/game/ai/guard-agent.ts';
+import { createGuardController } from '../../src/game/ai/guard-machine.ts';
+import { Grid } from '../../src/game/world/grid.ts';
+import { Game } from '../../src/game/simulation/game.ts';
+import type { Level } from '../../src/game/world/level.ts';
+import type { Observation } from '../../src/game/ai/perception.ts';
+import { RoomSearch } from '../../src/game/ai/room-search.ts';
+import { uniformBelief } from '../../src/game/ai/belief.ts';
 
 const grid = new Grid(['############','#.....#....#','#.....#....#','#.....#....#','############']);
 const at=(x:number,y:number)=>grid.cell(x,y);
@@ -139,7 +139,7 @@ test('delayed search claims resolve a same-room conflict deterministically',()=>
 });
 
 test('radio simulation is guard-order independent and fresh games clear communication state',async()=>{
-  const {MULTI_GUARD_LEVEL}=await import('../../src/game/level.ts');
+  const {MULTI_GUARD_LEVEL}=await import('../../src/scenarios/sandbox-levels.ts');
   const make=(reverse=false)=>new Game([createGuardController(),createGuardController()],{...MULTI_GUARD_LEVEL,guards:reverse?[...MULTI_GUARD_LEVEL.guards!].reverse():MULTI_GUARD_LEVEL.guards});
   const a=make(),b=make(true),fresh=make();
   try {

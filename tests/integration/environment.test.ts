@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Environment, visibleInLight } from '../../src/game/environment.ts';
-import type { Fixture } from '../../src/game/environment.ts';
-import { Grid } from '../../src/game/grid.ts';
-import { perceive, seededRandom } from '../../src/game/perception.ts';
-import type { Evidence, Observation } from '../../src/game/perception.ts';
-import { GuardAgent } from '../../src/game/guardAgent.ts';
-import { createGuardController } from '../../src/game/guardMachine.ts';
-import { Game } from '../../src/game/game.ts';
-import type { Level } from '../../src/game/level.ts';
-import { RadioNetwork } from '../../src/game/radio.ts';
+import { Environment, visibleInLight } from '../../src/game/world/environment.ts';
+import type { Fixture } from '../../src/game/world/environment.ts';
+import { Grid } from '../../src/game/world/grid.ts';
+import { perceive, seededRandom } from '../../src/game/ai/perception.ts';
+import type { Evidence, Observation } from '../../src/game/ai/perception.ts';
+import { GuardAgent } from '../../src/game/ai/guard-agent.ts';
+import { createGuardController } from '../../src/game/ai/guard-machine.ts';
+import { Game } from '../../src/game/simulation/game.ts';
+import type { Level } from '../../src/game/world/level.ts';
+import { RadioNetwork } from '../../src/game/ai/radio.ts';
 
 const grid=new Grid(['#########','#.......#','#.......#','#.......#','#.......#','#########']);
 const at=(x:number,y:number)=>grid.cell(x,y);
@@ -136,7 +136,7 @@ test('game discovers a moved case after the player leaves, remembers it, and res
 });
 
 test('default mission remains completable with a disabled lamp left as persistent evidence',async()=>{
-  const {MULTI_GUARD_LEVEL:mission}=await import('../../src/game/level.ts');
+  const {MULTI_GUARD_LEVEL:mission}=await import('../../src/scenarios/sandbox-levels.ts');
   const game=new Game([createGuardController(),createGuardController()],mission);
   try {
     let state=game.step({interact:'west-light'});

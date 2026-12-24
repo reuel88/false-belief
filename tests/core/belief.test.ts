@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Grid } from '../../src/game/grid.ts';
-import { hear, noSight, predict, sight, uniformBelief, updateBelief } from '../../src/game/belief.ts';
-import { chooseTarget } from '../../src/game/guard.ts';
-import { LEVEL } from '../../src/game/level.ts';
-import { perceive, seededRandom } from '../../src/game/perception.ts';
+import { Grid } from '../../src/game/world/grid.ts';
+import { hear, noSight, predict, sight, uniformBelief, updateBelief } from '../../src/game/ai/belief.ts';
+import { chooseTarget } from '../../src/game/ai/guard.ts';
+import { LEVEL } from '../../src/scenarios/sandbox-levels.ts';
+import { perceive, seededRandom } from '../../src/game/ai/perception.ts';
 
 const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} != ${expected}`);
 const sum = (belief: Float64Array) => belief.reduce((a, b) => a + b, 0);

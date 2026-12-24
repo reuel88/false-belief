@@ -212,3 +212,20 @@ Two real pointer-interaction problems were found and fixed during this playtest:
 2. Bringing a newly selected handle to the front could move its DOM node and release pointer capture mid-drag. Capture and move/up handlers now live on the stable canvas overlay. Native drags of newly selected patrol stops and fixtures passed after the fix.
 
 Regression verification: 220 automated tests, production build, and git diff --check passed. This browser check covers the desktop mouse workflow; touch input and long recordings near the 1000-tick limit were not exercised.
+
+# Architecture and kebab-case refactor regression — 2026-12-24
+
+Tested the restructured application at localhost:5173 in the private preview profile, at 1280×800. Used real UI controls, native pointer dragging, keyboard events, and DOM input events for repeatable stepping/scrubbing. No simulation state or campaign completion data was injected.
+
+- Application booted and all four mission maps loaded with their expected dimensions and guard counts: Quiet entry (13×9, one), False alarm (17×11, one), After hours (19×13, two), and False belief (23×15, two). False alarm and After hours received load checks, not full completion playthroughs in this pass.
+- Completed Quiet entry at tick 46 using the established 14-tick wait and sneaking route. The debrief reported 16 quiet steps, no confirmation, and the optional challenge. A separate direct walking attempt was captured at tick 6 with a failure debrief; existing campaign progress remained unchanged.
+- Saved campaign completion, best times, and badges were identical after a page reload. The normal browser profile was not used.
+- Review this run opened the correct 46-tick recording. Scrubbing to its end reproduced the win. A facing edit at tick 10 created a take/marker; undo/redo worked, tick 9 retained the earlier facing, and tick 10 reapplied Up.
+- In Base layout, painted a wall at (2,2), changed it back to floor, placed a lamp, and natively dragged it to (3,2). Scenario export/import preserved the placement. The original and edited level dimensions rendered through the shared board correctly.
+- Tested the edited sandbox: switched off the nearby west lamp, aimed and threw a distraction, and advanced the simulation. Throw outlines appeared only during aiming; inventory decreased from three to two. Walking produced visible sound ripples. Sound defaults remained walking 3, sneaking 1, distraction 9.
+- Selected guard B in the intelligence dashboard and enabled its heatmap. The heading and rendered probabilities updated. Restart restored player spawn, three distractions, and the lamp's initial on state.
+- Exported an edited take and imported it through the recording picker. Repeated the import after a full reload, then scrubbed to tick 10: the facing edit and marker remained intact.
+- Ran the three AI comparison configurations on the edited recording. All completed and displayed results (recorded/prediction-off captured at tick 30; balanced guards won at tick 46). This checks the extracted experiments module and UI wiring, not relative AI difficulty.
+- Checked the browser console and resource diagnostics: no runtime errors or failed resource requests. No horizontal overflow was present at the tested desktop size.
+
+No implementation fixes were needed. The refactor's 223 automated tests and production build had already passed; git diff --check also passed. This is a representative desktop regression pass, not exhaustive coverage of every mission route, device size, or long recording.

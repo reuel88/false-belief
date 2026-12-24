@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game } from '../../src/game/game.ts';
-import { GuardAgent } from '../../src/game/guardAgent.ts';
-import { createGuardController } from '../../src/game/guardMachine.ts';
-import { Grid } from '../../src/game/grid.ts';
-import { PERSONALITY_LEVEL } from '../../src/game/level.ts';
-import type { Observation } from '../../src/game/perception.ts';
+import { Game } from '../../src/game/simulation/game.ts';
+import { GuardAgent } from '../../src/game/ai/guard-agent.ts';
+import { createGuardController } from '../../src/game/ai/guard-machine.ts';
+import { Grid } from '../../src/game/world/grid.ts';
+import { PERSONALITY_LEVEL } from '../../src/scenarios/sandbox-levels.ts';
+import type { Observation } from '../../src/game/ai/perception.ts';
 
 const grid=new Grid(['#############','#...#.......#','#...#.......#','#...........#','#############']);
 const at=(x:number,y=3)=>grid.cell(x,y);

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Game } from '../instantGame.ts';
-import { Grid } from '../../src/game/grid.ts';
-import type { Assessment, GuardController, GuardMode } from '../../src/game/guard.ts';
-import { LEVEL, RULES } from '../../src/game/level.ts';
-import type { Level } from '../../src/game/level.ts';
+import { Game } from '../instant-game.ts';
+import { Grid } from '../../src/game/world/grid.ts';
+import type { Assessment, GuardController, GuardMode } from '../../src/game/ai/guard.ts';
+import { LEVEL } from '../../src/scenarios/sandbox-levels.ts';
+import { RULES } from '../../src/game/config/game-config.ts';
+import type { Level } from '../../src/game/world/level.ts';
 
 // Controller double tests the core without downloading dependencies.
 // The actual XState transition table is tested in tests/integration.

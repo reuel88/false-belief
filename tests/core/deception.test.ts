@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Deception } from '../../src/game/deception.ts';
-import { DecoyDevices } from '../../src/game/decoyDevices.ts';
-import { Grid } from '../../src/game/grid.ts';
-import { evidenceRoot, RadioNetwork } from '../../src/game/radio.ts';
-import { VisualDetection } from '../../src/game/visualDetection.ts';
-import { perceive } from '../../src/game/perception.ts';
-import type { Evidence, Observation } from '../../src/game/perception.ts';
+import { Deception } from '../../src/game/ai/deception.ts';
+import { DecoyDevices } from '../../src/game/simulation/decoy-devices.ts';
+import { Grid } from '../../src/game/world/grid.ts';
+import { evidenceRoot, RadioNetwork } from '../../src/game/ai/radio.ts';
+import { VisualDetection } from '../../src/game/ai/visual-detection.ts';
+import { perceive } from '../../src/game/ai/perception.ts';
+import type { Evidence, Observation } from '../../src/game/ai/perception.ts';
 
 const grid=new Grid(['###########','#.........#','#.........#','#.........#','###########']);
 const at=(x:number,y=2)=>grid.cell(x,y);

@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PERSONALITIES } from '../../src/game/personality.ts';
-import type { PersonalityId } from '../../src/game/personality.ts';
-import { Grid } from '../../src/game/grid.ts';
-import { GuardAgent } from '../../src/game/guardAgent.ts';
-import { createGuardController } from '../../src/game/guardMachine.ts';
-import { Game } from '../../src/game/game.ts';
-import { PERSONALITY_LEVEL } from '../../src/game/level.ts';
-import type { Level } from '../../src/game/level.ts';
-import { Environment } from '../../src/game/environment.ts';
-import { RadioNetwork } from '../../src/game/radio.ts';
-import type { Observation } from '../../src/game/perception.ts';
+import { PERSONALITIES } from '../../src/game/ai/personality.ts';
+import type { PersonalityId } from '../../src/game/ai/personality.ts';
+import { Grid } from '../../src/game/world/grid.ts';
+import { GuardAgent } from '../../src/game/ai/guard-agent.ts';
+import { createGuardController } from '../../src/game/ai/guard-machine.ts';
+import { Game } from '../../src/game/simulation/game.ts';
+import { PERSONALITY_LEVEL } from '../../src/scenarios/sandbox-levels.ts';
+import type { Level } from '../../src/game/world/level.ts';
+import { Environment } from '../../src/game/world/environment.ts';
+import { RadioNetwork } from '../../src/game/ai/radio.ts';
+import type { Observation } from '../../src/game/ai/perception.ts';
 
 const grid = new Grid(['#########','#.......#','#.......#','#.......#','#########']);
 const at = (x:number,y:number) => grid.cell(x,y);

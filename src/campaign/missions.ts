@@ -1,5 +1,5 @@
-import type { Scenario } from '../lab/scenario.ts';
-import { DEFAULT_SCENARIO, parseScenario } from '../lab/scenario.ts';
+import type { Scenario } from '../scenarios/scenario.ts';
+import { DEFAULT_SCENARIO, parseScenario } from '../scenarios/scenario.ts';
 
 export type Mission = Readonly<{
   id:string; title:string; subtitle:string; briefing:string; focus:string; hint:string;

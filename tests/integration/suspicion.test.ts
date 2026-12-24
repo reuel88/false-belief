@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialSuspicion, predictSuspicion, updateSuspicion } from '../../src/game/suspicion.ts';
-import { uniformBelief } from '../../src/game/belief.ts';
-import { perceive, seededRandom } from '../../src/game/perception.ts';
-import { Grid } from '../../src/game/grid.ts';
-import { Game } from '../instantGame.ts';
-import { createGuardController } from '../../src/game/guardMachine.ts';
-import type { Level } from '../../src/game/level.ts';
+import { initialSuspicion, predictSuspicion, updateSuspicion } from '../../src/game/ai/suspicion.ts';
+import { uniformBelief } from '../../src/game/ai/belief.ts';
+import { perceive, seededRandom } from '../../src/game/ai/perception.ts';
+import { Grid } from '../../src/game/world/grid.ts';
+import { Game } from '../instant-game.ts';
+import { createGuardController } from '../../src/game/ai/guard-machine.ts';
+import type { Level } from '../../src/game/world/level.ts';
 
 const grid = new Grid(['#########', '#.......#', '#.......#', '#.......#', '#########']);
 const at = (x: number, y: number) => grid.cell(x,y);

@@ -1,5 +1,5 @@
-import { RULES } from '../game/level.ts';
-import type { GameInput, Snapshot } from '../game/game.ts';
+import { RULES } from '../game/config/game-config.ts';
+import type { GameInput, Snapshot } from '../game/simulation/snapshot.ts';
 import type { Mission } from './missions.ts';
 import { MISSIONS } from './missions.ts';
 

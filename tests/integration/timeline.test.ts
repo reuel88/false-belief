@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_SCENARIO } from '../../src/lab/scenario.ts';
-import { ReplaySession, replayAt, parseRecording, createScenarioGame } from '../../src/lab/recording.ts';
-import type { Recording } from '../../src/lab/recording.ts';
-import { forkRecording, extendRecording, frameScenario, framePatch } from '../../src/lab/timeline.ts';
+import { DEFAULT_SCENARIO } from '../../src/scenarios/scenario.ts';
+import { ReplaySession, replayAt } from '../../src/replay/replay-session.ts';
+import { parseRecording } from '../../src/replay/recording.ts';
+import { createScenarioGame } from '../../src/scenarios/create-scenario-game.ts';
+import type { Recording } from '../../src/replay/recording.ts';
+import { forkRecording, extendRecording, frameScenario, framePatch } from '../../src/replay/timeline.ts';
 const tape=():Recording=>({schemaVersion:1,engineVersion:'1.0',scenario:structuredClone(DEFAULT_SCENARIO),inputs:Array.from({length:30},()=>({gradualDetection:true}))});
 
 test('editing a frame preserves past history, the source tape, and guard memories',()=>{

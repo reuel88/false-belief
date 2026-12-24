@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { facingMatches, turnToward } from '../../src/game/turning.ts';
-import { LookAround } from '../../src/game/lookAround.ts';
-import { RoomSearch } from '../../src/game/roomSearch.ts';
-import { Grid } from '../../src/game/grid.ts';
-import { uniformBelief } from '../../src/game/belief.ts';
+import { facingMatches, turnToward } from '../../src/game/ai/turning.ts';
+import { LookAround } from '../../src/game/ai/look-around.ts';
+import { RoomSearch } from '../../src/game/ai/room-search.ts';
+import { Grid } from '../../src/game/world/grid.ts';
+import { uniformBelief } from '../../src/game/ai/belief.ts';
 
 test('an about-face sweeps down-left, left, up-left, then up', () => {
   let facing = { x: 0, y: 1 };

@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { MISSIONS } from '../../src/campaign/missions.ts';
 import { RunTracker, challengeComplete, completeMission, emptyProgress, isUnlocked, parseProgress } from '../../src/campaign/progress.ts';
 import type { RunSummary } from '../../src/campaign/progress.ts';
-import { createScenarioGame, parseRecording, replayAt } from '../../src/lab/recording.ts';
-import type { Recording } from '../../src/lab/recording.ts';
-import { parseScenario, levelFromScenario } from '../../src/lab/scenario.ts';
-import type { GameInput } from '../../src/game/game.ts';
+import { createScenarioGame } from '../../src/scenarios/create-scenario-game.ts';
+import { parseRecording } from '../../src/replay/recording.ts';
+import { replayAt } from '../../src/replay/replay-session.ts';
+import type { Recording } from '../../src/replay/recording.ts';
+import { parseScenario, levelFromScenario } from '../../src/scenarios/scenario.ts';
+import type { GameInput } from '../../src/game/simulation/snapshot.ts';
 
 const defaults:GameInput={deceptionEnabled:true,playerPrediction:true,soundThroughWalls:true,audibleSneaking:true,footstepRange:3,sneakRange:1,decoyRange:9,gradualDetection:true,radioEnabled:true};
 function play(index:number,wait:number,sneak:boolean) {

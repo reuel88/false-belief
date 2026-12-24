@@ -47,21 +47,44 @@ React uses native SVG shapes to render the board. No game engine is needed for t
 ```text
 src/
   main.tsx                 React entry point
-  App.tsx                  Board, input, simulation loop and debug dashboard
-  style.css                Simple responsive desktop-first interface
+  app/
+    workbench.tsx          Navigation, campaign integration and shared draft state
   game/
-    grid.ts                Grid, BFS, collision, line of sight
-    level.ts               Map, patrol route and tuning constants
-    perception.ts          Guard's observations from world state, seeded sound error
-    belief.ts              Bayesian prediction and correction; probability helpers
-    guard.ts               Utility scoring and guard-controller interface
-    guardMachine.ts        XState v5 behaviour actor
-    game.ts                Fixed-step world orchestration, goals and evidence log
-  
+    world/                 Grid, environment, sound propagation and level types
+    ai/                    Perception, beliefs, guard policies and XState actors
+    simulation/            World updates, commands/snapshots and timeline edit API
+    config/                Gameplay rules and AI tuning
+  rendering/
+    game-board.tsx         Shared SVG board for gameplay and editor
+    guard-marker.tsx       Guard symbols, facing and reaction indicators
+    board-geometry.ts     Shared SVG coordinate helpers
+  gameplay/
+    play-screen.tsx       Gameplay loop, input, controls and intelligence dashboard
+    controls/             Keyboard-control state such as toggle/hold sneaking
+  editor/                 Layout tools, draggable canvas and timeline interface
+  replay/
+    recording.ts          Recording format and validation
+    replay-session.ts     Deterministic seeking and playback
+    timeline.ts           Frame projection, edit patches and take branching
+    experiments.ts        Headless AI comparisons
+  scenarios/              Scenario validation, authored sandbox levels and game factory
+  campaign/               Missions, saved progress and mission selection
+  styles/
+    app.css               Shared application styles
+
 tests/
-  core/                    Dependency-free mathematical and simulation tests
-  integration/             Actual XState actor and its interaction with the game
+  core/                    Mathematical, spatial and architecture tests
+  integration/             Guard behaviour, gameplay, editor and replay tests
+  instant-game.ts          Compatibility fixture with explicit default test level
 ```
+
+Source and test filenames use **kebab-case**, including React components (`game-board.tsx`). Component and class names remain PascalCase. Imports point directly to their owning modules rather than compatibility barrels.
+
+`game/` imports only other simulation modules and its XState dependency. It does not import React, UI features, replay tooling or authored scenarios. The `Game` constructor receives an explicit level; the scenario factory supplies maps and guard controllers. Commands and snapshots live in `game/simulation/snapshot.ts`, so consumers can reference their types without depending on the engine implementation.
+
+Gameplay and the editor both render through `rendering/game-board.tsx`. Replay and scenario modules remain headless and are usable by automated tests. The application workbench connects these features. Architecture tests enforce these dependency boundaries and filename conventions.
+
+Small cohesive modules, including the belief calculations and grid operations, stay together. UI overlays remain in the shared board until extracting one has a concrete reuse or maintenance benefit.
 
 ### Simulation loop (220 ms per tick)
 
@@ -272,7 +295,7 @@ Door-closing regression tests additionally cover crossing in both directions, al
 
 The browser starts with **Methodical A** and **Impulsive B**. Select a guard, then choose its personality in the sidebar. Changing either personality restarts the mission; ordinary restarts keep both choices. Reloading restores the defaults. Balanced preserves the previous behaviour.
 
-Personality is split into two independent parts in `src/game/personality.ts`:
+Personality is split into two independent parts in `src/game/ai/personality.ts`:
 
 - **Belief assumptions:** starting suspicion, suspicion decay, ambiguous-evidence strength, assumed missed sightings, sound localization uncertainty, default radio trust, and interpretation of repeated outages.
 - **Action policy:** suspicion required to investigate or radio, patrol and investigation stop lengths, room inspection pacing, and light maintenance.
@@ -297,7 +320,7 @@ Separate sliders adjust walking and distraction hearing distance from 1–15 til
 
 **Predict player movement and intent** defaults to on in the browser. Each guard independently estimates whether the player is roaming, heading for the data, or heading for the exit. The sidebar shows these hypotheses, the number of observed transitions, estimated movement frequency, and recent direction. These estimates are conditional on an intruder being present; they do not increase intrusion suspicion by themselves.
 
-`src/game/playerPrediction.ts` implements a small intent filter and a mixture of movement models. Consecutive confirmed sightings supply observations of movement or waiting. Moving closer to a known destination increases that intent's weight; moving away reduces it. A Beta-style movement estimate starts at a 50% chance of moving each tick, adapts to observed moves/stops, and remains bounded. Recent direction biases likely next steps, fades over time, and expires after 12 ticks. Estimates gradually forget old behaviour so players can change tactics.
+`src/game/ai/player-prediction.ts` implements a small intent filter and a mixture of movement models. Consecutive confirmed sightings supply observations of movement or waiting. Moving closer to a known destination increases that intent's weight; moving away reduces it. A Beta-style movement estimate starts at a 50% chance of moving each tick, adapts to observed moves/stops, and remains bounded. Recent direction biases likely next steps, fades over time, and expires after 12 ticks. Estimates gradually forget old behaviour so players can change tactics.
 
 The model changes the prediction stage of the existing location filter. It moves probability to adjacent floor cells, favouring recent direction and plausible goals while retaining alternative directions and the existing uncertainty floor. Sight, sound, and empty-view evidence still correct the result afterward. The resulting belief map influences investigation destinations and which rooms guards search. Direct visual contact still overrides prediction; this does not grant interception coordinates or perfect tracking.
 
@@ -377,7 +400,7 @@ Opening another tab ends the live session; returning to Play starts fresh. The p
 
 These are matched-command experiments, not adaptive player strategies. An input may become ineffective when a configuration catches the player sooner or changes a door's state. “Playing” means the recorded commands ended before the mission resolved; it is not a win. Experiments yield periodically to keep cancellation and controls responsive, and stop on cancellation or tab exit. Runs are bounded to 12,000 total simulated ticks.
 
-Implementation: `src/lab/scenario.ts` validates and compiles scenarios; `recording.ts` handles replay and experiments; `Editor.tsx` and `Workbench.tsx` supply the interface. The main game and SVG board now take their level explicitly, including map dimensions, objective, exit, and guard definitions. Agents still receive only legitimate observations.
+Implementation: `src/scenarios/scenario.ts` validates and compiles scenarios; `src/replay/recording.ts` validates recordings, `src/replay/replay-session.ts` executes playback, and `src/replay/experiments.ts` runs comparisons. `src/editor/editor.tsx` and `src/app/workbench.tsx` supply the interface. The main game and SVG board now take their level explicitly, including map dimensions, objective, exit, and guard definitions. Agents still receive only legitimate observations.
 
 Validation covers malformed imports, custom maps, authored-level round trips, replay of a complete 107-tick extraction, backward seeks, settings changes, deterministic comparisons, and cancellation. Browser playtesting verified an authored 11×9 scenario, exact replay at all 29 positions of its completed run, timeline controls, file round trips, repeatable comparisons, and cancellation. A stale comparison-progress message was fixed and rechecked; see PLAYTEST.md.
 
@@ -401,7 +424,7 @@ Progress is stored in this browser under `false-belief-campaign-v1`. Each comple
 
 Gameplay experiment controls remain available during missions. Completion and best ticks reflect the settings chosen for that run; this is not a competitive leaderboard. Changing a guard's personality restarts the run, as before. Switching tabs ends the current live session and captures its recording; returning to Play starts a fresh run. The original sandbox is always available without campaign unlocks.
 
-Implementation: `src/campaign/missions.ts` contains scenario and briefing data; `progress.ts` tracks run outcomes, challenges, unlocks, and persistence data; `MissionSelect.tsx` provides selection and onboarding. Campaign records use replay engine version 1.0, with continued 0.9 compatibility.
+Implementation: `src/campaign/missions.ts` contains scenario and briefing data; `progress.ts` tracks run outcomes, challenges, unlocks, and persistence data; `mission-select.tsx` provides selection and onboarding. Campaign records use replay engine version 1.0, with continued 0.9 compatibility.
 
 Automated validation completes all four missions and their optional challenges at ticks 46, 120, 68, and 107 respectively, using explicit player command sequences. The first mission also verifies a matched walking attempt gets caught while a timed sneaking attempt succeeds without confirmation. Replays reproduce each complete outcome. Additional tests cover locked missions, failed runs, best-result retention, optional challenge requirements, corrupt stored data, and recording compatibility. Browser playtesting completed all four missions and challenges, verified selection/unlocks/debrief actions and recording review, and checked saved completions, best times, and badges across reloads and later failed attempts (see PLAYTEST.md). Human real-time difficulty balancing remains open.
 

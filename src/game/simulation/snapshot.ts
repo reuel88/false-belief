@@ -1,0 +1,21 @@
+import type { GuardSnapshot } from '../ai/guard-agent.ts';
+import type { FixtureState, Interaction } from '../world/environment.ts';
+import type { DecoyDevice } from './decoy-devices.ts';
+import type { DetectionSnapshot } from '../ai/visual-detection.ts';
+import type { Cell, Vector } from '../world/grid.ts';
+import type { StepRipple } from '../world/sound.ts';
+
+export type GameStatus = 'playing' | 'won' | 'caught';
+export type GameInput = Readonly<{ deceptionEnabled?: boolean; decoyDelay?: number; playerPrediction?: boolean; soundThroughWalls?: boolean; footstepRange?: number; sneakRange?: number; decoyRange?: number; move?: Vector; sneak?: boolean; audibleSneaking?: boolean; gradualDetection?: boolean; radioEnabled?: boolean; decoy?: Cell; interact?: string }>;
+export type LogEntry = Readonly<{ tick: number; kind: 'intel' | 'state' | 'player'; text: string; guardId?: string }>;
+export type Snapshot = GuardSnapshot & Readonly<{
+  guards: readonly (GuardSnapshot & { detection: DetectionSnapshot })[];
+  fixtures: readonly FixtureState[]; interactions: readonly Interaction[]; darkCells: ReadonlySet<Cell>; closedDoors: ReadonlySet<Cell>;
+  decoyRipples: readonly Readonly<{id:string;cell:Cell;tick:number;range:number;throughWalls:boolean}>[];
+  decoyDevices: readonly DecoyDevice[];
+  radioPending: number;
+  tick: number; status: GameStatus; player: Cell; sneaking: boolean;
+  throwTargets: readonly Cell[]; hasObjective: boolean; decoys: number;
+  steps: readonly StepRipple[]; lastNoise: { cell: Cell; tick: number; range: number; throughWalls: boolean } | null;
+}>;
+
