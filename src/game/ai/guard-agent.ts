@@ -82,6 +82,7 @@ export class GuardAgent {
   private motionTarget:Cell|null=null;
   private motionSpeed=0;
   private pursuitPosition:Vector|null=null;
+  private glimpseTarget:Cell|null=null;
   private urgentTurning=false;
   private facing: Vector;
   private desiredFacing: Vector;
@@ -186,6 +187,7 @@ export class GuardAgent {
     this.belief = sight(this.level.grid, observation.seen);
     this.reaction = guardReaction(this.reaction, observation.evidence, this.tick);
     this.pendingSoundRetarget = false;
+    this.glimpseTarget = null;
     this.lookAround.cancel(); this.roomSearch.interrupt(); this.looking = false;
     this.closeTask = null; this.crossingDoor = null; this.doorTask = null;
     this.environmentActivity = null;
@@ -370,10 +372,28 @@ export class GuardAgent {
     if (observation.acquiring) this.lastObservation = 'Unidentified movement in view — trying to identify it';
     if (previousMode === 'chase' && observation.seen === null) this.addLog('intel', 'Visual contact lost. Predicting possible escape routes.');
 
+    if (this.suspicion.intrusionConfirmed) this.glimpseTarget = null;
+    else if (glimpse) {
+      // A visual lead deserves a check even below the personality's sound-investigation threshold.
+      // Select only from the reported coarse area, never the hidden player's exact position.
+      const distances = grid.distances(this.guard);
+      const candidates = glimpse.cells.filter(cell => grid.isWalkable(cell) && distances[cell] >= 0);
+      candidates.sort((a,b) => this.belief[b]-this.belief[a] || distances[a]-distances[b] || a-b);
+      if (candidates.length) {
+        this.glimpseTarget = candidates[0];
+        this.target = this.glimpseTarget;
+        this.motionTarget = null;
+        this.pendingSoundRetarget = false;
+        this.closeTask = null; this.crossingDoor = null;
+        this.roomSearch.interrupt();
+        this.addLog('intel', `Checking glimpsed movement near ${this.describe(this.target)}.`);
+      }
+    }
+
     const actOnSuspicion = this.suspicion.intrusionConfirmed || this.suspicion.presence >= this.personality.policy.investigateThreshold;
-    if (!actOnSuspicion) this.pendingSoundRetarget = false;
+    if (!actOnSuspicion && this.glimpseTarget === null) this.pendingSoundRetarget = false;
     const reached = this.guard === this.target;
-    const freshEvidence = (actOnSuspicion && (!!clue || reported || observation.heard !== null)) || observation.seen !== null || observation.acquiring || observation.evidence.some(e => e.type === 'theft');
+    const freshEvidence = !!glimpse || (actOnSuspicion && (!!clue || reported || observation.heard !== null)) || observation.seen !== null || observation.acquiring || observation.evidence.some(e => e.type === 'theft');
     if (freshEvidence) this.lookAround.cancel();
     else if (!this.lookAround.active) {
       const stagger = [...this.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % AI.pauseStaggerTicks;
@@ -383,20 +403,21 @@ export class GuardAgent {
           stop?.behavior === 'face' ? stop.facing! : this.facing,
           stop?.waitTicks ?? this.personality.policy.patrolPauseTicks + stagger, stop?.behavior === 'face');
       } else if (previousMode === 'investigate' && reached) {
-        this.lookAround.start('Inspecting the suspected sound location', this.facing, this.personality.policy.investigationPauseTicks + stagger);
+        this.lookAround.start(this.glimpseTarget !== null ? 'Inspecting the glimpsed area' : 'Inspecting the suspected sound location', this.facing, this.personality.policy.investigationPauseTicks + stagger);
       } else if (previousMode === 'chase') {
         this.lookAround.start('Lost contact — checking escape directions', this.facing, this.suspicion.theftKnown ? AI.panicLookTicks * 2 : AI.lostSightPauseTicks + stagger);
       }
     }
     const look = this.lookAround.step(this.facing);
+    if (this.glimpseTarget !== null && reached && !look.hold && !glimpse && !observation.acquiring) this.glimpseTarget = null;
     const mode = this.controller.evaluate({
       theftKnown: this.suspicion.theftKnown,
       intrusionConfirmed: this.suspicion.intrusionConfirmed, reported: reported && actOnSuspicion,
       seesPlayer: observation.seen !== null,
       heardNoise: observation.heard !== null && actOnSuspicion,
-      glimpsed: (!!glimpse || !!clue) && actOnSuspicion,
+      glimpsed: !!glimpse || (!!clue && actOnSuspicion),
       reachedTarget: reached && !look.hold,
-      evidenceExpired: this.tick - this.lastEvidence > RULES.evidenceTimeout && this.suspicion.presence < AI.calmThreshold,
+      evidenceExpired: this.glimpseTarget === null && this.tick - this.lastEvidence > RULES.evidenceTimeout && this.suspicion.presence < AI.calmThreshold,
     });
     if (mode !== previousMode) {
       this.addLog('state', `Guard: ${previousMode} → ${mode}.`);
@@ -416,6 +437,8 @@ export class GuardAgent {
         this.motionTarget = null;
       }
       this.roomSearch.interrupt();
+    } else if (mode === 'investigate' && this.glimpseTarget !== null) {
+      this.target = this.glimpseTarget;
     } else if ((mode === 'search' || mode === 'panic') && this.suspicion.intrusionConfirmed && !this.pendingSoundRetarget) {
       inspection = this.roomSearch.plan(this.belief, this.guard, mode === 'panic', this.facing, this.personality.policy.searchLookTicks);
       this.target = inspection.target;
@@ -436,7 +459,7 @@ export class GuardAgent {
 
     if (this.suspicion.intrusionConfirmed) { this.closeTask = null; this.crossingDoor = null; }
     if (this.closeTask && !environment?.doorState?.(this.closeTask.cell)?.open) this.closeTask = null;
-    const canMaintain = !this.closeTask && environment && observation.seen === null && !observation.heard && !observation.acquiring && !glimpse && tick >= this.radioPauseUntil;
+    const canMaintain = this.glimpseTarget === null && !this.closeTask && environment && observation.seen === null && !observation.heard && !observation.acquiring && !glimpse && tick >= this.radioPauseUntil;
     if (canMaintain && this.lightTasks.size) {
       const distance = grid.distances(this.guard);
       const task = [...this.lightTasks.entries()].filter(([,t]) => distance[t.cell] >= 0).sort((a,b) => distance[a[1].cell]-distance[b[1].cell] || a[0].localeCompare(b[0]))[0];
@@ -470,7 +493,7 @@ export class GuardAgent {
 
     if (observation.acquiring && observation.seen === null) inspection = { target: this.guard, hold: true };
     this.looking = !!inspection?.hold;
-    this.activity = observation.acquiring ? 'Focusing on unidentified movement' : look.hold ? look.label! : inspection ? this.roomSearch.intent : mode === 'patrol' ? 'Moving to next patrol stop' : mode === 'chase' ? 'Pursuing visible player' : 'Moving toward suspected location';
+    this.activity = observation.acquiring ? 'Focusing on unidentified movement' : look.hold ? look.label! : this.glimpseTarget !== null ? 'Investigating glimpsed movement' : inspection ? this.roomSearch.intent : mode === 'patrol' ? 'Moving to next patrol stop' : mode === 'chase' ? 'Pursuing visible player' : 'Moving toward suspected location';
     if (this.tick < this.radioPauseUntil) {
       this.activity = this.radioActivity?.kind === 'sending' ? 'Standing still — sending radio report' : this.radioActivity?.kind === 'both' ? 'Standing still — exchanging radio reports' : 'Standing still — receiving radio report';
     }

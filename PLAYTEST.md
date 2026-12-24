@@ -241,3 +241,14 @@ Browser: shared T3 preview, local Vite server, 1280×800. Used actual gameplay c
 - Found live-speed drift with the interval-driven browser loop under rendering load. Replaced the free-movement interval with elapsed-time accumulation using animation frames, preserving fixed 20 ms simulation steps, with a 100 ms suspension cap. Rechecked live movement and pursuit after the fix. A warmed-up sample travelled 5.4 tiles over 0.94 wall-clock seconds (~5.75 tiles/s); DOM sampling and render boundaries introduce measurement error. Long stalls remain capped deliberately.
 - Pause held position, aiming still slowed movement, and switching back and forth produced one-tile grid steps and 0.12-tile free steps. Updated outdated campaign help text that still described movement as tile-only.
 - Final inspected browser diagnostics contained no console errors or failed requests. Production build passed. No campaign completions or progress changes were made during this check.
+
+## 2026-12-24 — glimpse investigations and personality toggle
+
+Used the shared browser at localhost:5173 with actual sidebar controls, editor scenario import, keyboard movement and paused frame stepping. Tested the default two-guard sandbox and a temporary 24×12 level with a narrow opening that allowed one brief glimpse followed by occlusion.
+
+- On initial load, Guard personalities was unchecked, the personality selector was disabled, and both guards showed the Balanced profile and description.
+- Enabling restored the sandbox's Methodical A / Impulsive B profiles. Changing A to Careless, disabling and re-enabling restored Careless. Restart preserved the enabled toggle and the chosen profile; switches reset the run as advertised.
+- With personalities off, Balanced changed patrol → investigate at the first glimpse. After the player left view, the guard moved to the marked glimpsed area and displayed “Inspecting the glimpsed area” at tick 10, without confirmation.
+- With personalities on, Careless investigated at 8.91% suspicion (below its ordinary 40% threshold). It reached the area at tick 10, finished its inspection at tick 22, then searched without confirming an intruder.
+- Methodical investigated at 20.71% suspicion (below its ordinary 35% threshold). With the same path and hidden player, it inspected from tick 10 until tick 28, longer than Careless, then searched and eventually returned to patrol. No chase or confirmation occurred during that run.
+- Investigation ghosts and logs identified the visited area. No console errors or failed requests appeared in final inspected diagnostics. No code fixes were needed and campaign progress was not changed.

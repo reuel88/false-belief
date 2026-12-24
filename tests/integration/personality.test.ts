@@ -131,3 +131,39 @@ test('default personality mission supports full extraction with doors and radio 
     assert.equal(state.status,'won');assert.equal(state.hasObjective,true);
   } finally {game.dispose();}
 });
+
+test('every personality checks a visual glimpse without confirming an intruder',()=>{
+  const cells=[at(5,2),at(6,2),at(6,3)];
+  for(const id of Object.keys(PERSONALITIES) as PersonalityId[])for(const free of [false,true]){
+    const guard=make(id);guard.setFreeMovement(free);
+    try {
+      // Start during a patrol stop: the glimpse must cancel that stop even at low suspicion.
+      guard.step(empty,1);
+      guard.step({...empty,acquiring:true,evidence:[{type:'glimpse',cells,id:'2:glimpse',tick:2,sensor:'guard-vision'}]},2);
+      const first=guard.snapshot(),destination=first.target;
+      assert.equal(first.mode,'investigate',id);assert.ok(cells.includes(destination),id);
+      assert.equal(first.intrusionConfirmed,false);assert.equal(first.lastConfirmed,null);
+      if(id==='careless'||id==='methodical')assert.ok(first.presence<PERSONALITIES[id].policy.investigateThreshold);
+      let inspected=false;
+      for(let tick=3;tick<70;tick++){
+        guard.step(empty,tick);
+        if(free)for(let frame=0;frame<11;frame++)guard.advanceMotion(.02,new Set(),()=>undefined);
+        const state=guard.snapshot();
+        if(state.activity==='Inspecting the glimpsed area'){inspected=true;assert.equal(state.target,destination);}
+        if(inspected&&state.mode!=='investigate')break;
+      }
+      assert.ok(inspected,`${id} must reach and inspect the area (${free?'free':'grid'})`);
+      assert.equal(guard.snapshot().intrusionConfirmed,false);
+    } finally {guard.dispose();}
+  }
+});
+
+test('a glimpse investigation takes priority over pending light maintenance',()=>{
+  const guard=make('careless');let repairs=0;
+  const actions={restoreLight:()=>{repairs++;},doorAt:()=>undefined,openDoor:()=>{}};
+  try {
+    guard.step({...empty,evidence:[{type:'environment',kind:'disabled-light',fixtureId:'lamp',name:'Lamp',cell:at(2,2),id:'lamp:1',tick:1,sensor:'guard-vision'},{type:'glimpse',cells:[at(6,2)],id:'1:glimpse',tick:1,sensor:'guard-vision'}]},1,undefined,false,actions);
+    for(let tick=2;tick<=5;tick++)guard.step(empty,tick,undefined,false,actions);
+    assert.equal(guard.snapshot().target,at(6,2));assert.equal(guard.snapshot().mode,'investigate');assert.equal(repairs,0);
+  } finally {guard.dispose();}
+});

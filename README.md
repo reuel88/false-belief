@@ -40,6 +40,14 @@ You are the green circle. Retrieve the blue diamond and return to the marked exi
 
 The simulation pauses if the browser loses focus. The heatmap is off by default; enable it in the debug panel to inspect guard beliefs. Turn off vision too for a less assisted stealth experience. The amber crosshair is the guard's current destination, not necessarily the most likely exact player tile.
 
+## Guard personalities
+
+**Guard personalities** is off by default in the gameplay sidebar. All guards use Balanced behaviour while it is off. Enable it to use each guard's assigned personality and select different profiles. Switching restarts the mission; saved selections are restored when re-enabled. The toggle and selections survive a mission restart. Recordings store the effective profiles used in that run.
+
+## Visual glimpses
+
+Every unconfirmed visual glimpse triggers an investigation, even below a personality's normal suspicion threshold. Guards choose a destination within the reported coarse area, finish identifying visible movement first, then visit and inspect that area. Personality still controls the inspection duration. The lead takes priority over routine light maintenance and closing a door behind the guard; required door opening and active radio pauses still apply. A glimpse does not itself confirm an intruder or start a chase, and radio suspicion thresholds remain unchanged.
+
 ## Distraction aiming
 
 Aiming with **Q** or **Aim distraction** pauses time by default. Choose a valid landing tile to throw and resume, or press **Q / Esc** to cancel and resume. Invalid targets keep aiming paused. A separate manual pause remains active after throwing or cancelling.

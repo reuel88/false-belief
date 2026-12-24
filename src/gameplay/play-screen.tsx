@@ -26,12 +26,12 @@ const keys: Record<string, Vector> = {
   s: { x: 0, y: 1 }, arrowdown: { x: 0, y: 1 },
   a: { x: -1, y: 0 }, arrowleft: { x: -1, y: 0 },
 };
-const makeGame = (level: Level, seed: number, personalities: Record<string,PersonalityId>, freeMovement:boolean) => new Game(level.guards!.map(() => createGuardController()), {...level,guards:level.guards!.map(guard => ({...guard,personality:personalities[guard.id]}))}, seed, freeMovement);
+const makeGame = (level: Level, seed: number, personalities: Record<string,PersonalityId>, freeMovement:boolean, personalitiesEnabled:boolean) => new Game(level.guards!.map(() => createGuardController()), {...level,guards:level.guards!.map(guard => ({...guard,personality:personalitiesEnabled ? personalities[guard.id] : 'balanced'}))}, seed, freeMovement);
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 const modeDescriptions = {
   panic: 'Theft discovered. Frantically sweeping likely escape locations.',
   patrol: 'Following a routine. Calm guards move slowly between their look-around stops; suspicion restores normal speed.',
-  investigate: 'Moving toward a likely source of sound.',
+  investigate: 'Checking a glimpse, sound, or other suspicious clue.',
   search: 'Checking likely locations; confirmed intrusions trigger room-by-room sweeps.',
   chase: 'Direct visual contact at the last observation.',
 } as const;
@@ -49,6 +49,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
   const selected = snapshot?.guards.find(guard => guard.id === selectedGuard) ?? snapshot?.guards[0];
   const state = snapshot && selected ? { ...snapshot, ...selected, log: snapshot.log.filter(entry => !entry.guardId || entry.guardId === selected.id) } : null;
   const [personalities, setPersonalities] = useState(() => Object.fromEntries(level.guards!.map(g=>[g.id,g.personality ?? 'balanced'])) as Record<string,PersonalityId>);
+  const [personalitiesEnabled, setPersonalitiesEnabled] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [overlays, setOverlays] = useState<Record<string, boolean>>({ patrol: false, path: false, destination: true, investigationGhosts: true, lastSeen: true, sounds: true });
   const [freeMovement,setFreeMovement]=useState(true);
@@ -103,11 +104,11 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
     setMessage('Press Q to aim a distraction. Lure the guard away, then sneak past.');
   }, []);
   useEffect(() => {
-    const next = makeGame(level, seed, personalities, movementPreference.current);
+    const next = makeGame(level, seed, personalities, movementPreference.current, personalitiesEnabled);
     onStart?.(next.level, seed, movementPreference.current);
     setGame(next); setState(next.snapshot());
     return () => next.dispose();
-  }, [generation, personalities, level, seed, onStart]);
+  }, [generation, personalities, personalitiesEnabled, level, seed, onStart]);
   useEffect(() => {
     if (paused || aimingPaused || state?.status !== 'playing') return;
     if (!freeMovement) {
@@ -206,13 +207,17 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
               {state.guards.map(guard => <option key={guard.id} value={guard.id}>{guard.name} · {guard.mode}</option>)}
             </select>
             <p>Heatmap, route, target, search details and log describe this guard. Vision shows both guards. Each guard keeps its own beliefs; enabled radios share delayed reports.</p>
+            <label className="toggle vision"><input type="checkbox" checked={personalitiesEnabled} onChange={event => {
+              setPersonalitiesEnabled(event.target.checked); restart();
+            }} /> Guard personalities</label>
+            <p>{personalitiesEnabled ? 'Guards use their selected personalities.' : 'Off: all guards use Balanced behaviour.'} Switching restarts the mission. Your selections are preserved.</p>
             <label className="label" htmlFor="personality-select">PERSONALITY</label>
-            <select id="personality-select" value={personalities[state.id]} onChange={event => {
+            <select id="personality-select" disabled={!personalitiesEnabled} value={personalitiesEnabled ? personalities[state.id] : 'balanced'} onChange={event => {
               setPersonalities(previous => ({...previous,[state.id]:event.target.value as PersonalityId})); restart();
             }}>
               {Object.values(PERSONALITIES).map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
             </select>
-            <p>Changing a personality restarts the mission. Choices are kept on restart.</p>
+            <p>Changing a personality restarts the mission. Personality selections and the toggle are kept on restart.</p>
             <p>{state.personality.description}</p>
             <p><strong>Belief assumptions:</strong> starting suspicion {Math.round(state.personality.beliefs.initialPresence * 100)}%; assumed missed sight {Math.round(state.personality.beliefs.missedDetection * 100)}%; repeat outage explanation: {state.personality.beliefs.outageExplanation}.</p>
             <p><strong>Action policy:</strong> investigate at {Math.round(state.personality.policy.investigateThreshold * 100)}% suspicion; radio at {Math.round(state.personality.policy.radioThreshold * 100)}%; patrol stops {state.personality.policy.patrolPauseTicks} ticks. Confirmed intruders always trigger pursuit.</p>
@@ -233,7 +238,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
             <p>Reports in transit: {state.radioPending} · Default trust {Math.round(state.personality.beliefs.radioTrust * 100)}% × report reliability 90%</p>
             <p>Teammate search claims: {state.radioClaims.length ? state.radioClaims.map(c => `${c.sourceId}: ${c.area}`).join(' · ') : 'None'}</p>
             <label className="toggle vision"><input type="checkbox" checked={gradualDetection} onChange={e => setGradualDetection(e.target.checked)} /> Gradual visual detection</label>
-            <p>{gradualDetection ? 'Dark red wave: identification progress. Break sight before it reaches you. A glimpse raises suspicion; personality determines whether to investigate. Confirmed guards keep dark red vision and identify you instantly on sight.' : 'Instant visual identification.'} Changing this applies next tick and resets unconfirmed detection waves; confirmed guards stay alert.</p>
+            <p>{gradualDetection ? 'Dark red wave: identification progress. Break sight before it reaches you. Every glimpse triggers a check of the glimpsed area; personality determines how thoroughly it is inspected. Confirmed guards keep dark red vision and identify you instantly on sight.' : 'Instant visual identification.'} Changing this applies next tick and resets unconfirmed detection waves; confirmed guards stay alert.</p>
             <label className="label" htmlFor="sneak-mode">SNEAK CONTROL</label>
             <select id="sneak-mode" value={sneakMode} onChange={event => {
               const mode = event.target.value as SneakMode;
