@@ -3,6 +3,8 @@ import type { Level } from '../game/world/level.ts';
 import type { Cell } from '../game/world/grid.ts';
 import type { Snapshot } from '../game/simulation/snapshot.ts';
 import { audibleTiles, STEP_RIPPLE_TICKS } from '../game/world/sound.ts';
+import { visionShape } from './vision-shape.ts';
+import { RULES } from '../game/config/game-config.ts';
 import { GuardMarker } from './guard-marker.tsx';
 import { tile, centerFor, coordFor } from './board-geometry.ts';
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
@@ -10,7 +12,7 @@ const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 export function GameBoard({ level, state, aiming, heatmap, showVision, overlays, onThrow, children, label }: { children?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
   const { grid } = level;
   const center = centerFor(grid), coord = coordFor(grid);
-  const player = center(state.player);
+  const player = {x:state.playerPosition.x*tile,y:state.playerPosition.y*tile};
   const investigations = new Map<Cell, string[]>();
   if (overlays.investigationGhosts) for (const guard of state.guards) {
     if (guard.mode !== 'investigate') continue;
@@ -36,11 +38,27 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
           fill="#f59d52" fillOpacity={heatmap ? 0.65 * Math.pow(relative, 0.85) : 0}
           stroke={(aiming && state.throwTargets.includes(cell)) ? "#52e0aa" : "none"} strokeOpacity=".4" onClick={() => onThrow(cell)}><title>{(aiming && state.throwTargets.includes(cell)) ? "Click to throw a distraction here (uses 1 decoy)" : (aiming ? "Cannot throw here" : "Press Q to aim a distraction")} · Tile ({x}, {y}) · Belief {percent(state.belief[cell])}</title></rect>;
       })}
-      {showVision && <g pointerEvents="none">{state.guards.flatMap(agent => Array.from(agent.visible).map(cell => {
+      {showVision && state.freeMovement && state.guards.map(agent=>{
+        const shape=visionShape(grid,agent.position,agent.facing,RULES.visionRange,state.closedDoors);
+        return <g key={agent.id} pointerEvents="none">
+          <defs>
+            <clipPath id={`cone-${agent.id}`}><polygon points={shape}/></clipPath>
+            <clipPath id={`light-${agent.id}`}>
+              <circle cx={agent.position.x*tile} cy={agent.position.y*tile} r={2*tile}/>
+              {grid.walkable.filter(c=>!state.darkCells.has(c)).map(c=>{const p=grid.point(c);return <rect key={c} x={p.x*tile} y={p.y*tile} width={tile} height={tile}/>;})}
+            </clipPath>
+          </defs>
+          <g clipPath={`url(#light-${agent.id})`}>
+            <polygon points={shape} fill={agent.intrusionConfirmed?'#b51927':'#e86665'} fillOpacity={agent.intrusionConfirmed?.5:.14} stroke="#ed7977" strokeOpacity=".3" strokeWidth=".6"/>
+            {!agent.intrusionConfirmed&&agent.detection.radius>0&&<circle cx={agent.position.x*tile} cy={agent.position.y*tile} r={agent.detection.radius*tile} clipPath={`url(#cone-${agent.id})`} fill="#b51927" fillOpacity=".4" stroke="#ff5262" strokeWidth="1.5"/>}
+          </g>
+        </g>;
+      })}
+      {showVision && !state.freeMovement && <g pointerEvents="none">{state.guards.flatMap(agent => Array.from(agent.visible).map(cell => {
         const { x, y } = grid.point(cell);
         return <rect key={`${agent.id}-${cell}`} x={x * tile + 1} y={y * tile + 1} width={tile - 2} height={tile - 2} fill={agent.intrusionConfirmed ? "#b51927" : "#e86665"} fillOpacity={agent.intrusionConfirmed ? .5 : .14} stroke="#ed7977" strokeOpacity=".3" strokeWidth=".6" />;
       }))}</g>}
-      {showVision && state.guards.map(agent => {
+      {showVision && !state.freeMovement && state.guards.map(agent => {
         const detection = agent.detection;
         const origin = center(detection.origin);
         if (agent.intrusionConfirmed || !detection.radius) return null;
@@ -73,9 +91,9 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
         <path d={`M ${exit.x - 5} ${exit.y} h 10 m-4 -4 l4 4 -4 4`} fill="none" stroke={state.hasObjective ? '#52e0aa' : '#78949b'} strokeWidth="2" />
         {!state.hasObjective && <g transform={`translate(${goal.x} ${goal.y})`}><rect x="-10" y="-10" width="20" height="20" rx="2" fill="#79b9f7" transform="rotate(45)" /><rect x="-5" y="-5" width="10" height="10" fill="#25394b" /></g>}
         {overlays.destination && !(overlays.investigationGhosts && state.mode === 'investigate') && <g opacity=".75"><circle cx={target.x} cy={target.y} r="10" stroke="#ffbd7a" strokeDasharray="3 3" strokeWidth="1.5" fill="none" /><path d={`M ${target.x - 4} ${target.y} h 8 M ${target.x} ${target.y - 4} v 8`} stroke="#ffbd7a" strokeWidth="1.3" /></g>}
-        {overlays.sounds && [...state.steps.map(step => ({...step,id:`step-${step.tick}`})), ...state.decoyRipples.map(ripple=>({...ripple,silent:false,id:ripple.id}))].map(step => {
-          const origin = center(step.cell);
-          const progress = (state.tick - step.tick + 1) / STEP_RIPPLE_TICKS;
+        {overlays.sounds && [...state.steps.map(step => ({...step,id:`step-${step.elapsedMs??step.tick}`})), ...state.decoyRipples.map(ripple=>({...ripple,silent:false,id:ripple.id}))].map(step => {
+          const origin = 'position' in step&&step.position?{x:step.position.x*tile,y:step.position.y*tile}:center(step.cell);
+          const progress = 'elapsedMs' in step&&step.elapsedMs!==undefined?Math.min(1,(state.elapsedMs-step.elapsedMs+20)/(STEP_RIPPLE_TICKS*RULES.tickMs)):(state.tick-step.tick+1)/STEP_RIPPLE_TICKS;
           const radius = step.silent ? 8 + progress * 6 : progress * step.range * tile;
           const clipId = `sound-reach-${step.id}`;
           return <g key={step.id}>

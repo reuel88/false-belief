@@ -1,6 +1,6 @@
-import type { Cell, Grid } from './grid.ts';
+import type { Cell, Grid, Vector } from './grid.ts';
 
-export type StepRipple = Readonly<{ cell: Cell; tick: number; silent: boolean; range: number; throughWalls?: boolean }>;
+export type StepRipple = Readonly<{ cell: Cell; position?: Vector; elapsedMs?: number; tick: number; silent: boolean; range: number; throughWalls?: boolean }>;
 export const STEP_RIPPLE_TICKS = 5;
 
 /** Shared distance rule for hearing, location inference, and ripple reach. */

@@ -56,7 +56,8 @@ export function EditorCanvas({draft,moveMode,selectedKey,guardId,stopIndex,onSel
           const priority=(o:EditorObject)=>objectKey(o)===selectedKey?4:o.kind==='patrol'?3:o.kind==='fixture'?1:2;
           return priority(a)-priority(b);
         }).map(o=>{
-          const p=point(o.cell), key=objectKey(o), patrol=o.kind==='patrol';
+          const position=o.kind==='player'?state.playerPosition:o.kind==='guard'?state.guards.find(g=>g.id===o.id)?.position:undefined;
+          const p=position?{x:position.x*32,y:position.y*32}:point(o.cell), key=objectKey(o), patrol=o.kind==='patrol';
           const x=p.x+(patrol?10:o.kind==='exit'?-10:0),y=p.y+(patrol?-10:o.kind==='exit'?10:0);
           const active=key===selectedKey||(patrol&&o.index===stopIndex);
           const setting=patrol?route.patrolSettings?.[o.index]:undefined;

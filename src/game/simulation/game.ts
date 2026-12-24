@@ -9,6 +9,8 @@ import { GuardAgent } from '../ai/guard-agent.ts';
 import type { GuardController } from '../ai/guard.ts';
 import { AI } from '../config/ai-config.ts';
 import type { Level } from '../world/level.ts';
+import { MOVEMENT, cellCenter, positionCell, moveBody, distance, occupiedCells, lineClearPoints, visibleFromPoint } from '../world/movement.ts';
+import type { Vector } from '../world/grid.ts';
 import type { Cell } from '../world/grid.ts';
 import { RULES } from '../config/game-config.ts';
 import { STEP_RIPPLE_TICKS } from '../world/sound.ts';
@@ -27,6 +29,14 @@ export class Game {
   private readonly decoyDevices = new DecoyDevices();
   private readonly radio = new RadioNetwork();
   private tick = 0;
+  private frame = 0;
+  private elapsedMs = 0;
+  private freeMovement = false;
+  private frameTime = 0;
+  private playerPosition: Vector;
+  private stride = 0;
+  private pendingSounds: Sound[] = [];
+  private pendingActions: {decoy?:Cell;interact?:string} = {};
   private status: GameStatus = 'playing';
   private disposed = false;
   private player: Cell;
@@ -37,8 +47,8 @@ export class Game {
   private lastNoise: Snapshot['lastNoise'] = null;
   private decoyRipples: Snapshot['decoyRipples'] = [];
   private log: LogEntry[] = [{ tick: 0, kind: 'player', text: 'Retrieve the data, then return to the exit.' }];
-  constructor(controller: GuardController | readonly GuardController[], level: Level, seed: number = AI.seed) {
-    this.level = level; this.player = level.spawn;
+  constructor(controller: GuardController | readonly GuardController[], level: Level, seed: number = AI.seed, freeMovement = false) {
+    this.level = level; this.player = level.spawn; this.playerPosition=cellCenter(level.grid,level.spawn);
     this.environment = new Environment(level.grid, level.fixtures);
     const definitions = level.guards ?? [{ id: 'A', name: 'Guard A', spawn: level.guardSpawn, facing: level.guardFacing, patrol: level.patrol, patrolSettings: level.patrolSettings }];
     const controllers = Array.isArray(controller) ? controller : [controller as GuardController];
@@ -50,6 +60,7 @@ export class Game {
     this.agents = definitions.map((guard, i) => new GuardAgent(controllers[i], {
       ...level, guardSpawn: guard.spawn, guardFacing: guard.facing, patrol: guard.patrol, patrolSettings: guard.patrolSettings,
     }, seed + [...guard.id].reduce((hash, ch) => (hash * 31 + ch.charCodeAt(0)) >>> 0, 0) - 65, guard.id, guard.name, guard.trust, guard.reportReliability, guard.personality));
+    this.setFreeMovement(freeMovement);
   }
   applyTimelineEdit(edit:TimelineEdit):void {
     validateTimelineEdit(edit,this.level);
@@ -57,7 +68,7 @@ export class Game {
     const check=new Environment(this.level.grid,this.environment.snapshot().map(f=>({...f,cell:f.position,...(f.kind==='case'?{movedCell:f.changed?f.cell:f.movedCell}:{})})));
     for(const f of edit.fixtures??[])check.relocate(f.id,f.position);
     for(const f of edit.fixtures??[])this.environment.relocate(f.id,f.position);
-    if(edit.player!==undefined)this.player=edit.player;
+    if(edit.player!==undefined){this.player=edit.player;this.playerPosition=cellCenter(this.level.grid,edit.player);this.stride=0;}
     this.level={...this.level,objective:edit.objective??this.level.objective,exit:edit.exit??this.level.exit,
       fixtures:this.environment.snapshot().map(f=>({...f})),
       guards:this.level.guards?.map(g=>{const e=edit.guards?.find(e=>e.id===g.id);return e?{...g,...(e.patrol?{patrol:e.patrol,patrolSettings:e.patrolSettings}:{})}:g;})};
@@ -77,9 +88,9 @@ export class Game {
     const darkCells = this.environment.darkCells(), closedDoors = this.environment.closedDoors();
     const guards = this.agents.map(agent => {
       const guard = agent.snapshot();
-      return { ...guard, visible: visibleInLight(this.level.grid,guard.guard,guard.facing,RULES.visionRange,darkCells,closedDoors), detection: this.detection.get(agent.id)!.snapshot() };
+      return { ...guard, visible: this.freeMovement ? visibleFromPoint(this.level.grid,guard.position,guard.facing,RULES.visionRange,closedDoors,darkCells) : visibleInLight(this.level.grid,guard.guard,guard.facing,RULES.visionRange,darkCells,closedDoors), detection: this.detection.get(agent.id)!.snapshot() };
     });
-    return { ...guards[0], guards, decoyRipples:this.decoyRipples.map(r=>({...r})), decoyDevices:this.decoyDevices.snapshot(), fixtures: this.environment.snapshot(), interactions: this.environment.interactions(this.player), darkCells, closedDoors, radioPending: this.radio.pending, tick: this.tick, status: this.status, player: this.player,
+    return { ...guards[0], guards, decoyRipples:this.decoyRipples.map(r=>({...r})), decoyDevices:this.decoyDevices.snapshot(), fixtures: this.environment.snapshot(), interactions: this.environment.interactions(this.player), darkCells, closedDoors, radioPending: this.radio.pending, tick: this.tick, frame:this.frame,elapsedMs:this.elapsedMs,freeMovement:this.freeMovement,playerPosition:{...this.playerPosition}, status: this.status, player: this.player,
       sneaking: this.sneaking, hasObjective: this.hasObjective, decoys: this.decoys,
       throwTargets: this.level.grid.walkable.filter(cell => this.canThrow(cell) === null),
       steps: this.steps.map(step => ({...step})), lastNoise: this.lastNoise ? {...this.lastNoise} : null,
@@ -91,23 +102,82 @@ export class Game {
     if (this.status !== 'playing') return 'Restart to throw a decoy.';
     if (!this.decoys) return 'No decoys remaining.';
     if (!grid.isWalkable(cell) || cell === this.player) return 'Choose a different floor tile.';
-    const a = grid.point(this.player), b = grid.point(cell);
+    const a = this.freeMovement?this.playerPosition:grid.point(this.player), b = this.freeMovement?cellCenter(grid,cell):grid.point(cell);
     if (Math.hypot(a.x - b.x, a.y - b.y) > RULES.throwRange) return `Decoy range is ${RULES.throwRange} tiles.`;
-    if (!grid.lineClear(this.player, cell, this.environment.closedDoors())) return 'A wall or closed door blocks the throw.';
+    if (!(this.freeMovement?lineClearPoints(grid,a,b,this.environment.closedDoors()):grid.lineClear(this.player, cell, this.environment.closedDoors()))) return 'A wall or closed door blocks the throw.';
     return null;
   }
 
+  private setFreeMovement(enabled:boolean):void {
+    if(enabled===this.freeMovement)return;
+    this.freeMovement=enabled;this.playerPosition=cellCenter(this.level.grid,this.player);
+    this.stride=0;this.frameTime=0;
+    this.agents.forEach(agent=>agent.setFreeMovement(enabled));
+  }
+  private occupied():Set<Cell> {
+    return new Set(this.freeMovement ? [this.playerPosition,...this.agents.map(a=>a.sensorState().position)].flatMap(p=>occupiedCells(this.level.grid,p)) : [this.player,...this.agents.map(a=>a.sensorState().guard)]);
+  }
+  private caught():boolean {
+    return this.agents.some(a=>this.freeMovement ? distance(this.playerPosition,a.sensorState().position)<=MOVEMENT.captureDistance && lineClearPoints(this.level.grid,this.playerPosition,a.sensorState().position,this.environment.closedDoors()) : a.sensorState().guard===this.player);
+  }
+  private at(cell:Cell):boolean {return this.freeMovement ? distance(this.playerPosition,cellCenter(this.level.grid,cell))<=.45 : this.player===cell;}
   step(input: GameInput = {}): Snapshot {
+    if(this.disposed||this.status!=='playing')return this.snapshot();
+    if(input.freeMovement!==undefined)this.setFreeMovement(input.freeMovement);
+    this.frame++;
+    this.elapsedMs+=this.freeMovement?MOVEMENT.frameMs:RULES.tickMs;
+    if(this.freeMovement){
+      this.sneaking=!!input.sneak;
+      if(input.interact!==undefined)this.pendingActions.interact=input.interact;
+      if(input.decoy!==undefined)this.pendingActions.decoy=input.decoy;
+      const vector=input.move, length=vector?Math.hypot(vector.x,vector.y):0;
+      if(vector&&Number.isFinite(length)&&length>0){
+        const travel=MOVEMENT.playerWalkSpeed*MOVEMENT.frameMs/1000*(this.sneaking?.5:1);
+        const next=moveBody(this.level.grid,this.playerPosition,{x:vector.x/length*travel,y:vector.y/length*travel},this.environment.closedDoors());
+        this.stride+=distance(this.playerPosition,next);this.playerPosition=next;this.player=positionCell(this.level.grid,next);
+        if(this.stride>=1-1e-9){
+          this.stride=Math.max(0,this.stride-1);
+          const range=this.sneaking?(input.audibleSneaking===false?0:soundRange(input.sneakRange,RULES.sneakRange,0)):soundRange(input.footstepRange,RULES.footstepRange);
+          this.steps.push({cell:this.player,position:{...next},elapsedMs:this.elapsedMs,tick:this.tick,silent:range===0,range,throughWalls:input.soundThroughWalls??false});
+          if(range>0)this.pendingSounds.push({source:this.player,position:{...next},kind:'footstep',range});
+        }
+      }
+      if(this.caught()){this.status='caught';this.addLog('player','You ran into the guard.');return this.snapshot();}
+      if(!this.hasObjective&&this.at(this.level.objective)){this.hasObjective=true;this.addLog('player','Data acquired. Return to extraction.');}
+      this.frameTime+=MOVEMENT.frameMs;
+      if(this.frameTime>=RULES.tickMs){
+        this.frameTime-=RULES.tickMs;
+        this.advanceTick({...input,...this.pendingActions,move:undefined});this.pendingActions={};
+      }
+      if(this.status==='playing'){
+        const dark = this.environment.darkCells(), blocked = this.environment.closedDoors();
+        for (const agent of this.agents) {
+          const guard = agent.sensorState();
+          if (!guard.intrusionConfirmed) continue;
+          const observation = perceive(this.level.grid,guard.guard,guard.facing,this.player,[],agent.random,this.tick,
+            undefined,dark,blocked,false,{guard:guard.position,player:this.playerPosition});
+          agent.trackConfirmedSight(observation);
+        }
+        for(const agent of this.agents)agent.advanceMotion(MOVEMENT.frameMs/1000,this.environment.closedDoors(),cell=>this.environment.doorState(cell));
+        if(this.caught()){this.status='caught';this.addLog('player','A guard caught you.');}
+        else if(this.hasObjective&&this.at(this.level.exit)){this.status='won';this.addLog('player','Extraction successful.');}
+      }
+      return this.snapshot();
+    }
+    const queued={...input,...this.pendingActions};this.pendingActions={};
+    return this.advanceTick(queued);
+  }
+  private advanceTick(input:GameInput): Snapshot {
     if (this.disposed || this.status !== 'playing') return this.snapshot();
     this.tick++;
     this.decoyRipples=this.decoyRipples.filter(r=>this.tick-r.tick<STEP_RIPPLE_TICKS);
     this.steps = this.steps.filter(step => this.tick - step.tick < STEP_RIPPLE_TICKS);
     this.sneaking = !!input.sneak;
     const { grid } = this.level;
-    const sounds: Sound[] = [];
+    const sounds: Sound[] = this.pendingSounds.splice(0);
 
     if (input.interact !== undefined) {
-      const result = this.environment.interact(input.interact,this.player,new Set([this.player,...this.agents.map(agent => agent.sensorState().guard)]));
+      const result = this.environment.interact(input.interact,this.player,this.occupied());
       this.addLog('player',result ?? 'Move next to that object to interact.');
     }
     // Throws happen before movement so the selected tile is validated at the current position.
@@ -131,18 +201,18 @@ export class Game {
     if (input.move && (!input.sneak || this.tick % 2 === 0)) {
       const next = grid.move(this.player, input.move);
       if (next !== this.player && !this.environment.closedDoors().has(next)) {
-        this.player = next;
+        this.player = next;this.playerPosition=cellCenter(grid,next);
         const range = input.sneak ? (input.audibleSneaking ? soundRange(input.sneakRange, RULES.sneakRange, 0) : 0) : soundRange(input.footstepRange, RULES.footstepRange);
         this.steps.push({ cell: next, tick: this.tick, silent: range === 0, range, throughWalls: input.soundThroughWalls ?? false });
         if (range > 0) sounds.push({ source: this.player, kind: 'footstep', range });
       }
     }
-    if (this.agents.some(agent => agent.sensorState().guard === this.player)) {
+    if (this.caught()) {
       this.status = 'caught';
       this.addLog('player', 'You ran into the guard.');
       return this.snapshot();
     }
-    if (this.player === this.level.objective && !this.hasObjective) {
+    if (this.at(this.level.objective) && !this.hasObjective) {
       this.hasObjective = true;
       this.addLog('player', 'Data acquired. Return to extraction.');
     }
@@ -152,8 +222,8 @@ export class Game {
     const observations = this.agents.map(agent => {
       const guard = agent.sensorState();
       const raw = perceive(grid, guard.guard, guard.facing, this.player, sounds, agent.random, this.tick,
-        { cell: this.level.objective, missing: this.hasObjective, discovered: guard.theftKnown }, darkCells, closedDoors, input.soundThroughWalls ?? false);
-      const clues = [...this.environment.discover(agent.id,grid.visibleFrom(guard.guard,guard.facing,RULES.visionRange,closedDoors),this.tick), ...(input.deceptionEnabled ? this.decoyDevices.discover(agent.id,grid,guard.guard,raw.visible) : [])];
+        { cell: this.level.objective, missing: this.hasObjective, discovered: guard.theftKnown }, darkCells, closedDoors, input.soundThroughWalls ?? false, this.freeMovement?{guard:guard.position,player:this.playerPosition}:undefined);
+      const clues = [...this.environment.discover(agent.id,this.freeMovement?visibleFromPoint(grid,guard.position,guard.facing,RULES.visionRange,closedDoors):grid.visibleFrom(guard.guard,guard.facing,RULES.visionRange,closedDoors),this.tick), ...(input.deceptionEnabled ? this.decoyDevices.discover(agent.id,grid,guard.guard,raw.visible) : [])];
       const observed = { ...raw, evidence: [...raw.evidence,...clues.map(clue => ({...clue,type:'environment' as const,tick:this.tick,sensor:'guard-vision' as const}))] };
       return this.detection.get(agent.id)!.update(grid, guard.guard, observed, this.tick, input.gradualDetection ?? true, guard.intrusionConfirmed);
     });
@@ -161,7 +231,7 @@ export class Game {
     if (!radioEnabled) { this.radio.clear(); this.agents.forEach(agent => agent.clearRadio()); }
     const delivery = this.radio.take(this.tick);
     const actions: {id: string; from: Cell; guardId: string; kind: 'restore-light' | 'replace-bulb' | 'open-door' | 'close-door'}[] = [];
-    const occupiedBefore = new Set([this.player,...this.agents.map(agent => agent.sensorState().guard)]);
+    const occupiedBefore = this.occupied();
     this.agents.forEach((agent, i) => agent.step(observations[i], this.tick, delivery,
       (presence, confirmed) => radioEnabled && this.agents.length > 1
         ? this.radio.publish(agent.id, observations[i], this.tick, agent.reportReliability, presence, confirmed, agent.personality.policy.radioThreshold) : false,
@@ -173,7 +243,7 @@ export class Game {
         restoreLight: (id,from) => actions.push({id,from,guardId:agent.id,kind:'restore-light'}),
         openDoor: (id,from) => actions.push({id,from,guardId:agent.id,kind:'open-door'})}, input.playerPrediction ?? false, input.deceptionEnabled ?? false));
     // Commit shared changes only after every guard has sensed and acted this tick.
-    const occupiedAfter = new Set([this.player,...this.agents.map(agent => agent.sensorState().guard)]);
+    const occupiedAfter = this.occupied();
     for (const action of actions.sort((a,b) => a.guardId.localeCompare(b.guardId))) {
       const message = this.environment.guardAction(action.id,action.from,action.guardId,action.kind,occupiedAfter);
       if (message) this.addLog('intel',message);
@@ -184,9 +254,9 @@ export class Game {
         this.radio.claim(agent.id, state.intrusionConfirmed && (state.mode === 'search' || state.mode === 'panic') ? state.searchArea : null, this.tick);
       }
     }
-    if (this.agents.some(agent => agent.sensorState().guard === this.player)) {
+    if (this.caught()) {
       this.status = 'caught'; this.addLog('player', 'A guard caught you.');
-    } else if (this.hasObjective && this.player === this.level.exit) {
+    } else if (this.hasObjective && this.at(this.level.exit)) {
       this.status = 'won'; this.addLog('player', 'Extraction successful.');
     }
     return this.snapshot();

@@ -1,10 +1,10 @@
 import type { GuardSnapshot } from '../game/ai/guard-agent.ts';
 import type { Level } from '../game/world/level.ts';
-import { centerFor } from './board-geometry.ts';
+import { tile } from './board-geometry.ts';
 
 export function GuardMarker({ state, selected, grid }: { state: GuardSnapshot; selected: boolean; grid: Level['grid'] }) {
-  const center = centerFor(grid);
-  const guard = center(state.guard);
+  void grid;
+  const guard = {x:state.position.x*tile,y:state.position.y*tile};
   const rotation = Math.atan2(state.facing.y, state.facing.x) * 180 / Math.PI;
   const uncertainReaction = state.reaction?.kind === 'sound' || state.reaction?.kind === 'glimpse' || state.reaction?.kind === 'environment';
   const reactionLabel = state.reaction?.kind === 'environment' ? 'Guard discovered an environmental clue' : state.reaction?.kind === 'glimpse' ? 'Guard glimpsed movement' : state.reaction?.kind === 'sound' ? 'Guard heard a sound' : state.reaction?.kind === 'sight' ? 'Guard spotted you' : 'Guard discovered the theft';

@@ -1,3 +1,4 @@
+import { cellCenter, positionCell, distance, moveBody, MOVEMENT } from '../world/movement.ts';
 import { Deception } from './deception.ts';
 import type { DeceptionSnapshot } from './deception.ts';
 import { PlayerPrediction } from './player-prediction.ts';
@@ -39,7 +40,7 @@ export type GuardSnapshot = Readonly<{
   intrusionConfirmed: boolean; searchArea: string | null; searchIntent: string;
   presence: number; theftKnown: boolean; lastConfirmed: Cell | null;
   lastObservation: string; reason: string; path: readonly Cell[];
-  guard: Cell; facing: Vector; mode: GuardMode; target: Cell;
+  guard: Cell; position: Vector; facing: Vector; mode: GuardMode; target: Cell;
   belief: Belief; visible: ReadonlySet<Cell>; reaction: GuardReaction | null;
   log: readonly LogEntry[];
 }>;
@@ -76,6 +77,12 @@ export class GuardAgent {
   private lastObservation = 'No observations yet';
   private tick = 0;
   private guard: Cell;
+  private position: Vector;
+  private freeMovement=false;
+  private motionTarget:Cell|null=null;
+  private motionSpeed=0;
+  private pursuitPosition:Vector|null=null;
+  private urgentTurning=false;
   private facing: Vector;
   private desiredFacing: Vector;
   private target: Cell;
@@ -101,7 +108,7 @@ export class GuardAgent {
     this.playerPrediction = new PlayerPrediction(level.grid,level.objective,level.exit);
     this.roomSearch = new RoomSearch(level.grid, level.guardSpawn, level.searchAreas);
     this.random = seededRandom(seed);
-    this.guard = level.guardSpawn; this.facing = level.guardFacing; this.desiredFacing = level.guardFacing;
+    this.guard = level.guardSpawn; this.position=cellCenter(level.grid,this.guard); this.facing = level.guardFacing; this.desiredFacing = level.guardFacing;
     this.target = level.patrol[0] ?? level.guardSpawn;
     this.belief = uniformBelief(level.grid);
   }
@@ -110,7 +117,7 @@ export class GuardAgent {
       ...(edit.patrol ? {patrol:[...edit.patrol],patrolSettings:edit.patrolSettings} : {})};
     this.playerPrediction.setGoals(objective,exit);
     if(edit.cell!==undefined) {
-      this.guard=edit.cell;this.doorTask=null;this.closeTask=null;this.crossingDoor=null;this.roomSearch.interrupt();
+      this.guard=edit.cell;this.position=cellCenter(this.level.grid,edit.cell);this.motionTarget=null;this.motionSpeed=0;this.doorTask=null;this.closeTask=null;this.crossingDoor=null;this.roomSearch.interrupt();
     }
     if(edit.facing) {this.facing={...edit.facing};this.desiredFacing={...edit.facing};}
     if(edit.patrol) {this.patrolIndex=Math.min(this.patrolIndex,edit.patrol.length-1);if(this.controller.mode==='patrol')this.target=edit.patrol[this.patrolIndex];}
@@ -122,8 +129,8 @@ export class GuardAgent {
   private describe(cell: Cell): string {
     const { x, y } = this.level.grid.point(cell); return `(${x}, ${y})`;
   }
-  sensorState(): Readonly<{ guard: Cell; facing: Vector; theftKnown: boolean; intrusionConfirmed: boolean }> {
-    return { guard: this.guard, facing: { ...this.facing }, theftKnown: this.suspicion.theftKnown, intrusionConfirmed: this.suspicion.intrusionConfirmed };
+  sensorState(): Readonly<{ guard: Cell; position:Vector; facing: Vector; theftKnown: boolean; intrusionConfirmed: boolean }> {
+    return { guard: this.freeMovement?positionCell(this.level.grid,this.position):this.guard, position:{...this.position}, facing: { ...this.facing }, theftKnown: this.suspicion.theftKnown, intrusionConfirmed: this.suspicion.intrusionConfirmed };
   }
   snapshot(): GuardSnapshot {
     const path = [this.guard];
@@ -145,7 +152,7 @@ export class GuardAgent {
       presence: this.suspicion.presence, theftKnown: this.suspicion.theftKnown,
       lastConfirmed: this.lastConfirmed, lastObservation: this.lastObservation, path,
       reason: this.controller.mode === 'panic' ? 'Theft confirmed: urgent belief-guided sweep; sounds can redirect the search' : this.controller.mode === 'patrol' ? 'Routine patrol waypoint' : this.controller.mode === 'chase' ? 'Pursuing confirmed visual observation' : this.roomSearch.area ? `Sweeping ${this.roomSearch.area}; prioritizing unseen tiles` : 'Local belief mass / travel cost, penalizing recent visits',
-      guard: this.guard, facing: { ...this.facing },
+      guard: this.freeMovement?positionCell(this.level.grid,this.position):this.guard, position:{...this.position}, facing: { ...this.facing },
       mode: this.controller.mode, target: this.target, belief: this.belief.slice(),
       visible: this.level.grid.visibleFrom(this.guard, this.facing, RULES.visionRange),
       reaction: this.reaction ? { ...this.reaction } : null,
@@ -153,10 +160,84 @@ export class GuardAgent {
     };
   }
 
+  setFreeMovement(enabled:boolean):void {
+    if(enabled===this.freeMovement)return;
+    if(!enabled)this.guard=positionCell(this.level.grid,this.position);
+    this.position=cellCenter(this.level.grid,this.guard);this.motionTarget=null;this.motionSpeed=0;this.freeMovement=enabled;
+  }
+  private crossDoor(next:Cell,doorState?:GuardEnvironmentActions['doorState']):void {
+    if(this.suspicion.intrusionConfirmed||!doorState)return;
+    if(this.crossingDoor&&this.guard===this.crossingDoor.cell){if(next!==this.crossingDoor.entry)this.closeTask={id:this.crossingDoor.id,cell:this.crossingDoor.cell,progress:0};this.crossingDoor=null;}
+    const entering=doorState(next);if(entering?.open)this.crossingDoor={id:entering.id,cell:next,entry:this.guard};
+  }
+  /** Confirmed visual contact is a movement reflex; inference and radio timers still use AI ticks. */
+  trackConfirmedSight(observation: Observation): void {
+    if (!this.freeMovement || !this.suspicion.intrusionConfirmed || observation.seen === null || !observation.seenPosition) return;
+    const previousMode = this.controller.mode;
+    this.controller.evaluate({seesPlayer:true, intrusionConfirmed:true, heardNoise:false, reachedTarget:false, evidenceExpired:false});
+    this.guard = positionCell(this.level.grid, this.position);
+    this.motionTarget = null;
+    this.target = observation.seen;
+    this.pursuitPosition = {...observation.seenPosition};
+    this.lastConfirmed = observation.seen;
+    this.lastVisualTick = this.tick;
+    this.lastEvidence = this.tick;
+    this.lastObservation = `Visual contact at ${this.describe(observation.seen)}`;
+    this.belief = sight(this.level.grid, observation.seen);
+    this.reaction = guardReaction(this.reaction, observation.evidence, this.tick);
+    this.pendingSoundRetarget = false;
+    this.lookAround.cancel(); this.roomSearch.interrupt(); this.looking = false;
+    this.closeTask = null; this.crossingDoor = null; this.doorTask = null;
+    this.environmentActivity = null;
+    this.urgentTurning = true;
+    // Existing radio calls still hold the guard in place, but no longer turn it away from sight.
+    if (this.tick >= this.radioPauseUntil) {
+      this.motionSpeed = MOVEMENT.walkSpeed;
+      this.activity = 'Pursuing visible player';
+    }
+    this.facePursuit();
+    if (previousMode !== 'chase') this.addLog('intel', `Guard reacquired visual contact at ${this.describe(observation.seen)}.`);
+  }
+  private facePursuit(): void {
+    if (!this.pursuitPosition) return;
+    const dx = this.pursuitPosition.x-this.position.x, dy = this.pursuitPosition.y-this.position.y;
+    const length = Math.hypot(dx,dy);
+    if (length > 1e-8) this.desiredFacing = {x:dx/length,y:dy/length};
+  }
+  advanceMotion(seconds:number,blocked:ReadonlySet<Cell>,doorState:GuardEnvironmentActions['doorState']):void {
+    if(!this.freeMovement)return;
+    this.facing=turnToward(this.facing,this.desiredFacing,(this.urgentTurning?AI.urgentTurnDegrees:AI.turnDegrees)*seconds*1000/RULES.tickMs);
+    let budget=this.motionSpeed*seconds;
+    if (budget > 0 && this.controller.mode === 'chase' && this.pursuitPosition) {
+      const delta = {x:this.pursuitPosition.x-this.position.x,y:this.pursuitPosition.y-this.position.y};
+      const length = Math.hypot(delta.x,delta.y);
+      // Only take a straight pursuit route when the whole body fits, including wall corners.
+      const reachable = moveBody(this.level.grid,this.position,delta,blocked);
+      if (distance(reachable,this.pursuitPosition)<1e-7) {
+        const scale = length > 0 ? Math.min(1,budget/length) : 0;
+        this.position = moveBody(this.level.grid,this.position,{x:delta.x*scale,y:delta.y*scale},blocked);
+        this.guard = positionCell(this.level.grid,this.position); this.motionTarget = null;
+        return;
+      }
+    }
+    while(budget>1e-8){
+      const next=this.motionTarget??this.level.grid.nextStep(this.guard,this.target);
+      const pursuing=this.guard===this.target&&this.controller.mode==='chase'&&this.pursuitPosition;
+      const goal=pursuing||cellCenter(this.level.grid,next);
+      if((next===this.guard&&distance(this.position,goal)<1e-8)||blocked.has(next))break;
+      this.motionTarget=next;const length=distance(this.position,goal),travel=Math.min(budget,length);
+      if(length<1e-8){this.guard=next;this.motionTarget=null;break;}
+      const moved=moveBody(this.level.grid,this.position,{x:(goal.x-this.position.x)*travel/length,y:(goal.y-this.position.y)*travel/length},blocked);
+      const actual=distance(this.position,moved);this.position=moved;budget-=travel;
+      if(actual<1e-8)break;
+      if(distance(this.position,goal)<1e-7){this.crossDoor(next,doorState);this.guard=next;this.position=goal;this.motionTarget=null;if((this.guard===this.target&&!this.pursuitPosition)||this.closeTask){this.motionSpeed=0;break;}}
+    }
+  }
   clearRadio(): void { this.radioActivity = null; this.radioPauseUntil = 0; this.nextRadioPause = 0; this.claims.clear(); this.roomSearch.setClaims([]); }
   private trustFor(id: string): number { return Math.max(0, Math.min(1, this.trust[id] ?? this.personality.beliefs.radioTrust)); }
   step(observation: Observation, tick: number, delivery: RadioDelivery = { reports: [], claims: [] }, sending: boolean | ((presence: number, confirmed: boolean) => boolean) = false, environment?: GuardEnvironmentActions, predictionEnabled = false, deceptionEnabled = false): void {
     this.tick = tick;
+    this.pursuitPosition=observation.seen!==null?observation.seenPosition??null:null;
     this.deception.configure(deceptionEnabled);
     this.deception.observe(observation,tick);
     this.playerPrediction.configure(predictionEnabled);
@@ -330,6 +411,10 @@ export class GuardAgent {
       this.target = this.level.patrol[this.patrolIndex] ?? this.guard;
     } else if (mode === 'chase' && observation.seen !== null) {
       this.target = observation.seen;
+      if (this.freeMovement) {
+        this.guard = positionCell(grid,this.position);
+        this.motionTarget = null;
+      }
       this.roomSearch.interrupt();
     } else if ((mode === 'search' || mode === 'panic') && this.suspicion.intrusionConfirmed && !this.pendingSoundRetarget) {
       inspection = this.roomSearch.plan(this.belief, this.guard, mode === 'panic', this.facing, this.personality.policy.searchLookTicks);
@@ -416,18 +501,19 @@ export class GuardAgent {
     this.looking = !!inspection?.hold;
     const calmPatrol = mode === 'patrol' && !this.suspicion.intrusionConfirmed && this.suspicion.presence < AI.calmThreshold && !this.environmentActivity;
     if (calmPatrol && !inspection?.hold && this.tick >= this.radioPauseUntil) this.activity = 'Calm patrol — moving slowly between stops';
+    this.motionSpeed=0;this.urgentTurning=mode==='chase'||mode==='panic';
     const moveEvery = calmPatrol ? RULES.calmPatrolMoveEvery : RULES.patrolMoveEvery;
     // Perception keeps running during radio use, but movement pauses even during a chase.
     if (this.tick < this.radioPauseUntil) {
       // Keep position; hearing can still turn attention below.
     } else if (inspection?.hold) {
       if (inspection.facing) this.desiredFacing = inspection.facing;
-    } else if ((mode === 'panic' && this.tick % AI.panicMoveEvery === 0) || (mode === 'chase' && previousMode === 'chase') || this.tick % moveEvery === 0) {
-      const next = grid.nextStep(this.guard, this.target);
+    } else if (this.freeMovement || (mode === 'panic' && this.tick % AI.panicMoveEvery === 0) || (mode === 'chase' && previousMode === 'chase') || this.tick % moveEvery === 0) {
+      const next = this.freeMovement ? (this.motionTarget??grid.nextStep(this.guard,this.target)) : grid.nextStep(this.guard, this.target);
       if (next !== this.guard) {
         const a = grid.point(this.guard), b = grid.point(next);
         this.desiredFacing = { x: b.x - a.x, y: b.y - a.y };
-        if (!this.suspicion.intrusionConfirmed && environment?.doorState && environment.closeDoor) {
+        if (!this.freeMovement && !this.suspicion.intrusionConfirmed && environment?.doorState && environment.closeDoor) {
           if (this.crossingDoor && this.guard === this.crossingDoor.cell) {
             if (next !== this.crossingDoor.entry) this.closeTask = {id:this.crossingDoor.id,cell:this.crossingDoor.cell,progress:0};
             this.crossingDoor = null;
@@ -435,7 +521,11 @@ export class GuardAgent {
           const entering = environment.doorState(next);
           if (entering?.open) this.crossingDoor = {id:entering.id,cell:next,entry:this.guard};
         }
-        this.guard = next;
+        if(this.freeMovement){this.motionTarget=next;this.motionSpeed=MOVEMENT.walkSpeed/(mode==='panic'||mode==='chase'?1:moveEvery);}else{this.guard=next;this.position=cellCenter(grid,next);}
+      } else if(this.freeMovement&&mode==='chase'&&this.pursuitPosition){
+        this.motionSpeed=MOVEMENT.walkSpeed;
+        const dx=this.pursuitPosition.x-this.position.x,dy=this.pursuitPosition.y-this.position.y,length=Math.hypot(dx,dy);
+        if(length)this.desiredFacing={x:dx/length,y:dy/length};
       } else if (mode === 'search' || mode === 'panic' || mode === 'investigate') {
         this.desiredFacing = { x: -this.facing.y, y: this.facing.x };
       }
@@ -448,7 +538,8 @@ export class GuardAgent {
       const length = Math.hypot(dx, dy);
       if (length > 0) this.desiredFacing = { x: dx / length, y: dy / length };
     }
-    this.facing = turnToward(this.facing, this.desiredFacing, mode === 'chase' || mode === 'panic' ? AI.urgentTurnDegrees : AI.turnDegrees);
+    if(this.freeMovement && observation.seen !== null)this.facePursuit();
+    if(!this.freeMovement)this.facing = turnToward(this.facing, this.desiredFacing, mode === 'chase' || mode === 'panic' ? AI.urgentTurnDegrees : AI.turnDegrees);
     this.visited.set(this.guard, this.tick);
   }
   dispose(): void { this.controller.dispose(); }

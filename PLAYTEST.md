@@ -229,3 +229,15 @@ Tested the restructured application at localhost:5173 in the private preview pro
 - Checked the browser console and resource diagnostics: no runtime errors or failed resource requests. No horizontal overflow was present at the tested desktop size.
 
 No implementation fixes were needed. The refactor's 223 automated tests and production build had already passed; git diff --check also passed. This is a representative desktop regression pass, not exhaustive coverage of every mission route, device size, or long recording.
+
+## 2026-12-24 — faster free movement and confirmed pursuit
+
+Browser: shared T3 preview, local Vite server, 1280×800. Used actual gameplay controls, keyboard events and paused frame stepping. Imported a temporary 24×14 scenario through the editor with two guards and a solid central obstacle; no simulation internals were modified.
+
+- Default free movement enabled. In the original sandbox, 20 frames moved the player 2.4 tiles walking and 1.2 tiles sneaking (6 and 3 tiles per simulation second). Ten diagonal frames travelled 1.2 tiles, with no diagonal speed advantage.
+- Guard A initially identified the player at tick 3, followed to the east, and lost contact behind the obstacle at tick 8. On returning around the obstacle, the guard changed from investigation to chase between two movement frames within tick 12. It moved immediately toward the player and kept its cone facing the player during subsequent stepped and live pursuit. The spinning issue was not reproduced.
+- A stationary player was caught during pursuit. Hidden movement did not maintain a chase through the obstacle.
+- With radios enabled, A stood still while sending at ticks 3–8, resumed movement at tick 9, and B displayed the receiving indicator. These intentional pauses were distinct from the earlier turning problem.
+- Found live-speed drift with the interval-driven browser loop under rendering load. Replaced the free-movement interval with elapsed-time accumulation using animation frames, preserving fixed 20 ms simulation steps, with a 100 ms suspension cap. Rechecked live movement and pursuit after the fix. A warmed-up sample travelled 5.4 tiles over 0.94 wall-clock seconds (~5.75 tiles/s); DOM sampling and render boundaries introduce measurement error. Long stalls remain capped deliberately.
+- Pause held position, aiming still slowed movement, and switching back and forth produced one-tile grid steps and 0.12-tile free steps. Updated outdated campaign help text that still described movement as tile-only.
+- Final inspected browser diagnostics contained no console errors or failed requests. Production build passed. No campaign completions or progress changes were made during this check.

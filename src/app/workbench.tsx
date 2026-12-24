@@ -11,7 +11,7 @@ import type { GameInput, Snapshot } from '../game/simulation/snapshot.ts';
 import type { Level } from '../game/world/level.ts';
 import { DEFAULT_SCENARIO, levelFromScenario, parseScenario, scenarioFromLevel } from '../scenarios/scenario.ts';
 import type { Scenario } from '../scenarios/scenario.ts';
-import { MAX_RECORDING_TICKS, parseRecording } from '../replay/recording.ts';
+import { recordingLimit, parseRecording } from '../replay/recording.ts';
 import type { Recording } from '../replay/recording.ts';
 import { TimelineEditor } from '../editor/timeline-editor.tsx';
 
@@ -20,7 +20,7 @@ function download(name:string,value:unknown) {
   const link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 async function readJSON(file:File):Promise<unknown> {
-  if(file.size>2_000_000)throw new Error('Choose a JSON file smaller than 2 MB.');
+  if(file.size>10_000_000)throw new Error('Choose a JSON file smaller than 10 MB.');
   try{return JSON.parse(await file.text());}catch{throw new Error('Could not read this JSON file.');}
 }
 export function Workbench() {
@@ -40,11 +40,11 @@ export function Workbench() {
   const missionIndex=MISSIONS.findIndex(m=>m.id===missionId);
   const level=useMemo(()=>levelFromScenario(scenario),[scenario]);
   useEffect(()=>{try{localStorage.setItem(PROGRESS_KEY,JSON.stringify(progress));}catch{setStorageWarning('Progress is available for this session, but this browser could not save it.');}},[progress]);
-  const start=useCallback((level:Level,seed:number)=>{
-    current.current={schemaVersion:1,engineVersion:'1.0',scenario:scenarioFromLevel(level,scenario.name,seed),inputs:[]};
+  const start=useCallback((level:Level,seed:number,freeMovement:boolean)=>{
+    current.current={schemaVersion:1,engineVersion:'1.2',initialFreeMovement:freeMovement,scenario:scenarioFromLevel(level,scenario.name,seed),inputs:[]};
     tracker.current=new RunTracker(level.spawn);finished.current=false;setSummary(null);
   },[scenario.name]);
-  const record=useCallback((input:GameInput)=>{if(current.current && current.current.inputs.length<MAX_RECORDING_TICKS)current.current.inputs.push(structuredClone(input));},[]);
+  const record=useCallback((input:GameInput)=>{if(current.current && current.current.inputs.length<recordingLimit(current.current))current.current.inputs.push(structuredClone(input));},[]);
   const observe=useCallback((state:Snapshot,input:GameInput)=>{
     if(finished.current)return;
     const result=tracker.current.observe(state,input);

@@ -32,7 +32,7 @@ export class VisualDetection {
     this.origin = guard; this.visible = [...raw.visible];
     this.radius = Math.min(RULES.visionRange, this.radius + AI.detectionTilesPerTick);
     const a = grid.point(guard), b = grid.point(raw.seen);
-    if (this.identified || this.radius >= Math.hypot(a.x-b.x,a.y-b.y)) {
+    if (this.identified || this.radius >= (raw.seenDistance??Math.hypot(a.x-b.x,a.y-b.y))) {
       this.identified = true; this.contact = true;
       return raw;
     }
@@ -44,6 +44,6 @@ export class VisualDetection {
     if (raw.heard) evidence.push({ id: `${tick}:hearing`, tick, sensor: 'guard-hearing', type: 'sound', source: raw.heard.source, ...(raw.heard.eventId ? {eventId:raw.heard.eventId} : {}), ...(raw.heard.throughWalls ? {throughWalls:true} : {}), category: raw.heard.kind === 'decoy' ? 'clang' : 'footstep' });
     evidence.push({ id: `${tick}:empty`, tick, sensor: 'guard-vision', type: 'empty', cells: new Set([...raw.visible].filter(c => !cells.includes(c))) });
     this.contact = true;
-    return { ...raw, seen: null, acquiring: true, evidence };
+    return { ...raw, seen: null, seenPosition:undefined, seenDistance:undefined, acquiring: true, evidence };
   }
 }

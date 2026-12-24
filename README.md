@@ -30,19 +30,35 @@ You are the green circle. Retrieve the blue diamond and return to the marked exi
 
 | Control | Action |
 | --- | --- |
-| WASD / arrow keys | Move in four directions |
+| WASD / arrow keys | Move freely; combine directions for diagonals (disable Free movement for four-direction grid steps) |
 | E | Interact with the first nearby lamp, supply case, or door; nearby buttons choose a specific object |
 | Shift | Toggle sneaking on/off (default); choose hold-to-sneak in the sidebar |
 | Q, then click a highlighted tile | Aim and throw a decoy (three per run, max six tiles, clear line required) |
 | P | Pause / resume |
-| N | Advance one tick while paused; hold a direction to move |
+| N | Advance one frame while paused; hold a direction to move (20 ms free / 220 ms grid) |
 | R | Restart with the same random seed |
 
 The simulation pauses if the browser loses focus. The heatmap is off by default; enable it in the debug panel to inspect guard beliefs. Turn off vision too for a less assisted stealth experience. The amber crosshair is the guard's current destination, not necessarily the most likely exact player tile.
 
+## Distraction aiming
+
+Aiming with **Q** or **Aim distraction** pauses time by default. Choose a valid landing tile to throw and resume, or press **Q / Esc** to cancel and resume. Invalid targets keep aiming paused. A separate manual pause remains active after throwing or cancelling.
+
+Enable **Slow motion while aiming** in the sidebar to use the previous 25% speed instead. The setting applies immediately and survives restarting the mission. Both free and grid movement use this setting; guards, radio calls, detection, and delayed distractions share the same paused or slowed clock.
+
+## Movement comparison
+
+**Free movement** is on by default in the sidebar under **Gameplay experiment**. It moves both the player and guards continuously. Combine WASD or arrow directions for diagonals; diagonal movement has the same speed as straight movement. Bodies slide along walls and cannot pass through closed doors. The player walks at 6 tiles per second and sneaks at 3; guard speeds are independent. Footsteps occur per tile of actual travel rather than per input frame.
+
+Turn the toggle off to compare the original grid movement without restarting. Changing modes snaps actors to their current tile centres and preserves the run, inventory and guard memories. Restart keeps the selected mode. Maps, objects, patrol waypoints and belief heatmaps remain tile-based; editor placement still snaps to tiles.
+
+Free movement uses fixed 20 ms frames. Guard beliefs, radio delays and inspection timers retain their 220 ms tick cadence. Confirmed guards also check visual contact every movement frame, immediately resume pursuit on reacquisition, and face the observed player rather than their previous search waypoint. Guard vision uses continuous positions, and confirmed guards pursue the observed position within a tile. Vision cones follow the actual moving body and facing. The browser accumulates elapsed time and runs fixed movement frames to catch up short rendering stalls. A 100 ms cap prevents large jumps after a long suspension; losing focus pauses play.
+
+New recordings use engine format 1.2 and store the initial movement mode plus changes during the run. They support 11,000 input frames (about 220 seconds of free movement). Replay controls and edit markers use frames, with elapsed seconds displayed. Existing 0.9–1.1 recordings keep their original grid timing. Editing a facing or route preserves actors’ fractional positions; moving an actor in the editor places it at the chosen tile centre.
+
 ## Architecture
 
-React uses native SVG shapes to render the board. No game engine is needed for this grid-based MVP. The simulation and probabilities are independent of React and can be tested headlessly.
+React uses native SVG shapes to render the board. No game engine is needed for the tile-based world and continuous actor movement. The simulation and probabilities are independent of React and can be tested headlessly.
 
 ```text
 src/

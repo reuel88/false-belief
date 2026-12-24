@@ -3,7 +3,7 @@ import type { Level } from '../game/world/level.ts';
 import type { TimelineEdit } from '../game/simulation/timeline-edit.ts';
 import type { Scenario } from '../scenarios/scenario.ts';
 import type { Recording } from './recording.ts';
-import { MAX_RECORDING_TICKS, parseRecording } from './recording.ts';
+import { recordingLimit, parseRecording } from './recording.ts';
 
 /** Project physical positions into the existing inspector, without replacing simulation memory. */
 export function frameScenario(source:Scenario,level:Level,state:Snapshot):Scenario {
@@ -32,11 +32,11 @@ export function framePatch(before:Scenario,after:Scenario):TimelineEdit {
 }
 export function forkRecording(source:Recording,tick:number,patch:TimelineEdit,label:string):Recording {
   if(!Number.isInteger(tick)||tick<0||tick>source.inputs.length)throw new Error('Invalid edit time.');
-  return parseRecording({...structuredClone(source),engineVersion:'1.1',edits:[...(source.edits??[]).filter(e=>e.tick<=tick),{tick,patch,label}]});
+  return parseRecording({...structuredClone(source),engineVersion:source.engineVersion==='1.2'?'1.2':'1.1',edits:[...(source.edits??[]).filter(e=>e.tick<=tick),{tick,patch,label}]});
 }
 /** Extend time with waiting, preserving experiment settings but never repeating actions. */
 export function extendRecording(source:Recording):Recording {
-  if(source.inputs.length>=MAX_RECORDING_TICKS)throw new Error('This take has reached the 1000-tick limit.');
+  if(source.inputs.length>=recordingLimit(source))throw new Error('This take has reached its frame limit.');
   const {move:_move,decoy:_decoy,interact:_interact,...settings}=source.inputs.at(-1)??{};
   return {...source,inputs:[...source.inputs,settings]};
 }
