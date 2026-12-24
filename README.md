@@ -1,6 +1,6 @@
 # False Belief
 
-Current version: **v0.9 — level editor and simulation laboratory**. The default browser mission has two guards, A and B. Use **Inspect guard** in the sidebar to switch the probability heatmap, patrol route, target, search intent, suspicion, and evidence log. Both guards and both vision fields remain visible; the selected guard has a gold outline.
+Current version: **v1.0 — playable stealth puzzle campaign**. The app opens on a four-mission campaign with briefings, optional challenges, debriefs, and saved progress. The original two-guard facility remains the finale and is also available through **Open original sandbox**. The level editor and simulation laboratory remain available. Use **Inspect guard** in play to switch the heatmap, patrol route, target, search intent, suspicion, and evidence log; all guard vision fields remain visible.
 
 A 2D top-down stealth game prototype about manipulating a guard's beliefs. Its first purpose is to make Bayesian reasoning observable and testable, not to create polished graphics.
 
@@ -367,7 +367,7 @@ The draft is separate from the running scenario. Invalid drafts remain editable 
 
 Play automatically records up to 1,000 simulation ticks, including waits, movement, sneaking, interactions, timed distractions, and experiment settings on each tick. Opening the editor or lab captures the current run. Restart or a personality change starts a new recording. The captured scenario includes the actual guard personalities and initial seed.
 
-In **Simulation lab**, use the timeline, previous/next tick buttons, or playback to inspect the recording. The original simulation is rerun deterministically; forward playback reuses its actors, while seeking backward reconstructs the initial world. Guard beliefs, radio messages, doors, device timers, and theft knowledge are recreated rather than restored selectively. Select either guard to inspect its heatmap, behavior, recent events, and search intent. **Export recording** / **Import recording** transfers the complete scenario and tick inputs. Replay files target engine version 0.9; future engine changes may require migration.
+In **Simulation lab**, use the timeline, previous/next tick buttons, or playback to inspect the recording. The original simulation is rerun deterministically; forward playback reuses its actors, while seeking backward reconstructs the initial world. Guard beliefs, radio messages, doors, device timers, and theft knowledge are recreated rather than restored selectively. Select either guard to inspect its heatmap, behavior, recent events, and search intent. **Export recording** / **Import recording** transfers the complete scenario and tick inputs. New replay files target engine version 1.0. Version 0.9 recordings remain compatible because the underlying simulation rules are unchanged; later engine changes may require migration.
 
 Opening another tab ends the live session; returning to Play starts fresh. The previously captured recording remains available until another live run is captured or a recording is imported. Export recordings and experiment results to retain them across reloads. The last retained recording is a bounded prefix when a run exceeds 1,000 ticks.
 
@@ -380,3 +380,27 @@ These are matched-command experiments, not adaptive player strategies. An input 
 Implementation: `src/lab/scenario.ts` validates and compiles scenarios; `recording.ts` handles replay and experiments; `Editor.tsx` and `Workbench.tsx` supply the interface. The main game and SVG board now take their level explicitly, including map dimensions, objective, exit, and guard definitions. Agents still receive only legitimate observations.
 
 Validation covers malformed imports, custom maps, authored-level round trips, replay of a complete 107-tick extraction, backward seeks, settings changes, deterministic comparisons, and cancellation. Browser playtesting verified an authored 11×9 scenario, exact replay at all 29 positions of its completed run, timeline controls, file round trips, repeatable comparisons, and cancellation. A stale comparison-progress message was fixed and rechecked; see PLAYTEST.md.
+
+
+## v1.0 — Playable stealth puzzle campaign
+
+The **Missions** screen presents four authored scenarios in order. Select a card to read its briefing and optional hint, then start the mission. Complete extraction to unlock the next mission; optional challenges never gate progression.
+
+| Mission | Focus | Optional challenge |
+| --- | --- | --- |
+| Quiet entry | One guard, patrol timing, waiting, and quieter footsteps | Extract without any guard confirming an intruder |
+| False alarm | A service-door crossing, uncertain sounds, and a movable supply case | Extract after a guard hears a distraction |
+| After hours | Two guards, switchable lamps, doors, and maintenance | Extract after a guard discovers a changed light, door, or case |
+| False belief | The original two-guard facility, radio reports, and persistent search | Extract after a guard discovers the theft |
+
+The first three maps are new: 13×9, 17×11, and 19×13. The finale retains the original 23×15 facility. Each map has authored room-search regions, entrances, and inspection viewpoints. Guards retain the same observation-driven rules and never receive hidden player coordinates. Missions have multiple physical approaches; no action script or forced ability-use objective dictates a guard's movement.
+
+The in-game briefing and hint remain available above the board. On capture or extraction, the debrief shows elapsed simulation ticks, actual sneaking steps, distractions consumed, and whether an intruder was confirmed. Successful runs show whether the mission's optional challenge was earned. **Next mission**, **Mission select**, retry, and **Review this run** connect the campaign to replay inspection. The last mission returns to selection, where campaign completion is shown.
+
+Progress is stored in this browser under `false-belief-campaign-v1`. Each completed mission retains its best tick count and whether its challenge has ever been earned; these may come from different runs. Captures and abandoned runs do not unlock missions. Invalid/older stored progress is safely ignored. If browser storage is unavailable, progress still works for the session and the mission screen explains that it could not be saved. Clearing browser site data clears campaign progress. Editor scenarios, imported recordings, and lab comparisons do not award campaign completion.
+
+Gameplay experiment controls remain available during missions. Completion and best ticks reflect the settings chosen for that run; this is not a competitive leaderboard. Changing a guard's personality restarts the run, as before. Switching tabs ends the current live session and captures its recording; returning to Play starts a fresh run. The original sandbox is always available without campaign unlocks.
+
+Implementation: `src/campaign/missions.ts` contains scenario and briefing data; `progress.ts` tracks run outcomes, challenges, unlocks, and persistence data; `MissionSelect.tsx` provides selection and onboarding. Campaign records use replay engine version 1.0, with continued 0.9 compatibility.
+
+Automated validation completes all four missions and their optional challenges at ticks 46, 120, 68, and 107 respectively, using explicit player command sequences. The first mission also verifies a matched walking attempt gets caught while a timed sneaking attempt succeeds without confirmation. Replays reproduce each complete outcome. Additional tests cover locked missions, failed runs, best-result retention, optional challenge requirements, corrupt stored data, and recording compatibility. Browser playtesting completed all four missions and challenges, verified selection/unlocks/debrief actions and recording review, and checked saved completions, best times, and badges across reloads and later failed attempts (see PLAYTEST.md). Human real-time difficulty balancing remains open.

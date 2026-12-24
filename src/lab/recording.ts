@@ -6,11 +6,11 @@ import { levelFromScenario, parseScenario } from './scenario.ts';
 import type { Scenario } from './scenario.ts';
 
 export const MAX_RECORDING_TICKS=1000;
-export type Recording = {schemaVersion:1; engineVersion:'0.9'; scenario:Scenario; inputs:GameInput[]};
+export type Recording = {schemaVersion:1; engineVersion:'0.9'|'1.0'; scenario:Scenario; inputs:GameInput[]};
 export function parseRecording(value: unknown): Recording {
   if(!value || typeof value!=='object')throw new Error('Invalid recording.');
   const r=value as Recording;
-  if(r.schemaVersion!==1 || r.engineVersion!=='0.9')throw new Error('This recording needs simulation version 0.9.');
+  if(r.schemaVersion!==1 || !['0.9','1.0'].includes(r.engineVersion))throw new Error('This recording needs a compatible simulation version (0.9 or 1.0).');
   const scenario=parseScenario(r.scenario), grid=levelFromScenario(scenario).grid;
   if(!Array.isArray(r.inputs)||r.inputs.length>MAX_RECORDING_TICKS)throw new Error(`Recordings support up to ${MAX_RECORDING_TICKS} ticks.`);
   const booleans=['deceptionEnabled','playerPrediction','soundThroughWalls','sneak','audibleSneaking','gradualDetection','radioEnabled'];

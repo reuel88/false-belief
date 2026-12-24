@@ -1,3 +1,6 @@
+import type { Mission } from './campaign/missions.ts';
+import { challengeComplete } from './campaign/progress.ts';
+import type { RunSummary } from './campaign/progress.ts';
 import { AI } from './game/config.ts';
 import { PERSONALITIES } from './game/personality.ts';
 import type { PersonalityId } from './game/personality.ts';
@@ -175,7 +178,11 @@ export function Board({ level = LEVEL, state, aiming, heatmap, showVision, overl
   );
 }
 
-export function App({ level = LEVEL, seed = AI.seed, onStart, onInput }: { level?: Level; seed?: number; onStart?: (level:Level,seed:number)=>void; onInput?: (input:GameInput)=>void }) {
+export function App({ level = LEVEL, seed = AI.seed, onStart, onInput, onTick, mission, summary, onNextMission, onMissions, onReview }: {
+  level?: Level; seed?: number; onStart?: (level:Level,seed:number)=>void; onInput?: (input:GameInput)=>void;
+  onTick?: (snapshot:Snapshot,input:GameInput)=>void; mission?:Mission; summary?:RunSummary|null;
+  onNextMission?:()=>void; onMissions?:()=>void; onReview?:()=>void;
+}) {
   const { grid } = level;
   const coord = coordFor(grid);
   const [game, setGame] = useState<Game | null>(null);
@@ -215,9 +222,12 @@ export function App({ level = LEVEL, seed = AI.seed, onStart, onInput }: { level
     const interact = pendingInteraction.current; pendingInteraction.current = undefined;
     pendingDecoy.current = undefined;
     const input: GameInput = { deceptionEnabled, decoyDelay, playerPrediction, soundThroughWalls, ...soundRanges, ...(move ? {move} : {}), sneak: sneakControl.current.active, audibleSneaking: true, gradualDetection, radioEnabled, ...(decoy !== undefined ? {decoy} : {}), ...(interact ? {interact} : {}) };
-    if (game.snapshot().status === 'playing') onInput?.(input);
-    setState(game.step(input));
-  }, [game, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction, deceptionEnabled, decoyDelay, onInput]);
+    const active = game.snapshot().status === 'playing';
+    if (active) onInput?.(input);
+    const next = game.step(input);
+    setState(next);
+    if (active) onTick?.(next,input);
+  }, [game, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction, deceptionEnabled, decoyDelay, onInput, onTick]);
   const restart = useCallback(() => {
     setGeneration(value => value + 1);
     pressed.current.clear();
@@ -291,14 +301,15 @@ export function App({ level = LEVEL, seed = AI.seed, onStart, onInput }: { level
   return (
     <main className="shell">
       <header className="hero">
-        <div><div className="eyebrow"><span className="signal" /> STEALTH / PROBABILITY LAB <span className="version">0.9</span></div><h1>False Belief<span>.</span></h1><p>Manipulate what the guard believes, not what it knows.</p></div>
+        <div><div className="eyebrow"><span className="signal" /> STEALTH / PROBABILITY LAB <span className="version">1.0</span></div><h1>{mission?.title ?? 'False Belief'}<span>.</span></h1><p>Manipulate what the guard believes, not what it knows.</p></div>
         <div className="header-actions"><button onClick={() => setPaused(v => !v)} disabled={ended}>{paused ? 'Resume' : 'Pause'} <kbd>P</kbd></button><button onClick={manualStep} disabled={!paused || ended}>Step <kbd>N</kbd></button><button onClick={restart}>Restart <kbd>R</kbd></button></div>
       </header>
+      {mission && <details className="in-game-briefing"><summary>Mission briefing · {mission.focus}</summary><p>{mission.briefing}</p><p>{mission.hint}</p><p>Optional challenge: {mission.challengeLabel}.</p></details>}
       <div className="layout">
         <section className="game-panel">
           <div className="panel-bar"><div className="mission"><span className="label">MISSION</span><strong>{state.hasObjective ? '02 · Return to extraction' : '01 · Retrieve the data'}</strong></div><div className="inventory"><span className="label">DECOYS</span><div className="decoys">{Array.from({ length: RULES.initialDecoys }, (_, i) => <span key={i} className={i < state.decoys ? 'available' : ''} />)} <strong>{state.decoys}</strong></div></div></div>
           <div className="board-wrap"><Board level={level} state={state} aiming={aiming && !ended && state.decoys > 0} heatmap={heatmap} showVision={showVision} overlays={overlays} onThrow={throwDecoy} />
-            {ended && <div className="end-overlay"><div className={`end-dialog ${state.status}`}><span className="eyebrow">MISSION {state.status === 'won' ? 'COMPLETE' : 'FAILED'}</span><h2>{state.status === 'won' ? 'Extraction successful.' : 'You were caught.'}</h2><p>{state.status === 'won' ? 'The guard never needed to know the truth.' : 'Break line of sight, sneak, or send the guard after a decoy.'}</p><button className="primary" onClick={restart}>Play again <kbd>R</kbd></button></div></div>}
+            {ended && <div className="end-overlay"><div className={`end-dialog ${state.status}`}><span className="eyebrow">MISSION {state.status === 'won' ? 'COMPLETE' : 'FAILED'}</span><h2>{state.status === 'won' ? 'Extraction successful.' : 'You were caught.'}</h2><p>{state.status === 'won' ? 'The data is secure. You made it back to extraction.' : 'Break line of sight, sneak, or send the guard after a decoy.'}</p>{mission && summary && <div className="mission-debrief"><p>{summary.ticks} ticks · {summary.sneakSteps} quiet steps · {summary.decoysUsed} distractions used</p><p>{summary.confirmed ? 'An intruder was confirmed.' : 'No guard confirmed an intruder.'}</p>{state.status === 'won' && <p>{challengeComplete(mission,summary) ? 'Optional challenge earned.' : 'Mission complete. Optional challenge remains available.'}</p>}</div>}<div className="debrief-actions">{state.status==='won'&&onNextMission&&<button className="primary" onClick={onNextMission}>Next mission</button>}<button onClick={restart}>{state.status==='won'?'Play again':'Try again'} <kbd>R</kbd></button>{onMissions&&<button onClick={onMissions}>Mission select</button>}{onReview&&<button onClick={onReview}>Review this run</button>}</div></div></div>}
           </div>
           <div className="throw-guide"><button aria-pressed={aiming && !ended} disabled={ended || state.decoys === 0} onClick={() => { if (pendingDecoy.current === undefined) setAiming(value => !value); }}>{aiming && !ended ? 'Cancel aim' : 'Aim distraction'} <kbd>Q</kbd></button><span>{aiming && !ended ? (paused ? 'PAUSED · Click a green outlined tile to queue a throw. Esc cancels.' : `AIMING · ${RULES.aimTimeScale * 100}% speed. Click a green outlined tile to throw. Esc cancels.`) : `Aim to slow time and choose a landing tile. ${decoyDelay ? `Next throw sounds after ${decoyDelay} ticks.` : 'Next throw sounds immediately.'}`}</span></div>
           <div className="throw-guide" aria-label="Nearby environmental interactions">

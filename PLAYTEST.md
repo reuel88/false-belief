@@ -174,3 +174,19 @@ Used the actual editor controls, file upload/download controls, gameplay keyboar
 - Visually inspected editor and comparison layouts at 1280×800; no horizontal page overflow or runtime errors were observed. Drafts/recordings remain export-based rather than persisted across reloads, as documented.
 
 Regression verification after the UI fix: all 189 tests passed, the production build passed, and git diff --check passed.
+
+# v1.0 campaign and saved progress — 2026-12-24
+
+Used an isolated private browser profile so the user's normal campaign save was untouched. All mission outcomes came from actual keyboard movement, waiting, sneaking, distraction throws, and nearby interaction buttons; no game state or completion data was injected. Routes used Pause/Step for repeatable timing.
+
+- Fresh profile started at 0/4. Mission one was available; selecting mission two showed its briefing but disabled Start with Complete Quiet entry first. Later missions stayed locked.
+- Walked straight into capture on Quiet entry at tick 6. The debrief showed failure and the stored completion map remained empty. Retry reset the run correctly.
+- Completed Quiet entry at tick 46 after a 14-tick wait and sneaking. The debrief counted 16 quiet steps, no confirmation, and its optional challenge. Mission two unlocked. Reloading restored the completion, best tick count, badge, and selection of the next available mission.
+- Completed False alarm at tick 120 with one distraction. The guard heard the clang at tick 53; the distraction challenge was awarded. Next mission opened After hours with the correct map/title and fresh run.
+- Completed After hours at tick 68 with light/door interactions and the environmental-discovery challenge. Review this run opened the correct 68-tick recording; seeking to its end reproduced the win, collected data, guard search state, and final event log. Viewing the replay did not change campaign progress.
+- Completed False belief at tick 107 after theft discovery. Its challenge was awarded. The finale correctly omitted Next mission; Mission select showed 4/4 complete and all four earned badges.
+- Reloaded again and verified all four completions and best times (46, 120, 68, 107) persisted.
+- Replayed Quiet entry with a faster, confirmed-intruder route and won at tick 17. Its best time improved to 17 while its previously earned unseen challenge stayed earned. A subsequent tick-6 capture did not alter any saved completion, time, or badge.
+- Visually checked mission cards, previews, locked-state messaging, debrief controls, and the completed campaign at 1280×800. No horizontal overflow or runtime errors were observed.
+
+No implementation fixes were needed. This verifies the campaign flow and local storage across page reloads; subjective real-time difficulty and storage behavior across browser/device migration remain outside this playtest.

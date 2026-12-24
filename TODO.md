@@ -123,3 +123,18 @@ Radio defaults to on. Trust is configurable but fixed; v0.6 adds personality def
 - [x] Browser playtest editor tools, custom scenarios, timeline controls, imports/exports, and experiment cancellation (2026-12-24).
 - [ ] Human playtest scenario authoring and comparison readability.
 - [ ] Consider visual room-region editing, multiple saved recordings, persistent draft storage, and adaptive scripted player policies after feedback.
+
+
+## v1.0 — Playable stealth puzzle campaign
+
+- [x] Four-mission collection: Quiet entry, False alarm, After hours, and False belief.
+- [x] Three new maps with authored search rooms; retain the original facility as the finale and sandbox.
+- [x] Mission selection with previews, briefings, hints, controls, and progressive unlocks.
+- [x] Optional challenges tied to legitimate guard observations and successful extraction.
+- [x] Run summaries, next-mission/retry/select actions, and direct recording review.
+- [x] Browser-local completion, best ticks, and earned challenges with safe invalid-data handling.
+- [x] Preserve editor/lab access and compatibility with v0.9 recordings.
+- [x] Tested full extraction and challenge completion for every mission; first-level regression demonstrates a concrete sneaking advantage.
+- [x] Browser playtest selection, unlocks, refresh persistence, debrief actions, and campaign recording review (2026-12-24).
+- [ ] Human playtest all missions for difficulty, understandable clues, and alternative strategies.
+- [ ] Tune patrols, optional hints, and environmental/distraction opportunities based on campaign feedback.

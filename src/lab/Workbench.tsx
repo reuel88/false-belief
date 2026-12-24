@@ -1,3 +1,8 @@
+import { MissionSelect } from '../campaign/MissionSelect.tsx';
+import { MISSIONS } from '../campaign/missions.ts';
+import type { Mission } from '../campaign/missions.ts';
+import { RunTracker, PROGRESS_KEY, parseProgress, emptyProgress, completeMission, isUnlocked } from '../campaign/progress.ts';
+import type { RunSummary } from '../campaign/progress.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Board } from '../App.tsx';
 import type { GameInput, Snapshot } from '../game/game.ts';
@@ -56,7 +61,7 @@ function Laboratory({recording,onImport}: {recording:Recording|null;onImport:(fi
     <div className="lab-actions"><button onClick={()=>{setCursor(0);setPlaying(false);}}>Rewind</button><button disabled={position===0} onClick={()=>{setPlaying(false);setCursor(position-1);}}>Previous tick</button><button disabled={!recording.inputs.length||position===recording.inputs.length} onClick={()=>setPlaying(v=>!v)}>{playing?'Pause replay':'Play replay'}</button><button disabled={position===recording.inputs.length} onClick={()=>{setPlaying(false);setCursor(position+1);}}>Next tick</button><label>Replay tick {position} / {recording.inputs.length}<input aria-label="Replay timeline" type="range" min="0" max={recording.inputs.length} value={position} onChange={e=>{setPlaying(false);setCursor(Number(e.target.value));}}/></label></div>
     <div className="replay-layout"><div className="board-wrap"><Board level={level} state={{...state,...guard}} aiming={false} heatmap={true} showVision={true} overlays={{destination:true,investigationGhosts:true,sounds:true,lastSeen:true,path:true}} onThrow={()=>{}}/></div><aside><h2>Recorded state</h2><label>Inspect guard<select value={guard.id} onChange={e=>setSelected(e.target.value)}>{state.guards.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><p>Mission: {state.status} · Data {state.hasObjective?'collected':'not collected'}</p><p>{guard.mode} · {guard.activity}</p><p>Suspicion: {(guard.presence*100).toFixed(1)}%</p><p>{guard.lastObservation}</p><p>{guard.radioMessage}</p><p>Search: {guard.searchIntent}</p><ol className="replay-events">{state.log.filter(e=>!e.guardId||e.guardId===guard.id).slice(0,8).map((e,i)=><li key={i}>Tick {e.tick}: {e.text}</li>)}</ol></aside></div>
     <h2>Compare AI configurations</h2><p>Run the recording unchanged, with prediction off, and with all guards balanced. Each configuration uses the same seeds and command sequence. Guards may interrupt the route or catch the player sooner; these are matched-command experiments, not a ranking of optimal strategies.</p>
-    <div className="lab-fields"><label>Seed count<select disabled={busy} value={seedCount} onChange={e=>setSeedCount(Number(e.target.value))}>{[1,2,3,4].map(n=><option key={n}>{n}</option>)}</select></label><button disabled={busy||!recording.inputs.length} onClick={()=>{setPlaying(false);void compare();}}>Run comparisons</button>{busy&&<button onClick={()=>abort.current?.abort()}>Cancel experiments</button>}<span role="status">{progress}</span>{results.length>0&&<button onClick={()=>download('false-belief-experiments.json',{engineVersion:'0.9',recording,results})}>Export results</button>}</div>
+    <div className="lab-fields"><label>Seed count<select disabled={busy} value={seedCount} onChange={e=>setSeedCount(Number(e.target.value))}>{[1,2,3,4].map(n=><option key={n}>{n}</option>)}</select></label><button disabled={busy||!recording.inputs.length} onClick={()=>{setPlaying(false);void compare();}}>Run comparisons</button>{busy&&<button onClick={()=>abort.current?.abort()}>Cancel experiments</button>}<span role="status">{progress}</span>{results.length>0&&<button onClick={()=>download('false-belief-experiments.json',{engineVersion:'1.0',recording,results})}>Export results</button>}</div>
     {error&&<p role="alert" className="lab-error">{error}</p>}
     {!!results.length&&<div className="results-scroll"><table><caption>Outcomes over {recording.inputs.length} recorded commands. “Playing” means the recording ended before capture or extraction.</caption><thead><tr><th>Configuration</th><th>Seed</th><th>Outcome</th><th>Ticks</th><th>First confirmation</th><th>Alerted guards</th><th>Reports sent</th><th>Decoys used</th></tr></thead><tbody>{results.map(r=><tr key={`${r.variant}-${r.seed}`}><td>{r.variant}</td><td>{r.seed}</td><td>{r.status}</td><td><span className="result-bar" style={{width:`${100*r.ticks/Math.max(1,recording.inputs.length)}%`}}/>{r.ticks}</td><td>{r.firstConfirmation??'Never'}</td><td>{r.alertedGuards}</td><td>{r.radioReports}</td><td>{r.decoysUsed}</td></tr>)}</tbody></table></div>}
   </>}
@@ -64,17 +69,43 @@ function Laboratory({recording,onImport}: {recording:Recording|null;onImport:(fi
 }
 
 export function Workbench() {
-  const [tab,setTab]=useState<'play'|'editor'|'lab'>('play');
+  const [tab,setTab]=useState<'missions'|'play'|'editor'|'lab'>('missions');
   const [scenario,setScenario]=useState<Scenario>(()=>structuredClone(DEFAULT_SCENARIO));
   const [draft,setDraft]=useState<Scenario>(()=>structuredClone(DEFAULT_SCENARIO));
   const [saved,setSaved]=useState<Recording|null>(null),[error,setError]=useState('');
-  const current=useRef<Recording|null>(null);
+  const [missionId,setMissionId]=useState<string|null>(null),[playKey,setPlayKey]=useState(0);
+  const [summary,setSummary]=useState<RunSummary|null>(null);
+  const [progress,setProgress]=useState(()=>{try{return parseProgress(localStorage.getItem(PROGRESS_KEY));}catch{return emptyProgress();}});
+  const [storageWarning,setStorageWarning]=useState('');
+  const current=useRef<Recording|null>(null), tracker=useRef(new RunTracker()), finished=useRef(false);
+  const mission=MISSIONS.find(m=>m.id===missionId);
+  const missionIndex=MISSIONS.findIndex(m=>m.id===missionId);
   const level=useMemo(()=>levelFromScenario(scenario),[scenario]);
-  const start=useCallback((level:Level,seed:number)=>{current.current={schemaVersion:1,engineVersion:'0.9',scenario:scenarioFromLevel(level,scenario.name,seed),inputs:[]};},[scenario.name]);
+  useEffect(()=>{try{localStorage.setItem(PROGRESS_KEY,JSON.stringify(progress));}catch{setStorageWarning('Progress is available for this session, but this browser could not save it.');}},[progress]);
+  const start=useCallback((level:Level,seed:number)=>{
+    current.current={schemaVersion:1,engineVersion:'1.0',scenario:scenarioFromLevel(level,scenario.name,seed),inputs:[]};
+    tracker.current=new RunTracker(level.spawn);finished.current=false;setSummary(null);
+  },[scenario.name]);
   const record=useCallback((input:GameInput)=>{if(current.current && current.current.inputs.length<MAX_RECORDING_TICKS)current.current.inputs.push(structuredClone(input));},[]);
+  const observe=useCallback((state:Snapshot,input:GameInput)=>{
+    if(finished.current)return;
+    const result=tracker.current.observe(state,input);
+    if(state.status!=='playing') {
+      finished.current=true;setSummary(result);
+      if(mission)setProgress(previous=>completeMission(previous,mission,result));
+    }
+  },[mission]);
+  function capture() {if(tab==='play'&&current.current)setSaved(structuredClone(current.current));}
   function navigate(next:typeof tab) {
-    if(tab==='play'&&next!=='play'&&current.current)setSaved(structuredClone(current.current));
+    if(next!==tab)capture();
     setError('');setTab(next);
+  }
+  function launch(m:Mission) {
+    if(!isUnlocked(progress,MISSIONS.findIndex(item=>item.id===m.id)))return;
+    capture();setScenario(structuredClone(m.scenario));setMissionId(m.id);setPlayKey(k=>k+1);setTab('play');setError('');
+  }
+  function sandbox(s:Scenario=structuredClone(DEFAULT_SCENARIO)) {
+    capture();setScenario(s);setMissionId(null);setPlayKey(k=>k+1);setTab('play');setError('');
   }
   async function importFile(file:File,kind:'scenario'|'recording') {
     try {
@@ -84,8 +115,9 @@ export function Workbench() {
       setError('');
     }catch(e){setError((e as Error).message);}
   }
-  return <><nav className="workbench-nav" aria-label="Workspace"><strong>FALSE BELIEF <span>0.9</span></strong><div>{(['play','editor','lab'] as const).map(t=><button key={t} aria-pressed={t===tab} onClick={()=>navigate(t)}>{t==='play'?'Play':t==='editor'?'Level editor':'Simulation lab'}</button>)}</div><small>{tab==='play'?'Recording automatically · opening another tab captures this run':'Returning to Play starts a fresh run; your captured recording stays in the lab.'}</small></nav>
+  const nextMission=missionIndex>=0?MISSIONS[missionIndex+1]:undefined;
+  return <><nav className="workbench-nav" aria-label="Workspace"><strong>FALSE BELIEF <span>1.0</span></strong><div>{(['missions','play','editor','lab'] as const).map(t=><button key={t} aria-pressed={t===tab} onClick={()=>navigate(t)}>{t==='missions'?'Missions':t==='play'?'Play':t==='editor'?'Level editor':'Simulation lab'}</button>)}</div><small>{tab==='play'?'Recording automatically · opening another tab captures this run':tab==='missions'?'Four missions. Many ways to mislead the guards.':'Returning to Play starts a fresh run; your captured recording stays in the lab.'}</small></nav>
   {error&&<p role="alert" className="lab-error workspace-error">{error}</p>}
-  {tab==='play'?<App level={level} seed={scenario.seed} onStart={start} onInput={record}/>:tab==='editor'?<Editor draft={draft} setDraft={setDraft} onPlay={s=>{setScenario(s);setTab('play');setError('');}} onExport={()=>download('false-belief-scenario.json',parseScenario(draft))} onImport={file=>{void importFile(file,'scenario');}}/>:<Laboratory recording={saved} onImport={file=>{void importFile(file,'recording');}}/>}
+  {tab==='missions'?<MissionSelect progress={progress} onLaunch={launch} onSandbox={()=>sandbox()} storageWarning={storageWarning}/>:tab==='play'?<App key={playKey} level={level} seed={scenario.seed} onStart={start} onInput={record} onTick={observe} mission={mission} summary={summary} onNextMission={nextMission&&progress.completed[missionId!]?()=>launch(nextMission):undefined} onMissions={()=>navigate('missions')} onReview={()=>navigate('lab')}/>:tab==='editor'?<Editor draft={draft} setDraft={setDraft} onPlay={sandbox} onExport={()=>download('false-belief-scenario.json',parseScenario(draft))} onImport={file=>{void importFile(file,'scenario');}}/>:<Laboratory recording={saved} onImport={file=>{void importFile(file,'recording');}}/>}
   </>;
 }
