@@ -1,3 +1,5 @@
+import { validateTimelineEdit } from '../game/timelineEdit.ts';
+import type { TimelineEdit } from '../game/timelineEdit.ts';
 import { Game } from '../game/game.ts';
 import type { GameInput, Snapshot } from '../game/game.ts';
 import { RULES } from '../game/level.ts';
@@ -6,11 +8,11 @@ import { levelFromScenario, parseScenario } from './scenario.ts';
 import type { Scenario } from './scenario.ts';
 
 export const MAX_RECORDING_TICKS=1000;
-export type Recording = {schemaVersion:1; engineVersion:'0.9'|'1.0'; scenario:Scenario; inputs:GameInput[]};
+export type Recording = {schemaVersion:1; engineVersion:'0.9'|'1.0'|'1.1'; scenario:Scenario; inputs:GameInput[]; edits?:{tick:number;patch:TimelineEdit;label:string}[]};
 export function parseRecording(value: unknown): Recording {
   if(!value || typeof value!=='object')throw new Error('Invalid recording.');
   const r=value as Recording;
-  if(r.schemaVersion!==1 || !['0.9','1.0'].includes(r.engineVersion))throw new Error('This recording needs a compatible simulation version (0.9 or 1.0).');
+  if(r.schemaVersion!==1 || !['0.9','1.0','1.1'].includes(r.engineVersion))throw new Error('This recording needs a compatible simulation version (0.9, 1.0 or 1.1).');
   const scenario=parseScenario(r.scenario), grid=levelFromScenario(scenario).grid;
   if(!Array.isArray(r.inputs)||r.inputs.length>MAX_RECORDING_TICKS)throw new Error(`Recordings support up to ${MAX_RECORDING_TICKS} ticks.`);
   const booleans=['deceptionEnabled','playerPrediction','soundThroughWalls','sneak','audibleSneaking','gradualDetection','radioEnabled'];
@@ -25,6 +27,14 @@ export function parseRecording(value: unknown): Recording {
       else throw new Error(`Unknown input: ${key}.`);
     }
   }
+  if(r.edits!==undefined){
+    if(r.engineVersion!=='1.1'||!Array.isArray(r.edits)||r.edits.length>1000)throw new Error('Timeline edits need recording version 1.1 and at most 1000 edits.');
+    let previous=-1;
+    for(const edit of r.edits){
+      if(!edit||!Number.isInteger(edit.tick)||edit.tick<previous||edit.tick<0||edit.tick>r.inputs.length||typeof edit.label!=='string'||edit.label.length>120)throw new Error('Invalid timeline edit marker.');
+      validateTimelineEdit(edit.patch,levelFromScenario(scenario));previous=edit.tick;
+    }
+  }
   return structuredClone({...r,scenario});
 }
 export function createScenarioGame(scenario: Scenario): Game {
@@ -36,12 +46,21 @@ export class ReplaySession {
   private game: Game;
   private cursor=0;
   private readonly recording: Recording;
-  constructor(recording:Recording) {this.recording=parseRecording(recording);this.game=createScenarioGame(this.recording.scenario);}
+  constructor(recording:Recording) {this.recording=parseRecording(recording);this.game=createScenarioGame(this.recording.scenario);this.applyEdits();}
+  get level(){return this.game.level;}
+  /** Keep live actors when the editor appends waiting time to an otherwise identical take. */
+  extend(next:Recording):boolean {
+    if(next.inputs.length!==this.recording.inputs.length+1 || JSON.stringify(next.scenario)!==JSON.stringify(this.recording.scenario) || JSON.stringify(next.edits)!==JSON.stringify(this.recording.edits) || JSON.stringify(next.inputs.slice(0,-1))!==JSON.stringify(this.recording.inputs))return false;
+    const checked=parseRecording(next);this.recording.inputs.push(checked.inputs.at(-1)!);return true;
+  }
+  private applyEdits():void {for(const edit of this.recording.edits??[])if(edit.tick===this.cursor)this.game.applyTimelineEdit(edit.patch);}
   seek(cursor:number):Snapshot {
     if(!Number.isInteger(cursor)||cursor<0||cursor>this.recording.inputs.length)throw new Error('Invalid replay position.');
-    if(cursor<this.cursor){this.game.dispose();this.game=createScenarioGame(this.recording.scenario);this.cursor=0;}
+    if(cursor<this.cursor){this.game.dispose();this.game=createScenarioGame(this.recording.scenario);this.cursor=0;this.applyEdits();}
     let state=this.game.snapshot();
-    while(this.cursor<cursor)state=this.game.step(this.recording.inputs[this.cursor++]);
+    while(this.cursor<cursor && state.status==='playing'){
+      this.game.step(this.recording.inputs[this.cursor++]);this.applyEdits();state=this.game.snapshot();
+    }
     return state;
   }
   dispose():void {this.game.dispose();}
@@ -64,10 +83,13 @@ export async function runExperiments(recording: Recording, seeds: number[], sign
     const game=createScenarioGame(scenario);let firstConfirmation:number|null=null;
     const reports=new Set<string>();
     try {
+      for(const edit of tape.edits??[])if(edit.tick===0)game.applyTimelineEdit(edit.patch);
       let state=game.snapshot();
       for(let i=0;i<tape.inputs.length && state.status==='playing';i++) {
         if(signal?.aborted)throw new Error('Experiment cancelled.');
         state=game.step({...tape.inputs[i],...(variant==='prediction-off'?{playerPrediction:false}:{})});
+        for(const edit of tape.edits??[])if(edit.tick===i+1)game.applyTimelineEdit(edit.patch);
+        state=game.snapshot();
         if(firstConfirmation===null&&state.guards.some(g=>g.intrusionConfirmed))firstConfirmation=state.tick;
         state.guards.forEach(g=>{if(g.radioActivity?.kind==='sending'||g.radioActivity?.kind==='both')reports.add(`${g.id}:${g.radioActivity.tick}`);});
         if(i%10===0)await new Promise<void>(resolve=>setTimeout(resolve,0));

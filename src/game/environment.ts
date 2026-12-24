@@ -28,6 +28,20 @@ export class Environment {
     if (new Set(fixtures.map(f => f.id)).size !== fixtures.length || fixtures.some(f => !grid.isWalkable(f.cell) || (f.kind === 'case' && !grid.isWalkable(f.movedCell)))) throw new Error('Environmental fixtures need unique IDs and valid floor positions.');
     this.fixtures = fixtures.map(f => ({...f, changed: false, revision: 0, position: f.cell, changedBy: null}));
   }
+  relocate(id:string,position:Cell): void {
+    const f=this.fixtures.find(item=>item.id===id);if(!f)throw new Error('Unknown fixture');
+    const from=this.grid.point(f.position),to=this.grid.point(position),dx=to.x-from.x,dy=to.y-from.y;
+    const translate=(cell:Cell)=>{const p=this.grid.point(cell),x=p.x+dx,y=p.y+dy;if(x<0||x>=this.grid.width||y<0||y>=this.grid.height||!this.grid.isWalkable(this.grid.cell(x,y)))throw new Error('A moved case needs valid floor tiles for both positions.');return this.grid.cell(x,y);};
+    let next:FixtureState;
+    if(f.kind==='case') {
+      const other=f.changed?f.cell:f.movedCell;
+      let translated:Cell|undefined;
+      try{translated=translate(other);}catch{translated=this.grid.neighbours[position].find(c=>!this.fixtures.some(item=>item.id!==id&&item.position===c));}
+      if(translated===undefined)throw new Error('A case needs a free adjacent floor tile.');
+      next={...f,position,cell:f.changed?translated:position,movedCell:f.changed?position:translated};
+    }else next={...f,cell:position,position};
+    this.fixtures=this.fixtures.map(item=>item.id===id?next:item);
+  }
   snapshot(): readonly FixtureState[] { return this.fixtures.map(f => ({...f})); }
   interactions(player: Cell): readonly Interaction[] {
     const nearby = new Set([player,...this.grid.neighbours[player]]);

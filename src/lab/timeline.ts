@@ -1,0 +1,42 @@
+import type { Snapshot } from '../game/game.ts';
+import type { Level } from '../game/level.ts';
+import type { TimelineEdit } from '../game/timelineEdit.ts';
+import type { Scenario } from './scenario.ts';
+import type { Recording } from './recording.ts';
+import { MAX_RECORDING_TICKS, parseRecording } from './recording.ts';
+
+/** Project physical positions into the existing inspector, without replacing simulation memory. */
+export function frameScenario(source:Scenario,level:Level,state:Snapshot):Scenario {
+  return {...structuredClone(source),spawn:state.player,objective:level.objective,exit:level.exit,
+    guards:source.guards.map(g=>{const agent=state.guards.find(a=>a.id===g.id)!,definition=level.guards!.find(a=>a.id===g.id)!;return {...g,spawn:agent.guard,facing:agent.facing,patrol:[...agent.patrol],patrolSettings:definition.patrolSettings};}),
+    fixtures:state.fixtures.map(f=>({...f,cell:f.position,...(f.kind==='case'?{movedCell:f.changed?f.cell:f.movedCell}:{})}))};
+}
+export function framePatch(before:Scenario,after:Scenario):TimelineEdit {
+  const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
+  if(!same(before.rows,after.rows)||before.seed!==after.seed||!same(before.guards.map(g=>[g.id,g.personality]),after.guards.map(g=>[g.id,g.personality]))||!same(before.fixtures.map(f=>[f.id,f.kind]),after.fixtures.map(f=>[f.id,f.kind])))throw new Error('Edit terrain, personalities and object counts in the base layout.');
+  const patch:TimelineEdit={};
+  if(before.spawn!==after.spawn)patch.player=after.spawn;
+  if(before.exit!==after.exit)patch.exit=after.exit;
+  if(before.objective!==after.objective)patch.objective=after.objective;
+  const guards:NonNullable<TimelineEdit['guards']>=[];
+  after.guards.forEach((g,i)=>{const old=before.guards[i],e:NonNullable<TimelineEdit['guards']>[number]={id:g.id};
+    if(old.spawn!==g.spawn)e.cell=g.spawn;
+    if(!same(old.facing,g.facing))e.facing=g.facing;
+    if(!same(old.patrol,g.patrol)||!same(old.patrolSettings,g.patrolSettings)){e.patrol=[...g.patrol];e.patrolSettings=g.patrol.map((_,j)=>g.patrolSettings?.[j]??null);}
+    if(Object.keys(e).length>1)guards.push(e);
+  });
+  if(guards.length)patch.guards=guards;
+  const fixtures=after.fixtures.filter((f,i)=>f.cell!==before.fixtures[i].cell).map(f=>({id:f.id,position:f.cell}));
+  if(fixtures.length)patch.fixtures=fixtures;
+  return patch;
+}
+export function forkRecording(source:Recording,tick:number,patch:TimelineEdit,label:string):Recording {
+  if(!Number.isInteger(tick)||tick<0||tick>source.inputs.length)throw new Error('Invalid edit time.');
+  return parseRecording({...structuredClone(source),engineVersion:'1.1',edits:[...(source.edits??[]).filter(e=>e.tick<=tick),{tick,patch,label}]});
+}
+/** Extend time with waiting, preserving experiment settings but never repeating actions. */
+export function extendRecording(source:Recording):Recording {
+  if(source.inputs.length>=MAX_RECORDING_TICKS)throw new Error('This take has reached the 1000-tick limit.');
+  const {move:_move,decoy:_decoy,interact:_interact,...settings}=source.inputs.at(-1)??{};
+  return {...source,inputs:[...source.inputs,settings]};
+}

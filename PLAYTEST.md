@@ -190,3 +190,25 @@ Used an isolated private browser profile so the user's normal campaign save was 
 - Visually checked mission cards, previews, locked-state messaging, debrief controls, and the completed campaign at 1280×800. No horizontal overflow or runtime errors were observed.
 
 No implementation fixes were needed. This verifies the campaign flow and local storage across page reloads; subjective real-time difficulty and storage behavior across browser/device migration remain outside this playtest.
+
+# Editable replay timeline — 2026-12-24
+
+Browser playtest at localhost:5173 in the private preview profile, using the actual editor, native pointer drags/selects/clicks, and DOM input events for timeline scrubbing. No game state or recording state was injected. Recorded a 32-tick sandbox run through Test from start and returned to the editor.
+
+- Scrubbed to tick 8 and moved guard A from (13,3) to (12,2), then changed its facing to Down. Each change created a take and marker. Tick 7 retained the original history; tick 8 reapplied the edits.
+- Undo restored the original guard position/take; redo restored the edited take. Dropping the guard onto a wall showed an error and created no take.
+- Playback advanced from the edited frame. Clicking guard B paused it at tick 14; it remained there during a subsequent pause check.
+- Dragged patrol stop 2 to (12,8) and stop 1 to (13,2). Set stop 1 to face Down with a 1.98-second wait. Guard A arrived by tick 12, faced Down and stayed at the stop at ticks 16 and 20, then continued by tick 24.
+- Moved the west lamp from (3,13) to (4,13). Scrubbing backward/forward retained the expected edit boundary.
+- Re-selected the original recording at tick 8: original guard positions/facing, lamp position, patrol stop and absence of markers were unchanged.
+- Exported the edited take and imported the downloaded JSON through the recording picker. At tick 8, guard positions/facing, moved lamp, patrol stop, wait duration and all seven edit markers matched the exported take.
+- Edited the imported take at tick 4: the new take contained only the new tick-4 marker, discarding later markers while preserving the imported source.
+- Stepped past the recording end into a new extended take (tick 33), then played onward. Navigating to Missions stopped playback at tick 37; returning retained the take and cursor. Marker buttons jumped back to their edit tick.
+- Base layout remained unchanged and still exposed wall/floor/object painting tools. No horizontal overflow at 1280×800 and no browser runtime errors were observed.
+
+Two real pointer-interaction problems were found and fixed during this playtest:
+
+1. A fixture's invisible handle could cover a guard sharing the tile. Handles now follow visual priority, with the selected object on top, so the object selector can disambiguate overlaps.
+2. Bringing a newly selected handle to the front could move its DOM node and release pointer capture mid-drag. Capture and move/up handlers now live on the stable canvas overlay. Native drags of newly selected patrol stops and fixtures passed after the fix.
+
+Regression verification: 220 automated tests, production build, and git diff --check passed. This browser check covers the desktop mouse workflow; touch input and long recordings near the 1000-tick limit were not exercised.

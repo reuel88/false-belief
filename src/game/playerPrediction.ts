@@ -35,6 +35,9 @@ export class PlayerPrediction {
     this.grid = grid;
     this.goals = {objective:grid.distances(objective),escape:grid.distances(exit)};
   }
+  setGoals(objective: Cell, exit: Cell): void {
+    this.goals.objective=this.grid.distances(objective);this.goals.escape=this.grid.distances(exit);
+  }
   configure(enabled: boolean): void {
     if (enabled === this.enabled) return;
     this.enabled = enabled;

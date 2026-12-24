@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Mission } from './campaign/missions.ts';
 import { challengeComplete } from './campaign/progress.ts';
 import type { RunSummary } from './campaign/progress.ts';
@@ -67,7 +68,7 @@ function GuardMarker({ state, selected, grid }: { state: GuardSnapshot; selected
   </g>;
 }
 
-export function Board({ level = LEVEL, state, aiming, heatmap, showVision, overlays, onThrow }: { level?: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
+export function Board({ level = LEVEL, state, aiming, heatmap, showVision, overlays, onThrow, children, label }: { children?: ReactNode; label?: string; level?: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
   const { grid } = level;
   const center = centerFor(grid), coord = coordFor(grid);
   const player = center(state.player);
@@ -81,7 +82,7 @@ export function Board({ level = LEVEL, state, aiming, heatmap, showVision, overl
   const baseline = 1 / grid.walkable.length;
   const noise = state.lastNoise && state.tick - state.lastNoise.tick < STEP_RIPPLE_TICKS ? center(state.lastNoise.cell) : null;
   return (
-    <svg className="board" viewBox={`0 0 ${grid.width * tile} ${grid.height * tile}`} aria-label="Stealth level. Green circle is player, red triangle is guard. Press Q to aim, then click a highlighted tile to throw a decoy.">
+    <svg className="board" viewBox={`0 0 ${grid.width * tile} ${grid.height * tile}`} aria-label={label ?? "Stealth level. Green circle is player, red triangle is guard. Press Q to aim, then click a highlighted tile to throw a decoy."}>
       <defs>
         <pattern id="floor" width={tile} height={tile} patternUnits="userSpaceOnUse">
           <rect width={tile} height={tile} fill="#172126" />
@@ -174,6 +175,7 @@ export function Board({ level = LEVEL, state, aiming, heatmap, showVision, overl
         <circle cx={player.x} cy={player.y} r="2.5" fill="#173e34" />
         {state.guards.map(agent => <GuardMarker grid={grid} key={agent.id} state={agent} selected={agent.id === state.id} />)}
       </g>
+      {children}
     </svg>
   );
 }

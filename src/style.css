@@ -27,3 +27,23 @@
 .mission-briefing { display:grid; grid-template-columns:minmax(0,1fr) 290px; gap:32px; padding:28px; margin:28px 0; background:#172126; border:1px solid #35454b; border-radius:10px; }.mission-briefing h2 { font-size:29px; margin:14px 0; }.mission-briefing details { margin-top:20px; }.mission-briefing summary { cursor:pointer; font-size:13px; color:#52e0aa; }.briefing-actions { align-self:center; }.briefing-actions button { width:100%; }.briefing-actions p { font-size:12px; }.campaign-controls { padding:24px 0; border-top:1px solid #35454b; }.campaign-controls h2 { font-size:22px; }.campaign-controls>div { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:18px; }.campaign-controls kbd { display:inline-block; margin-bottom:8px; }.in-game-briefing { margin-bottom:20px; background:#172126; padding:14px 18px; border:1px solid #35454b; border-radius:8px; font-size:13px; line-height:1.6; }.in-game-briefing summary { cursor:pointer; color:#c4eedc; }.in-game-briefing p { color:#b4c4c8; }.debrief-actions { display:flex; gap:8px; flex-wrap:wrap; }.mission-debrief { border-top:1px solid #35454b; margin-top:12px; padding:4px 0 12px; }.mission-debrief p { font-size:12px; }.end-dialog { max-height:95%; overflow:auto; }
 @media(max-width:900px) { .mission-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }.campaign-controls>div { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media(max-width:600px) { .campaign-shell { padding:24px 12px; }.mission-briefing { grid-template-columns:1fr; padding:18px; gap:10px; }.campaign-controls>div { grid-template-columns:repeat(2,minmax(0,1fr)); }.mission-card { padding:10px; }.mission-card strong { font-size:17px; }.mission-map { height:100px; } }
+
+.patrol-stop-controls { margin-top:18px; padding:12px; border:1px solid #52666a; min-width:0; }
+.patrol-compass { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; margin:12px 0; }
+.patrol-compass button:nth-child(5) { grid-column:3; }
+.patrol-compass button[aria-pressed=true] { background:#24483c; border-color:#52e0aa; }
+.editor-grid .selected-stop { outline:2px solid #52e0aa; outline-offset:-2px; }
+.patrol-arrow { position:absolute; left:1px; top:0; color:#52e0aa; font-size:14px; line-height:1; }
+
+.editor-canvas { border:1px solid #44565b; border-radius:6px; overflow:hidden; }
+.editor-surface { touch-action:none; }
+.editor-handle { cursor:grab; outline:none; }
+.editor-handle:active { cursor:grabbing; }
+.editor-handle:focus-visible circle { stroke:#f9d48c; stroke-width:3; }
+.editor-test-bar { display:flex; gap:16px; align-items:center; flex-wrap:wrap; padding:12px 24px; background:#24483c; }
+
+.editor-timeline { margin-top:14px; border:1px solid #44565b; border-radius:8px; padding:14px; background:#11191c; }
+.timeline-slider { width:100%; accent-color:#52e0aa; margin:16px 0; }
+.timeline-markers { display:flex; gap:6px; flex-wrap:wrap; max-height:120px; overflow:auto; }
+.timeline-markers button { font-size:11px; color:#ffcd82; }
+.editor-timeline select { max-width:100%; }

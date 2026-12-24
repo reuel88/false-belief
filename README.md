@@ -1,6 +1,6 @@
 # False Belief
 
-Current version: **v1.0 — playable stealth puzzle campaign**. The app opens on a four-mission campaign with briefings, optional challenges, debriefs, and saved progress. The original two-guard facility remains the finale and is also available through **Open original sandbox**. The level editor and simulation laboratory remain available. Use **Inspect guard** in play to switch the heatmap, patrol route, target, search intent, suspicion, and evidence log; all guard vision fields remain visible.
+Current version: **v1.0 — playable stealth puzzle campaign**. The app opens on a four-mission campaign with briefings, optional challenges, debriefs, and saved progress. The original two-guard facility remains the finale and is also available through **Open original sandbox**. The level editor includes layout editing, replay controls, and AI comparisons. Use **Inspect guard** in play to switch the heatmap, patrol route, target, search intent, suspicion, and evidence log; all guard vision fields remain visible.
 
 A 2D top-down stealth game prototype about manipulating a guard's beliefs. Its first purpose is to make Bayesian reasoning observable and testable, not to create polished graphics.
 
@@ -353,7 +353,7 @@ Radio transmission and report delivery now take 6 ticks (1.32 seconds at normal 
 
 ## v0.9 — Level editor and simulation laboratory
 
-The workspace now has **Play**, **Level editor**, and **Simulation lab** tabs.
+The workspace has **Missions**, **Play**, and **Level editor** tabs. The editor has one editable canvas and an always-visible timeline; there is no separate Simulation lab tab. Use the Take selector to switch between Base layout, recorded runs, and edited takes.
 
 ### Create a scenario
 
@@ -367,7 +367,7 @@ The draft is separate from the running scenario. Invalid drafts remain editable 
 
 Play automatically records up to 1,000 simulation ticks, including waits, movement, sneaking, interactions, timed distractions, and experiment settings on each tick. Opening the editor or lab captures the current run. Restart or a personality change starts a new recording. The captured scenario includes the actual guard personalities and initial seed.
 
-In **Simulation lab**, use the timeline, previous/next tick buttons, or playback to inspect the recording. The original simulation is rerun deterministically; forward playback reuses its actors, while seeking backward reconstructs the initial world. Guard beliefs, radio messages, doors, device timers, and theft knowledge are recreated rather than restored selectively. Select either guard to inspect its heatmap, behavior, recent events, and search intent. **Export recording** / **Import recording** transfers the complete scenario and tick inputs. New replay files target engine version 1.0. Version 0.9 recordings remain compatible because the underlying simulation rules are unchanged; later engine changes may require migration.
+In **Level editor**, use the timeline, previous/next tick buttons, or playback to inspect and edit a recording. **Review this run** opens its recorded take directly; selecting **Base layout** returns to the authored draft. AI comparisons are available in the expandable **Compare AI configurations** section. The original simulation is rerun deterministically; forward playback reuses its actors, while seeking backward reconstructs the initial world. Guard beliefs, radio messages, doors, device timers, and theft knowledge are recreated rather than restored selectively. Select either guard to inspect its behavior, recent events, and search intent. **Export recording** / **Import recording** transfers the complete scenario and tick inputs. Gameplay recordings target engine version 1.0; edited takes use version 1.1 and include timestamped edit events. Version 0.9 recordings remain compatible because the underlying simulation rules are unchanged; later engine changes may require migration.
 
 Opening another tab ends the live session; returning to Play starts fresh. The previously captured recording remains available until another live run is captured or a recording is imported. Export recordings and experiment results to retain them across reloads. The last retained recording is a bounded prefix when a run exceeds 1,000 ticks.
 
@@ -404,3 +404,21 @@ Gameplay experiment controls remain available during missions. Completion and be
 Implementation: `src/campaign/missions.ts` contains scenario and briefing data; `progress.ts` tracks run outcomes, challenges, unlocks, and persistence data; `MissionSelect.tsx` provides selection and onboarding. Campaign records use replay engine version 1.0, with continued 0.9 compatibility.
 
 Automated validation completes all four missions and their optional challenges at ticks 46, 120, 68, and 107 respectively, using explicit player command sequences. The first mission also verifies a matched walking attempt gets caught while a timed sneaking attempt succeeds without confirmation. Replays reproduce each complete outcome. Additional tests cover locked missions, failed runs, best-result retention, optional challenge requirements, corrupt stored data, and recording compatibility. Browser playtesting completed all four missions and challenges, verified selection/unlocks/debrief actions and recording review, and checked saved completions, best times, and badges across reloads and later failed attempts (see PLAYTEST.md). Human real-time difficulty balancing remains open.
+
+### Patrol stop direction
+
+In the level editor, select a guard and a numbered **Patrol stop** in the sidebar. Choose **Face chosen direction**, then use the eight-direction compass; the map arrow shows where the guard will look. Enable **Custom wait duration** to choose how long it watches at normal speed. Guards turn smoothly before the wait starts, then continue their route; sounds and sightings can interrupt. **Look around** keeps the existing arrival-based scan. Unconfigured stops retain their personality-based timing. These settings are included in scenario exports and recordings.
+
+### Editing on the simulation board
+
+The level editor uses the same board renderer as gameplay, with paused guard vision, fixtures, and patrol routes. **Select / move** lets you drag player spawn, exit, data, guards, fixtures, and the selected guard’s numbered patrol handles. Click a guard or patrol handle to inspect its settings; use **Selected object** to identify overlapping items. Green/red drop previews indicate valid/invalid placement. Player and exit may share a tile, and routes may cross objects. Moving a case preserves a valid adjacent interaction destination.
+
+Wall/floor painting and object placement remain separate tools. Undo/Redo (Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z) retain up to 100 edits across editor/test navigation, including imports and route settings. Focus a canvas object to move it with arrow keys; Escape cancels a drag. **Test from start** launches a fresh run; **Return to editor** stops that run and makes its recording available on the editable timeline. Select **Base layout** to return to the authored layout. Test movement never overwrites the draft. Export scenarios to keep drafts beyond the current session.
+
+### Editing while scrubbing
+
+Scrub or step to a frame, then drag objects or change a guard’s **Facing now**, patrol route, stop direction, or wait duration. Editing pauses playback and creates a new take. The original remains in the Take selector. Diamond markers identify edit times; click a marker to return to that frame. Undo/Redo switches between edit versions. Export a take to keep its original scenario, commands, and edit events together; takes otherwise remain available for the current session, including when navigating to Play or Missions.
+
+A take reconstructs the same simulation history up to the edit, then applies the changed fields without resetting beliefs, suspicion, radio messages, inventory, or environmental changes. Moving/rotating a guard clears its interrupted local movement/look action and visual acquisition, while preserving confirmed-intruder knowledge. Future player commands are replayed against the edited world, so outcomes may change. Editing earlier discards later edit markers in the new take. Playback past the recorded commands appends waiting ticks with the last experiment settings, up to 1000 ticks. Editing a terminal frame reopens that moment for simulation; it does not award campaign progress.
+
+The first timeline-editing version supports player, guard, fixture, exit and uncollected-data positions, guard facing, and patrol routes/settings. Terrain painting, personalities, and adding/removing objects are available in **Base layout**. Playback is paused when leaving the editor.

@@ -4,9 +4,11 @@ import type { SearchArea } from './roomSearch.ts';
 import { Grid } from './grid.ts';
 import type { Cell, Vector } from './grid.ts';
 
+export type PatrolStopSettings = Readonly<{ behavior: 'look-around' | 'face'; facing?: Vector; waitTicks?: number }>;
+
 export type Level = Readonly<{
   fixtures?: readonly Fixture[];
-  guards?: readonly Readonly<{ id: string; name: string; spawn: Cell; facing: Vector; patrol: readonly Cell[]; trust?: Readonly<Record<string, number>>; reportReliability?: number; personality?: PersonalityId }>[];
+  guards?: readonly Readonly<{ id: string; name: string; spawn: Cell; facing: Vector; patrol: readonly Cell[]; patrolSettings?: readonly (PatrolStopSettings | null)[]; trust?: Readonly<Record<string, number>>; reportReliability?: number; personality?: PersonalityId }>[];
   grid: Grid;
   searchAreas?: readonly SearchArea[];
   spawn: Cell;
@@ -14,7 +16,7 @@ export type Level = Readonly<{
   objective: Cell;
   guardSpawn: Cell;
   guardFacing: Vector;
-  patrol: readonly Cell[];
+  patrol: readonly Cell[]; patrolSettings?: readonly (PatrolStopSettings | null)[];
 }>;
 
 // 23 x 15. Wall segments are data, not part of the AI.

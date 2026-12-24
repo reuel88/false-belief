@@ -1,3 +1,5 @@
+import { validateTimelineEdit } from './timelineEdit.ts';
+import type { TimelineEdit } from './timelineEdit.ts';
 import { DecoyDevices } from './decoyDevices.ts';
 import type { DecoyDevice } from './decoyDevices.ts';
 import { Environment, visibleInLight } from './environment.ts';
@@ -37,7 +39,7 @@ export type Snapshot = GuardSnapshot & Readonly<{
 
 /** Shared world advances once; each independent agent receives its own perception reports. */
 export class Game {
-  readonly level: Level;
+  level: Level;
   private readonly agents: readonly GuardAgent[];
   private readonly detection = new Map<string, VisualDetection>();
   private readonly environment: Environment;
@@ -57,7 +59,7 @@ export class Game {
   constructor(controller: GuardController | readonly GuardController[], level: Level = LEVEL, seed: number = AI.seed) {
     this.level = level; this.player = level.spawn;
     this.environment = new Environment(level.grid, level.fixtures);
-    const definitions = level.guards ?? [{ id: 'A', name: 'Guard A', spawn: level.guardSpawn, facing: level.guardFacing, patrol: level.patrol }];
+    const definitions = level.guards ?? [{ id: 'A', name: 'Guard A', spawn: level.guardSpawn, facing: level.guardFacing, patrol: level.patrol, patrolSettings: level.patrolSettings }];
     const controllers = Array.isArray(controller) ? controller : [controller as GuardController];
     if (!definitions.length || new Set(controllers).size !== controllers.length || controllers.length !== definitions.length || new Set(definitions.map(g => g.id)).size !== definitions.length) {
       new Set(controllers).forEach(c => c.dispose());
@@ -65,8 +67,26 @@ export class Game {
     }
     definitions.forEach(guard => this.detection.set(guard.id, new VisualDetection()));
     this.agents = definitions.map((guard, i) => new GuardAgent(controllers[i], {
-      ...level, guardSpawn: guard.spawn, guardFacing: guard.facing, patrol: guard.patrol,
+      ...level, guardSpawn: guard.spawn, guardFacing: guard.facing, patrol: guard.patrol, patrolSettings: guard.patrolSettings,
     }, seed + [...guard.id].reduce((hash, ch) => (hash * 31 + ch.charCodeAt(0)) >>> 0, 0) - 65, guard.id, guard.name, guard.trust, guard.reportReliability, guard.personality));
+  }
+  applyTimelineEdit(edit:TimelineEdit):void {
+    validateTimelineEdit(edit,this.level);
+    // Validate fixture relocation on a temporary copy before changing any live state.
+    const check=new Environment(this.level.grid,this.environment.snapshot().map(f=>({...f,cell:f.position,...(f.kind==='case'?{movedCell:f.changed?f.cell:f.movedCell}:{})})));
+    for(const f of edit.fixtures??[])check.relocate(f.id,f.position);
+    for(const f of edit.fixtures??[])this.environment.relocate(f.id,f.position);
+    if(edit.player!==undefined)this.player=edit.player;
+    this.level={...this.level,objective:edit.objective??this.level.objective,exit:edit.exit??this.level.exit,
+      fixtures:this.environment.snapshot().map(f=>({...f})),
+      guards:this.level.guards?.map(g=>{const e=edit.guards?.find(e=>e.id===g.id);return e?{...g,...(e.patrol?{patrol:e.patrol,patrolSettings:e.patrolSettings}:{})}:g;})};
+    for(const agent of this.agents){
+      const e=edit.guards?.find(g=>g.id===agent.id);
+      agent.editTimeline(e??{id:agent.id},this.level.objective,this.level.exit);
+      if(e?.cell!==undefined||e?.facing||edit.player!==undefined)this.detection.set(agent.id,new VisualDetection());
+    }
+    this.status='playing';
+    this.addLog('player','Timeline edit applied. Continuing this take from the edited moment.');
   }
   private addLog(kind: LogEntry['kind'], text: string): void {
     this.log = [{ tick: this.tick, kind, text }, ...this.log].slice(0, 40);

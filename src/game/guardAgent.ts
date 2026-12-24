@@ -48,7 +48,7 @@ export type GuardSnapshot = Readonly<{
 export class GuardAgent {
   private readonly controller: GuardController;
   readonly random: () => number;
-  private readonly level: Level;
+  private level: Level;
   private readonly roomSearch: RoomSearch;
   private readonly deception: Deception;
   private readonly playerPrediction: PlayerPrediction;
@@ -104,6 +104,17 @@ export class GuardAgent {
     this.guard = level.guardSpawn; this.facing = level.guardFacing; this.desiredFacing = level.guardFacing;
     this.target = level.patrol[0] ?? level.guardSpawn;
     this.belief = uniformBelief(level.grid);
+  }
+  editTimeline(edit: NonNullable<import('./timelineEdit.ts').TimelineEdit['guards']>[number], objective: Cell, exit: Cell): void {
+    this.level = {...this.level, objective, exit,
+      ...(edit.patrol ? {patrol:[...edit.patrol],patrolSettings:edit.patrolSettings} : {})};
+    this.playerPrediction.setGoals(objective,exit);
+    if(edit.cell!==undefined) {
+      this.guard=edit.cell;this.doorTask=null;this.closeTask=null;this.crossingDoor=null;this.roomSearch.interrupt();
+    }
+    if(edit.facing) {this.facing={...edit.facing};this.desiredFacing={...edit.facing};}
+    if(edit.patrol) {this.patrolIndex=Math.min(this.patrolIndex,edit.patrol.length-1);if(this.controller.mode==='patrol')this.target=edit.patrol[this.patrolIndex];}
+    if(edit.cell!==undefined||edit.facing||edit.patrol){this.lookAround.cancel();this.looking=false;this.activity='Timeline edit applied';}
   }
   private addLog(kind: LogEntry['kind'], text: string): void {
     this.log = [{ tick: this.tick, kind, text, guardId: this.id }, ...this.log].slice(0, 40);
@@ -286,7 +297,10 @@ export class GuardAgent {
     else if (!this.lookAround.active) {
       const stagger = [...this.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % AI.pauseStaggerTicks;
       if (previousMode === 'patrol' && this.guard === this.level.patrol[this.patrolIndex]) {
-        this.lookAround.start('Looking around at patrol stop', this.facing, this.personality.policy.patrolPauseTicks + stagger);
+        const stop = this.level.patrolSettings?.[this.patrolIndex];
+        this.lookAround.start(stop?.behavior === 'face' ? 'Watching chosen patrol direction' : 'Looking around at patrol stop',
+          stop?.behavior === 'face' ? stop.facing! : this.facing,
+          stop?.waitTicks ?? this.personality.policy.patrolPauseTicks + stagger, stop?.behavior === 'face');
       } else if (previousMode === 'investigate' && reached) {
         this.lookAround.start('Inspecting the suspected sound location', this.facing, this.personality.policy.investigationPauseTicks + stagger);
       } else if (previousMode === 'chase') {

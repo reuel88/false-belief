@@ -16,7 +16,7 @@ export function scenarioFromLevel(level: Level, name = 'Stealth laboratory', see
   return structuredClone({schemaVersion:1, name, seed,
     rows:Array.from({length:grid.height},(_,y)=>Array.from({length:grid.width},(_,x)=>grid.walls.has(grid.cell(x,y))?'#':'.').join('')),
     spawn:level.spawn,exit:level.exit,objective:level.objective,
-    guards:[...(level.guards ?? [{id:'A',name:'Guard A',spawn:level.guardSpawn,facing:level.guardFacing,patrol:level.patrol,personality:'balanced'}])],
+    guards:[...(level.guards ?? [{id:'A',name:'Guard A',spawn:level.guardSpawn,facing:level.guardFacing,patrol:level.patrol,patrolSettings:level.patrolSettings,personality:'balanced'}])],
     fixtures:[...(level.fixtures ?? [])],searchAreas:level.searchAreas});
 }
 export const DEFAULT_SCENARIO = scenarioFromLevel(PERSONALITY_LEVEL);
@@ -53,6 +53,19 @@ export function parseScenario(value: unknown): Scenario {
     const facing=object(g.facing);
     requireValid(typeof facing.x==='number' && typeof facing.y==='number' && Number.isFinite(facing.x) && Number.isFinite(facing.y) && Math.abs(Math.hypot(facing.x,facing.y)-1)<1e-8,'Guard facing must be a unit vector.');
     requireValid(Array.isArray(g.patrol) && g.patrol.length>0 && g.patrol.length<=100,'Each guard needs 1–100 patrol stops.');g.patrol.forEach(c=>cell(c,'Patrol stop'));
+    if(g.patrolSettings!==undefined) {
+      requireValid(Array.isArray(g.patrolSettings) && g.patrolSettings.length===g.patrol.length,'Patrol settings must match the route length.');
+      for(const value of g.patrolSettings) {
+        if(value===null)continue;
+        const stop=object(value);
+        requireValid(stop.behavior==='look-around' || stop.behavior==='face','Unknown patrol stop behavior.');
+        if(stop.waitTicks!==undefined)requireValid(Number.isInteger(stop.waitTicks) && Number(stop.waitTicks)>=1 && Number(stop.waitTicks)<=136,'Patrol waits must be 1–136 ticks (up to 30 seconds).');
+        if(stop.behavior==='face' || stop.facing!==undefined) {
+          const direction=object(stop.facing);
+          requireValid(typeof direction.x==='number' && typeof direction.y==='number' && Number.isFinite(direction.x) && Number.isFinite(direction.y) && Math.abs(Math.hypot(direction.x,direction.y)-1)<1e-8,'Patrol facing must be a unit vector.');
+        }
+      }
+    }
     requireValid(g.personality===undefined || (typeof g.personality==='string' && Object.hasOwn(PERSONALITIES,g.personality)),'Unknown personality.');
     if(g.reportReliability!==undefined) requireValid(typeof g.reportReliability==='number' && g.reportReliability>=0 && g.reportReliability<=1,'Report reliability must be 0–1.');
     if(g.trust!==undefined) requireValid(Object.values(object(g.trust)).every(v=>typeof v==='number' && v>=0 && v<=1),'Trust weights must be 0–1.');
@@ -83,5 +96,5 @@ export function parseScenario(value: unknown): Scenario {
 export function levelFromScenario(value: Scenario): Level {
   const s=parseScenario(value), first=s.guards[0];
   return {grid:new Grid(s.rows),spawn:s.spawn,exit:s.exit,objective:s.objective,guards:s.guards,fixtures:s.fixtures,searchAreas:s.searchAreas,
-    guardSpawn:first.spawn,guardFacing:first.facing,patrol:first.patrol};
+    guardSpawn:first.spawn,guardFacing:first.facing,patrol:first.patrol,patrolSettings:first.patrolSettings};
 }
