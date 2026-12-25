@@ -252,3 +252,14 @@ Used the shared browser at localhost:5173 with actual sidebar controls, editor s
 - With personalities on, Careless investigated at 8.91% suspicion (below its ordinary 40% threshold). It reached the area at tick 10, finished its inspection at tick 22, then searched without confirming an intruder.
 - Methodical investigated at 20.71% suspicion (below its ordinary 35% threshold). With the same path and hidden player, it inspected from tick 10 until tick 28, longer than Careless, then searched and eventually returned to patrol. No chase or confirmation occurred during that run.
 - Investigation ghosts and logs identified the visited area. No console errors or failed requests appeared in final inspected diagnostics. No code fixes were needed and campaign progress was not changed.
+
+## 2026-12-25 — chasing while radioing
+
+Shared browser, localhost:5173, 1280×800. Restarted the local dev server, then imported two temporary 32×14 scenarios through the editor. Used the gameplay UI, keyboard movement, paused frame stepping and live playback; simulation internals were not modified. Free movement and radios were enabled; personalities were off.
+
+- In an open room, A confirmed at tick 5 and B at tick 6. Both moved while their Sending indicators were visible. After delayed delivery, both also moved while showing Receiving indicators and remaining in chase. No stationary chase frames were found during radio activity in the sampled run.
+- Movement during pursuit was 4.032 SVG pixels per 20 ms frame: 0.126 tiles/frame, matching 6.3 tiles/s (5% above the player's 6 tiles/s).
+- Live playback also kept both guards moving while receiving reports.
+- With a wall and narrow opening, A sent its confirmation while pursuing. After the player hid, A entered search and stood still during the remaining call at tick 7. When the player reappeared, A resumed movement between two frames within tick 8, retaining its Sending indicator and “Pursuing visible player while radioing” activity. It did not wait for the radio timer to expire or spin away.
+- Continued pursuit captured the stationary player at tick 11. Radio badges, facing and the sidebar activity were visually inspected. Final diagnostics contained no console errors or failed requests.
+- No code fixes were needed. Campaign progress was unchanged; temporary preview tab closed after testing.

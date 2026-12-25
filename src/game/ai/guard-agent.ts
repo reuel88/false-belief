@@ -67,6 +67,7 @@ export class GuardAgent {
   private readonly claims = new Map<string, SearchClaim>();
   private radioActivity: RadioActivity | null = null;
   private radioPauseUntil = 0;
+  private visualContact = false;
   private nextRadioPause = 0;
   private radioMessage = 'No radio reports received';
   private radioTick: number | null = null;
@@ -146,7 +147,7 @@ export class GuardAgent {
       personality: this.personality,
       activity: this.activity, looking: this.looking,
       environmentActivity: this.environmentActivity, noticedOutages: [...this.noticedOutages.values()].map(o => ({...o})),
-      radioActivity: this.radioActivity ? { ...this.radioActivity } : null, radioHolding: this.tick < this.radioPauseUntil,
+      radioActivity: this.radioActivity ? { ...this.radioActivity } : null, radioHolding: this.tick < this.radioPauseUntil && !(this.freeMovement && this.visualContact),
       radioMessage: this.radioMessage, radioTick: this.radioTick, radioClaims: [...this.claims.values()].sort((a,b) => a.sourceId.localeCompare(b.sourceId)).map(c => ({ ...c })),
       id: this.id, name: this.name, patrol: [...this.level.patrol],
       intrusionConfirmed: this.suspicion.intrusionConfirmed, searchArea: this.roomSearch.area, searchIntent: this.roomSearch.intent,
@@ -175,6 +176,7 @@ export class GuardAgent {
   trackConfirmedSight(observation: Observation): void {
     if (!this.freeMovement || !this.suspicion.intrusionConfirmed || observation.seen === null || !observation.seenPosition) return;
     const previousMode = this.controller.mode;
+    this.visualContact = true;
     this.controller.evaluate({seesPlayer:true, intrusionConfirmed:true, heardNoise:false, reachedTarget:false, evidenceExpired:false});
     this.guard = positionCell(this.level.grid, this.position);
     this.motionTarget = null;
@@ -192,11 +194,8 @@ export class GuardAgent {
     this.closeTask = null; this.crossingDoor = null; this.doorTask = null;
     this.environmentActivity = null;
     this.urgentTurning = true;
-    // Existing radio calls still hold the guard in place, but no longer turn it away from sight.
-    if (this.tick >= this.radioPauseUntil) {
-      this.motionSpeed = MOVEMENT.walkSpeed;
-      this.activity = 'Pursuing visible player';
-    }
+    this.motionSpeed = MOVEMENT.playerWalkSpeed * MOVEMENT.chaseSpeedMultiplier;
+    this.activity = this.tick < this.radioPauseUntil ? 'Pursuing visible player while radioing' : 'Pursuing visible player';
     this.facePursuit();
     if (previousMode !== 'chase') this.addLog('intel', `Guard reacquired visual contact at ${this.describe(observation.seen)}.`);
   }
@@ -239,6 +238,7 @@ export class GuardAgent {
   private trustFor(id: string): number { return Math.max(0, Math.min(1, this.trust[id] ?? this.personality.beliefs.radioTrust)); }
   step(observation: Observation, tick: number, delivery: RadioDelivery = { reports: [], claims: [] }, sending: boolean | ((presence: number, confirmed: boolean) => boolean) = false, environment?: GuardEnvironmentActions, predictionEnabled = false, deceptionEnabled = false): void {
     this.tick = tick;
+    this.visualContact = observation.seen !== null;
     this.pursuitPosition=observation.seen!==null?observation.seenPosition??null:null;
     this.deception.configure(deceptionEnabled);
     this.deception.observe(observation,tick);
@@ -348,6 +348,7 @@ export class GuardAgent {
       }
     }
     if (this.radioActivity && tick-this.radioActivity.tick >= AI.radioIndicatorTicks) this.radioActivity = null;
+    const radioHolding = tick < this.radioPauseUntil && !(this.freeMovement && this.visualContact);
     if (observation.seen !== null) {
       this.lastConfirmed = observation.seen;
       this.lastVisualTick = tick;
@@ -459,7 +460,7 @@ export class GuardAgent {
 
     if (this.suspicion.intrusionConfirmed) { this.closeTask = null; this.crossingDoor = null; }
     if (this.closeTask && !environment?.doorState?.(this.closeTask.cell)?.open) this.closeTask = null;
-    const canMaintain = this.glimpseTarget === null && !this.closeTask && environment && observation.seen === null && !observation.heard && !observation.acquiring && !glimpse && tick >= this.radioPauseUntil;
+    const canMaintain = this.glimpseTarget === null && !this.closeTask && environment && observation.seen === null && !observation.heard && !observation.acquiring && !glimpse && !radioHolding;
     if (canMaintain && this.lightTasks.size) {
       const distance = grid.distances(this.guard);
       const task = [...this.lightTasks.entries()].filter(([,t]) => distance[t.cell] >= 0).sort((a,b) => distance[a[1].cell]-distance[b[1].cell] || a[0].localeCompare(b[0]))[0];
@@ -494,10 +495,11 @@ export class GuardAgent {
     if (observation.acquiring && observation.seen === null) inspection = { target: this.guard, hold: true };
     this.looking = !!inspection?.hold;
     this.activity = observation.acquiring ? 'Focusing on unidentified movement' : look.hold ? look.label! : this.glimpseTarget !== null ? 'Investigating glimpsed movement' : inspection ? this.roomSearch.intent : mode === 'patrol' ? 'Moving to next patrol stop' : mode === 'chase' ? 'Pursuing visible player' : 'Moving toward suspected location';
-    if (this.tick < this.radioPauseUntil) {
+    if (radioHolding) {
       this.activity = this.radioActivity?.kind === 'sending' ? 'Standing still — sending radio report' : this.radioActivity?.kind === 'both' ? 'Standing still — exchanging radio reports' : 'Standing still — receiving radio report';
     }
-    const nextDoor = !this.closeTask && !inspection?.hold && tick >= this.radioPauseUntil ? environment?.doorAt(grid.nextStep(this.guard,this.target)) : undefined;
+    else if (this.tick < this.radioPauseUntil && this.freeMovement && this.visualContact) this.activity = 'Pursuing visible player while radioing';
+    const nextDoor = !this.closeTask && !inspection?.hold && !radioHolding ? environment?.doorAt(grid.nextStep(this.guard,this.target)) : undefined;
     if (nextDoor) {
       if (this.doorTask?.id !== nextDoor.id) this.doorTask = {id:nextDoor.id,progress:0};
       this.doorTask.progress++;
@@ -505,7 +507,7 @@ export class GuardAgent {
       inspection = {target:this.guard,hold:true};
       if (this.doorTask.progress >= AI.doorOpenTicks) { environment!.openDoor(nextDoor.id,this.guard); this.doorTask = null; }
     } else this.doorTask = null;
-    if (this.closeTask && environment?.closeDoor && tick >= this.radioPauseUntil) {
+    if (this.closeTask && environment?.closeDoor && !radioHolding) {
       const door = this.closeTask;
       inspection = {target:this.guard,hold:true};
       const from = grid.point(this.guard), to = grid.point(door.cell), length = Math.hypot(to.x-from.x,to.y-from.y);
@@ -523,11 +525,11 @@ export class GuardAgent {
     if (this.environmentActivity) this.activity = this.environmentActivity;
     this.looking = !!inspection?.hold;
     const calmPatrol = mode === 'patrol' && !this.suspicion.intrusionConfirmed && this.suspicion.presence < AI.calmThreshold && !this.environmentActivity;
-    if (calmPatrol && !inspection?.hold && this.tick >= this.radioPauseUntil) this.activity = 'Calm patrol — moving slowly between stops';
+    if (calmPatrol && !inspection?.hold && !radioHolding) this.activity = 'Calm patrol — moving slowly between stops';
     this.motionSpeed=0;this.urgentTurning=mode==='chase'||mode==='panic';
     const moveEvery = calmPatrol ? RULES.calmPatrolMoveEvery : RULES.patrolMoveEvery;
-    // Perception keeps running during radio use, but movement pauses even during a chase.
-    if (this.tick < this.radioPauseUntil) {
+    // Radio calls hold position only without direct visual contact.
+    if (radioHolding) {
       // Keep position; hearing can still turn attention below.
     } else if (inspection?.hold) {
       if (inspection.facing) this.desiredFacing = inspection.facing;
@@ -544,9 +546,9 @@ export class GuardAgent {
           const entering = environment.doorState(next);
           if (entering?.open) this.crossingDoor = {id:entering.id,cell:next,entry:this.guard};
         }
-        if(this.freeMovement){this.motionTarget=next;this.motionSpeed=MOVEMENT.walkSpeed/(mode==='panic'||mode==='chase'?1:moveEvery);}else{this.guard=next;this.position=cellCenter(grid,next);}
+        if(this.freeMovement){this.motionTarget=next;this.motionSpeed=mode==='chase'?MOVEMENT.playerWalkSpeed*MOVEMENT.chaseSpeedMultiplier:MOVEMENT.walkSpeed/(mode==='panic'?1:moveEvery);}else{this.guard=next;this.position=cellCenter(grid,next);}
       } else if(this.freeMovement&&mode==='chase'&&this.pursuitPosition){
-        this.motionSpeed=MOVEMENT.walkSpeed;
+        this.motionSpeed=MOVEMENT.playerWalkSpeed*MOVEMENT.chaseSpeedMultiplier;
         const dx=this.pursuitPosition.x-this.position.x,dy=this.pursuitPosition.y-this.position.y,length=Math.hypot(dx,dy);
         if(length)this.desiredFacing={x:dx/length,y:dy/length};
       } else if (mode === 'search' || mode === 'panic' || mode === 'investigate') {

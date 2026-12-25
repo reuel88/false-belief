@@ -97,7 +97,7 @@ test('free patrols cross doors, close behind themselves, and remain still during
   }
 });
 
-test('free guards stop for radio calls and pursue a confirmed sub-tile sighting',()=>{
+test('free guards keep pursuing a visible player during radio calls',()=>{
   const grid=new Grid(['########','#......#','#......#','#......#','########']),at=(x:number,y:number)=>grid.cell(x,y);
   const guard=new GuardAgent(createGuardController(),{grid,spawn:at(5,2),exit:at(1,1),objective:at(6,1),guardSpawn:at(2,2),guardFacing:{x:1,y:0},patrol:[at(6,2)]},42,'A','A');guard.setFreeMovement(true);
   const seen:Observation={seen:at(4,2),seenPosition:{x:4.9,y:2.9},heard:null,visible:new Set([at(4,2)]),evidence:[{id:'sight',tick:1,sensor:'guard-vision',type:'sight',cell:at(4,2)}]};
@@ -106,7 +106,8 @@ test('free guards stop for radio calls and pursue a confirmed sub-tile sighting'
     for(let tick=1;tick<1+AI.radioPauseTicks;tick++){
       if(tick>1)guard.step(seen,tick);
       for(let frame=0;frame<11;frame++)guard.advanceMotion(.02,new Set(),()=>undefined);
-      assert.deepEqual(guard.snapshot().position,start);
+      assert.notDeepEqual(guard.snapshot().position,start);
+      assert.equal(guard.snapshot().radioHolding,false);
     }
     for(let tick=7;tick<20;tick++){guard.step(seen,tick);for(let frame=0;frame<11;frame++)guard.advanceMotion(.02,new Set(),()=>undefined);}
     near(distance(guard.snapshot().position,seen.seenPosition!),0);
@@ -191,4 +192,40 @@ test('confirmed guards reacquire on a movement frame, but do not track players b
     state=advance(game,1);assert.equal(state.guards[0].lastConfirmed,at(7,4));
     state=advance(game,10);assert.notEqual(state.guards[0].mode,'chase');
   } finally {game.dispose();}
+});
+
+test('free chase closes the gap on a walking player, including visual reacquisition',()=>{
+  const grid=new Grid(['############','#..........#','#..........#','############']),at=(x:number,y:number)=>grid.cell(x,y);
+  const guard=new GuardAgent(createGuardController(),{grid,spawn:at(7,1),exit:at(1,2),objective:at(10,2),guardSpawn:at(2,1),guardFacing:{x:1,y:0},patrol:[at(2,1)]},42,'A','A');
+  guard.setFreeMovement(true);
+  const contact:Observation={seen:at(7,1),seenPosition:{x:7.5,y:1.5},heard:null,visible:new Set([at(7,1)]),evidence:[{id:'sight',tick:1,sensor:'guard-vision',type:'sight',cell:at(7,1)}]};
+  try {
+    guard.step(contact,1);
+    const start=guard.snapshot().position;
+    guard.advanceMotion(.02,new Set(),()=>undefined);
+    near(distance(start,guard.snapshot().position),.126);
+    assert.ok(distance(start,guard.snapshot().position)>MOVEMENT.playerWalkSpeed*.02);
+    guard.step({seen:null,heard:null,visible:new Set(),evidence:[]},2);
+    guard.trackConfirmedSight(contact);
+    const reacquired=guard.snapshot().position;
+    guard.advanceMotion(.02,new Set(),()=>undefined);
+    near(distance(reacquired,guard.snapshot().position),.126);
+  } finally {guard.dispose();}
+});
+
+test('a radio call holds after lost sight, and reacquisition resumes pursuit before the call ends',()=>{
+  const grid=new Grid(['############','#..........#','#..........#','############']),at=(x:number,y:number)=>grid.cell(x,y);
+  const guard=new GuardAgent(createGuardController(),{grid,spawn:at(7,1),exit:at(1,2),objective:at(10,2),guardSpawn:at(2,1),guardFacing:{x:1,y:0},patrol:[at(2,1)]},42,'A','A');
+  guard.setFreeMovement(true);
+  const contact:Observation={seen:at(7,1),seenPosition:{x:7.5,y:1.5},heard:null,visible:new Set([at(7,1)]),evidence:[{id:'sight',tick:1,sensor:'guard-vision',type:'sight',cell:at(7,1)}]};
+  try {
+    guard.step(contact,1,undefined,true);guard.advanceMotion(.02,new Set(),()=>undefined);
+    assert.equal(guard.snapshot().radioActivity?.kind,'sending');assert.equal(guard.snapshot().radioHolding,false);
+    guard.step({seen:null,heard:null,visible:new Set(),evidence:[]},2);
+    const stopped=guard.snapshot().position;guard.advanceMotion(.02,new Set(),()=>undefined);
+    assert.deepEqual(guard.snapshot().position,stopped);assert.equal(guard.snapshot().radioHolding,true);
+    guard.trackConfirmedSight(contact);guard.advanceMotion(.02,new Set(),()=>undefined);
+    assert.ok(guard.snapshot().position.x>stopped.x);assert.equal(guard.snapshot().radioHolding,false);
+    assert.equal(guard.snapshot().radioActivity?.kind,'sending');
+  } finally {guard.dispose();}
 });

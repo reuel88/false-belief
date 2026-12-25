@@ -46,7 +46,7 @@ The simulation pauses if the browser loses focus. The heatmap is off by default;
 
 ## Visual glimpses
 
-Every unconfirmed visual glimpse triggers an investigation, even below a personality's normal suspicion threshold. Guards choose a destination within the reported coarse area, finish identifying visible movement first, then visit and inspect that area. Personality still controls the inspection duration. The lead takes priority over routine light maintenance and closing a door behind the guard; required door opening and active radio pauses still apply. A glimpse does not itself confirm an intruder or start a chase, and radio suspicion thresholds remain unchanged.
+Every unconfirmed visual glimpse triggers an investigation, even below a personality's normal suspicion threshold. Guards choose a destination within the reported coarse area, finish identifying visible movement first, then visit and inspect that area. Personality still controls the inspection duration. The lead takes priority over routine light maintenance and closing a door behind the guard; required door opening and radio pauses without confirmed visual contact still apply. A glimpse does not itself confirm an intruder or start a chase, and radio suspicion thresholds remain unchanged.
 
 ## Distraction aiming
 
@@ -56,7 +56,7 @@ Enable **Slow motion while aiming** in the sidebar to use the previous 25% speed
 
 ## Movement comparison
 
-**Free movement** is on by default in the sidebar under **Gameplay experiment**. It moves both the player and guards continuously. Combine WASD or arrow directions for diagonals; diagonal movement has the same speed as straight movement. Bodies slide along walls and cannot pass through closed doors. The player walks at 6 tiles per second and sneaks at 3; guard speeds are independent. Footsteps occur per tile of actual travel rather than per input frame.
+**Free movement** is on by default in the sidebar under **Gameplay experiment**. It moves both the player and guards continuously. Combine WASD or arrow directions for diagonals; diagonal movement has the same speed as straight movement. Bodies slide along walls and cannot pass through closed doors. The player walks at 6 tiles per second and sneaks at 3. In free movement, chasing guards move at 6.3 tiles per second (5% faster than walking), including when reacquiring a visible player. Patrol, investigation, search and panic speeds retain their existing settings; door pauses still apply, and radio pauses apply only without visual contact. Footsteps occur per tile of actual travel rather than per input frame.
 
 Turn the toggle off to compare the original grid movement without restarting. Changing modes snaps actors to their current tile centres and preserves the run, inventory and guard memories. Restart keeps the selected mode. Maps, objects, patrol waypoints and belief heatmaps remain tile-based; editor placement still snaps to tiles.
 
@@ -469,3 +469,7 @@ Scrub or step to a frame, then drag objects or change a guard’s **Facing now**
 A take reconstructs the same simulation history up to the edit, then applies the changed fields without resetting beliefs, suspicion, radio messages, inventory, or environmental changes. Moving/rotating a guard clears its interrupted local movement/look action and visual acquisition, while preserving confirmed-intruder knowledge. Future player commands are replayed against the edited world, so outcomes may change. Editing earlier discards later edit markers in the new take. Playback past the recorded commands appends waiting ticks with the last experiment settings, up to 1000 ticks. Editing a terminal frame reopens that moment for simulation; it does not award campaign progress.
 
 The first timeline-editing version supports player, guard, fixture, exit and uncollected-data positions, guard facing, and patrol routes/settings. Terrain painting, personalities, and adding/removing objects are available in **Base layout**. Playback is paused when leaving the editor.
+
+### Radio calls during pursuit
+
+In free movement, guards keep moving toward a directly visible, confirmed player while sending or receiving radio reports. The original grid mode retains its radio pauses for compatibility. Radio badges and delivery timing remain active. Without direct visual contact, the existing radio pause still applies; reacquiring the player resumes pursuit immediately. Glimpse identification behaviour is unchanged.

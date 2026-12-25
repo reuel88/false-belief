@@ -2,7 +2,7 @@ import type { Cell, Grid, Vector } from './grid.ts';
 import { AI } from '../config/ai-config.ts';
 import { RULES } from '../config/game-config.ts';
 
-export const MOVEMENT = { frameMs:20, radius:9/32, playerWalkSpeed:6, walkSpeed:1000/RULES.tickMs, captureDistance:18/32 } as const;
+export const MOVEMENT = { frameMs:20, radius:9/32, playerWalkSpeed:6, chaseSpeedMultiplier:1.05, walkSpeed:1000/RULES.tickMs, captureDistance:18/32 } as const;
 export const cellCenter=(grid:Grid,cell:Cell):Vector=>{const p=grid.point(cell);return {x:p.x+.5,y:p.y+.5};};
 export const positionCell=(grid:Grid,p:Vector):Cell=>grid.cell(Math.floor(p.x),Math.floor(p.y));
 export const distance=(a:Vector,b:Vector)=>Math.hypot(a.x-b.x,a.y-b.y);
