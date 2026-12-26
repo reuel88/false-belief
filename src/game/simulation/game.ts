@@ -1,3 +1,4 @@
+import { DEFAULT_SPEEDS, resolveSpeeds } from '../config/speed-settings.ts';
 import type { GameStatus, GameInput, LogEntry, Snapshot } from './snapshot.ts';
 import { validateTimelineEdit } from './timeline-edit.ts';
 import type { TimelineEdit } from './timeline-edit.ts';
@@ -29,6 +30,7 @@ export class Game {
   private readonly decoyDevices = new DecoyDevices();
   private readonly radio = new RadioNetwork();
   private tick = 0;
+  private speeds = DEFAULT_SPEEDS;
   private frame = 0;
   private elapsedMs = 0;
   private freeMovement = false;
@@ -124,6 +126,7 @@ export class Game {
   step(input: GameInput = {}): Snapshot {
     if(this.disposed||this.status!=='playing')return this.snapshot();
     if(input.freeMovement!==undefined)this.setFreeMovement(input.freeMovement);
+    if(input.speeds){this.speeds=resolveSpeeds(input.speeds,this.speeds);this.agents.forEach(agent=>agent.setSpeeds(this.speeds));}
     this.frame++;
     this.elapsedMs+=this.freeMovement?MOVEMENT.frameMs:RULES.tickMs;
     if(this.freeMovement){
@@ -132,7 +135,7 @@ export class Game {
       if(input.decoy!==undefined)this.pendingActions.decoy=input.decoy;
       const vector=input.move, length=vector?Math.hypot(vector.x,vector.y):0;
       if(vector&&Number.isFinite(length)&&length>0){
-        const travel=MOVEMENT.playerWalkSpeed*MOVEMENT.frameMs/1000*(this.sneaking?.5:1);
+        const travel=(this.sneaking?this.speeds.sneakSpeed:this.speeds.playerSpeed)*MOVEMENT.frameMs/1000;
         const next=moveBody(this.level.grid,this.playerPosition,{x:vector.x/length*travel,y:vector.y/length*travel},this.environment.closedDoors());
         this.stride+=distance(this.playerPosition,next);this.playerPosition=next;this.player=positionCell(this.level.grid,next);
         if(this.stride>=1-1e-9){

@@ -47,3 +47,12 @@
 .timeline-markers { display:flex; gap:6px; flex-wrap:wrap; max-height:120px; overflow:auto; }
 .timeline-markers button { font-size:11px; color:#ffcd82; }
 .editor-timeline select { max-width:100%; }
+
+.speed-tuning { margin: 18px 0; }
+.speed-tuning summary { cursor: pointer; font-weight: 700; }
+.speed-tuning fieldset { border: 0; padding: 0; margin: 16px 0; min-width: 0; }
+.speed-tuning legend { font-size: 12px; color: #a7bac8; margin-bottom: 8px; }
+.speed-tuning fieldset:disabled { opacity: .5; }
+.speed-control { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 10px; align-items: center; margin: 12px 0; }
+.speed-control .sound-range { margin: 0; min-width: 0; }
+.speed-value { width: 100%; box-sizing: border-box; padding: 6px; color: #e6edeb; background: #172126; border: 1px solid #44565b; border-radius: 4px; }

@@ -1,4 +1,6 @@
-import { cellCenter, positionCell, distance, moveBody, MOVEMENT } from '../world/movement.ts';
+import { DEFAULT_SPEEDS } from '../config/speed-settings.ts';
+import type { SpeedSettings } from '../config/speed-settings.ts';
+import { cellCenter, positionCell, distance, moveBody } from '../world/movement.ts';
 import { Deception } from './deception.ts';
 import type { DeceptionSnapshot } from './deception.ts';
 import { PlayerPrediction } from './player-prediction.ts';
@@ -82,6 +84,7 @@ export class GuardAgent {
   private freeMovement=false;
   private motionTarget:Cell|null=null;
   private motionSpeed=0;
+  private speeds:SpeedSettings=DEFAULT_SPEEDS;
   private pursuitPosition:Vector|null=null;
   private glimpseTarget:Cell|null=null;
   private urgentTurning=false;
@@ -162,6 +165,17 @@ export class GuardAgent {
     };
   }
 
+  setSpeeds(speeds:SpeedSettings):void {
+    const previous=this.movementSpeed();this.speeds=speeds;
+    if(this.motionSpeed>0)this.motionSpeed*=this.movementSpeed()/previous;
+  }
+  private movementSpeed():number {
+    const mode=this.controller.mode;
+    if(mode==='chase')return this.speeds.playerSpeed*this.speeds.chaseMultiplier;
+    if(mode==='panic')return this.speeds.panicSpeed;
+    const calm=mode==='patrol'&&!this.suspicion.intrusionConfirmed&&this.suspicion.presence<AI.calmThreshold&&!this.environmentActivity;
+    return calm?this.speeds.patrolSpeed:this.speeds.searchSpeed;
+  }
   setFreeMovement(enabled:boolean):void {
     if(enabled===this.freeMovement)return;
     if(!enabled)this.guard=positionCell(this.level.grid,this.position);
@@ -194,7 +208,7 @@ export class GuardAgent {
     this.closeTask = null; this.crossingDoor = null; this.doorTask = null;
     this.environmentActivity = null;
     this.urgentTurning = true;
-    this.motionSpeed = MOVEMENT.playerWalkSpeed * MOVEMENT.chaseSpeedMultiplier;
+    this.motionSpeed = this.speeds.playerSpeed * this.speeds.chaseMultiplier;
     this.activity = this.tick < this.radioPauseUntil ? 'Pursuing visible player while radioing' : 'Pursuing visible player';
     this.facePursuit();
     if (previousMode !== 'chase') this.addLog('intel', `Guard reacquired visual contact at ${this.describe(observation.seen)}.`);
@@ -207,7 +221,7 @@ export class GuardAgent {
   }
   advanceMotion(seconds:number,blocked:ReadonlySet<Cell>,doorState:GuardEnvironmentActions['doorState']):void {
     if(!this.freeMovement)return;
-    this.facing=turnToward(this.facing,this.desiredFacing,(this.urgentTurning?AI.urgentTurnDegrees:AI.turnDegrees)*seconds*1000/RULES.tickMs);
+    this.facing=turnToward(this.facing,this.desiredFacing,(this.urgentTurning?AI.urgentTurnDegrees:AI.turnDegrees)*seconds*1000/RULES.tickMs*this.speeds.turnMultiplier);
     let budget=this.motionSpeed*seconds;
     if (budget > 0 && this.controller.mode === 'chase' && this.pursuitPosition) {
       const delta = {x:this.pursuitPosition.x-this.position.x,y:this.pursuitPosition.y-this.position.y};
@@ -546,9 +560,9 @@ export class GuardAgent {
           const entering = environment.doorState(next);
           if (entering?.open) this.crossingDoor = {id:entering.id,cell:next,entry:this.guard};
         }
-        if(this.freeMovement){this.motionTarget=next;this.motionSpeed=mode==='chase'?MOVEMENT.playerWalkSpeed*MOVEMENT.chaseSpeedMultiplier:MOVEMENT.walkSpeed/(mode==='panic'?1:moveEvery);}else{this.guard=next;this.position=cellCenter(grid,next);}
+        if(this.freeMovement){this.motionTarget=next;this.motionSpeed=this.movementSpeed();}else{this.guard=next;this.position=cellCenter(grid,next);}
       } else if(this.freeMovement&&mode==='chase'&&this.pursuitPosition){
-        this.motionSpeed=MOVEMENT.playerWalkSpeed*MOVEMENT.chaseSpeedMultiplier;
+        this.motionSpeed=this.speeds.playerSpeed*this.speeds.chaseMultiplier;
         const dx=this.pursuitPosition.x-this.position.x,dy=this.pursuitPosition.y-this.position.y,length=Math.hypot(dx,dy);
         if(length)this.desiredFacing={x:dx/length,y:dy/length};
       } else if (mode === 'search' || mode === 'panic' || mode === 'investigate') {

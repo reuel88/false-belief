@@ -263,3 +263,19 @@ Shared browser, localhost:5173, 1280×800. Restarted the local dev server, then 
 - With a wall and narrow opening, A sent its confirmation while pursuing. After the player hid, A entered search and stood still during the remaining call at tick 7. When the player reappeared, A resumed movement between two frames within tick 8, retaining its Sending indicator and “Pursuing visible player while radioing” activity. It did not wait for the radio timer to expire or spin away.
 - Continued pursuit captured the stationary player at tick 11. Radio badges, facing and the sidebar activity were visually inspected. Final diagnostics contained no console errors or failed requests.
 - No code fixes were needed. Campaign progress was unchanged; temporary preview tab closed after testing.
+
+## 2026-12-26 — live speed controls
+
+Shared T3 browser at localhost:5173, 1280×800. Used sidebar inputs, keyboard movement, paused 20 ms frame stepping, live playback, and temporary scenarios imported through the level editor. No simulation internals were modified.
+
+- Walking at 8 tiles/s moved 1.6 tiles in 10 frames; sneaking at 1.5 moved 0.3 tiles. Numeric entry committed on Enter.
+- Calm patrol at 2 moved 0.4 tiles in 10 frames; changing to 4 mid-stride moved 0.4 tiles in five frames.
+- A thrown distraction triggered investigation. Search speed 3 moved 0.3 tiles in five frames; changing to 4 moved 0.08 tiles on the next frame.
+- After collecting data and retreating behind an occluding wall, the guard entered theft panic. Panic speed 6 moved 0.12 tiles per frame.
+- Confirmed pursuit with walking 8 and chase multiplier 1.25 moved 0.4 tiles in two frames. Changing to 1.05 immediately moved 0.168 tiles on the next frame, matching the displayed 8.4 tiles/s.
+- Turning at 0.5× swept 2.045 degrees per frame; changing to 2× swept 8.182 degrees on the next frame.
+- Live overall-speed samples at 0.5×, 1× and 2× travelled 0.84, 1.64 and 3.36 tiles respectively over approximately equal 0.95-second observation windows. Wall-time samples include rendering/sampling overhead.
+- Default paused aiming held the guard stationary. With slow-motion aiming enabled, equal-duration samples at 0.25× and 0.5× travelled 0.44 and 0.96 tiles respectively.
+- Entering walking speed 99 clamped to 12, which survived Restart. Empty numeric entry restored the current value. Reset restored all nine defaults. Grid mode disabled individual free-movement controls while leaving overall speed enabled.
+- Fixed native range step rounding that made slider values disagree with precise defaults/numeric entry. Sliders now retain the exact current value; arrow keys retain each control's configured increment. Rechecked reset values and an arrow-key change from 2 to 2.05 in both inputs.
+- Visually inspected the speed panel. Final inspected diagnostics showed no console errors or failed requests. All 244 automated tests and the production build passed after the UI fix. Campaign progress was unchanged.

@@ -1,3 +1,4 @@
+import type { SpeedSettings } from '../config/speed-settings.ts';
 import type { GuardSnapshot } from '../ai/guard-agent.ts';
 import type { FixtureState, Interaction } from '../world/environment.ts';
 import type { DecoyDevice } from './decoy-devices.ts';
@@ -6,7 +7,7 @@ import type { Cell, Vector } from '../world/grid.ts';
 import type { StepRipple } from '../world/sound.ts';
 
 export type GameStatus = 'playing' | 'won' | 'caught';
-export type GameInput = Readonly<{ freeMovement?: boolean; deceptionEnabled?: boolean; decoyDelay?: number; playerPrediction?: boolean; soundThroughWalls?: boolean; footstepRange?: number; sneakRange?: number; decoyRange?: number; move?: Vector; sneak?: boolean; audibleSneaking?: boolean; gradualDetection?: boolean; radioEnabled?: boolean; decoy?: Cell; interact?: string }>;
+export type GameInput = Readonly<{ speeds?: Partial<SpeedSettings>; freeMovement?: boolean; deceptionEnabled?: boolean; decoyDelay?: number; playerPrediction?: boolean; soundThroughWalls?: boolean; footstepRange?: number; sneakRange?: number; decoyRange?: number; move?: Vector; sneak?: boolean; audibleSneaking?: boolean; gradualDetection?: boolean; radioEnabled?: boolean; decoy?: Cell; interact?: string }>;
 export type LogEntry = Readonly<{ tick: number; kind: 'intel' | 'state' | 'player'; text: string; guardId?: string }>;
 export type Snapshot = GuardSnapshot & Readonly<{
   guards: readonly (GuardSnapshot & { detection: DetectionSnapshot })[];

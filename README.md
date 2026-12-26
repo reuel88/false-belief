@@ -40,6 +40,14 @@ You are the green circle. Retrieve the blue diamond and return to the marked exi
 
 The simulation pauses if the browser loses focus. The heatmap is off by default; enable it in the debug panel to inspect guard beliefs. Turn off vision too for a less assisted stealth experience. The amber crosshair is the guard's current destination, not necessarily the most likely exact player tile.
 
+## Speed tuning
+
+Open **Speed tuning** in the gameplay sidebar. Sliders apply live; numeric inputs apply on Enter or when leaving the field. Tune player walking and sneaking, calm patrols, investigation/search, theft panic, chase speed relative to walking, and guard turning. The default chase multiplier is **1.05×**, or 5% faster than walking; the panel displays the resulting chase speed.
+
+**Overall simulation speed** changes the pace of the whole game, including radio and detection timers, in either movement mode. **Aiming slow-motion speed** multiplies that rate when slow-motion aiming is enabled; pause-to-aim stays paused. Individual movement and turning controls require free movement. Values use simulation seconds, so overall speed scales their real-time effect.
+
+Changes preserve the current run and take effect on its next frame. They survive mission restart; **Reset speeds** restores the current defaults without restarting. Recordings include movement/turning changes and reproduce them on replay. Overall and aiming rates are playback controls, so recorded simulation frames replay at normal speed. Settings are session-local and return to defaults when opening a fresh play screen.
+
 ## Guard personalities
 
 **Guard personalities** is off by default in the gameplay sidebar. All guards use Balanced behaviour while it is off. Enable it to use each guard's assigned personality and select different profiles. Switching restarts the mission; saved selections are restored when re-enabled. The toggle and selections survive a mission restart. Recordings store the effective profiles used in that run.

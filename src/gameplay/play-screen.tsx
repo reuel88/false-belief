@@ -1,3 +1,6 @@
+import { DEFAULT_SPEEDS, SPEED_CONTROLS } from '../game/config/speed-settings.ts';
+import type { SpeedSettings } from '../game/config/speed-settings.ts';
+import { SpeedControl } from './controls/speed-control.tsx';
 import { GameBoard } from '../rendering/game-board.tsx';
 import { coordFor } from '../rendering/board-geometry.ts';
 import type { Mission } from '../campaign/missions.ts';
@@ -52,6 +55,9 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
   const [personalitiesEnabled, setPersonalitiesEnabled] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [overlays, setOverlays] = useState<Record<string, boolean>>({ patrol: false, path: false, destination: true, investigationGhosts: true, lastSeen: true, sounds: true });
+  const [speeds,setSpeeds]=useState<SpeedSettings>(DEFAULT_SPEEDS);
+  const [simulationRate,setSimulationRate]=useState(1);
+  const [aimRate,setAimRate]=useState<number>(RULES.aimTimeScale);
   const [freeMovement,setFreeMovement]=useState(true);
   const movementPreference=useRef(true);
   movementPreference.current=freeMovement;
@@ -86,13 +92,13 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
     const decoy = pendingDecoy.current;
     const interact = pendingInteraction.current; pendingInteraction.current = undefined;
     pendingDecoy.current = undefined;
-    const input: GameInput = { freeMovement, deceptionEnabled, decoyDelay, playerPrediction, soundThroughWalls, ...soundRanges, ...(move ? {move} : {}), sneak: sneakControl.current.active, audibleSneaking: true, gradualDetection, radioEnabled, ...(decoy !== undefined ? {decoy} : {}), ...(interact ? {interact} : {}) };
+    const input: GameInput = { speeds, freeMovement, deceptionEnabled, decoyDelay, playerPrediction, soundThroughWalls, ...soundRanges, ...(move ? {move} : {}), sneak: sneakControl.current.active, audibleSneaking: true, gradualDetection, radioEnabled, ...(decoy !== undefined ? {decoy} : {}), ...(interact ? {interact} : {}) };
     const active = game.snapshot().status === 'playing';
     if (active) onInput?.(input);
     const next = game.step(input);
     setState(next);
     if (active) onTick?.(next,input);
-  }, [game, aimingPaused, freeMovement, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction, deceptionEnabled, decoyDelay, onInput, onTick]);
+  }, [game, speeds, aimingPaused, freeMovement, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction, deceptionEnabled, decoyDelay, onInput, onTick]);
   const restart = useCallback(() => {
     setGeneration(value => value + 1);
     pressed.current.clear();
@@ -112,13 +118,13 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
   useEffect(() => {
     if (paused || aimingPaused || state?.status !== 'playing') return;
     if (!freeMovement) {
-      const timer = window.setInterval(manualStep, RULES.tickMs / (aiming ? RULES.aimTimeScale : 1));
+      const timer = window.setInterval(manualStep, RULES.tickMs / (simulationRate * (aiming ? aimRate : 1)));
       return () => window.clearInterval(timer);
     }
     let previous = performance.now(), accumulated = 0, animation = 0;
     const animate = (now: number) => {
       // Catch up short rendering stalls in fixed physics steps, without jumping after a long suspension.
-      accumulated += Math.min(100, now-previous) * (aiming ? RULES.aimTimeScale : 1);
+      accumulated += Math.min(100, now-previous) * simulationRate * (aiming ? aimRate : 1);
       previous = now;
       while (accumulated >= MOVEMENT.frameMs) {
         manualStep();
@@ -128,7 +134,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
     };
     animation = window.requestAnimationFrame(animate);
     return () => window.cancelAnimationFrame(animation);
-  }, [manualStep, paused, aiming, aimingPaused, freeMovement, state?.status]);
+  }, [manualStep, paused, aiming, aimingPaused, freeMovement, simulationRate, aimRate, state?.status]);
   useEffect(() => {
     function down(event: KeyboardEvent) {
       const key = event.key.toLowerCase();
@@ -191,17 +197,17 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
           <div className="board-wrap"><GameBoard level={level} state={state} aiming={aiming && !ended && state.decoys > 0} heatmap={heatmap} showVision={showVision} overlays={overlays} onThrow={throwDecoy} />
             {ended && <div className="end-overlay"><div className={`end-dialog ${state.status}`}><span className="eyebrow">MISSION {state.status === 'won' ? 'COMPLETE' : 'FAILED'}</span><h2>{state.status === 'won' ? 'Extraction successful.' : 'You were caught.'}</h2><p>{state.status === 'won' ? 'The data is secure. You made it back to extraction.' : 'Break line of sight, sneak, or send the guard after a decoy.'}</p>{mission && summary && <div className="mission-debrief"><p>{summary.ticks} ticks · {summary.sneakSteps} quiet steps · {summary.decoysUsed} distractions used</p><p>{summary.confirmed ? 'An intruder was confirmed.' : 'No guard confirmed an intruder.'}</p>{state.status === 'won' && <p>{challengeComplete(mission,summary) ? 'Optional challenge earned.' : 'Mission complete. Optional challenge remains available.'}</p>}</div>}<div className="debrief-actions">{state.status==='won'&&onNextMission&&<button className="primary" onClick={onNextMission}>Next mission</button>}<button onClick={restart}>{state.status==='won'?'Play again':'Try again'} <kbd>R</kbd></button>{onMissions&&<button onClick={onMissions}>Mission select</button>}{onReview&&<button onClick={onReview}>Review this run</button>}</div></div></div>}
           </div>
-          <div className="throw-guide"><button aria-pressed={aiming && !ended} disabled={ended || state.decoys === 0} onClick={() => { if (pendingDecoy.current === undefined) setAiming(value => !value); }}>{aiming && !ended ? 'Cancel aim' : 'Aim distraction'} <kbd>Q</kbd></button><span>{aiming && !ended ? (paused ? 'PAUSED · Click a green outlined tile to queue a throw. Esc cancels.' : aimingPaused ? 'AIMING · Time paused. Click a green outlined tile to throw and resume. Esc cancels.' : `AIMING · ${RULES.aimTimeScale * 100}% speed. Click a green outlined tile to throw. Esc cancels.`) : `Aim to ${slowMotionAiming ? 'slow' : 'pause'} time and choose a landing tile. ${decoyDelay ? `Next throw sounds after ${decoyDelay} ticks.` : 'Next throw sounds immediately.'}`}</span></div>
+          <div className="throw-guide"><button aria-pressed={aiming && !ended} disabled={ended || state.decoys === 0} onClick={() => { if (pendingDecoy.current === undefined) setAiming(value => !value); }}>{aiming && !ended ? 'Cancel aim' : 'Aim distraction'} <kbd>Q</kbd></button><span>{aiming && !ended ? (paused ? 'PAUSED · Click a green outlined tile to queue a throw. Esc cancels.' : aimingPaused ? 'AIMING · Time paused. Click a green outlined tile to throw and resume. Esc cancels.' : `AIMING · ${Math.round(aimRate * 100)}% speed. Click a green outlined tile to throw. Esc cancels.`) : `Aim to ${slowMotionAiming ? 'slow' : 'pause'} time and choose a landing tile. ${decoyDelay ? `Next throw sounds after ${decoyDelay} ticks.` : 'Next throw sounds immediately.'}`}</span></div>
           <div className="throw-guide" aria-label="Nearby environmental interactions">
             <span><kbd>E</kbd> Interact · {state.interactions.length ? 'Nearby:' : 'Stand beside a lamp, supply case, or door.'}</span>
             {state.interactions.map((item,i) => <button key={item.id} disabled={ended} onClick={() => queueInteraction(item.id)}>{item.label}{i === 0 && <> <kbd>E</kbd></>}</button>)}
           </div>
           <div className="legend">{aiming && !ended && <span><i className="throw-symbol" /> Can throw here</span>}<span><i className="player-symbol" /> You</span><span><i className="guard-symbol" /> Guard</span><span><i className="goal-symbol" /> Data</span><span><i className="exit-symbol" /> Exit</span><span><i className="vision-symbol" /> Vision · red wave = identifying · solid dark red = confirmed</span><span>Brown squares: doors · E to open / close</span><span>Gold ripple: footsteps · faint dashed ripple: silent step</span><span>Guard: ? heard / clue · ! spotted · !! theft discovered</span><span><i className="target-symbol" /> Guard target</span><span><i className="ghost-symbol" /> Ghost: investigation destination</span></div>
-          <div className="controls"><div><span className="label">MOVE</span><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows</span></div><div><span className="label">SNEAK</span><span>{sneakMode === 'toggle' ? 'Tap' : 'Hold'} <kbd>Shift</kbd> · half speed · {soundRanges.sneakRange > 0 ? `${soundRanges.sneakRange}-tile sound` : 'silent'}</span></div><div><span className="label">DISTRACT</span><span><kbd>Q</kbd> to aim, then click · {RULES.throwRange} tile range</span></div></div>
-          <div className="message" role="status"><strong>{(ended ? state.sneaking : sneaking) ? (soundRanges.sneakRange > 0 ? `SNEAKING · Footsteps carry ${soundRanges.sneakRange} tiles` : "SNEAKING · Silent footsteps") : `WALKING · Footsteps carry ${soundRanges.footstepRange} tiles`}</strong> · {paused && !ended ? 'PAUSED · Hold a direction and press N to advance. ' : aiming && !ended ? `AIMING · ${aimingPaused ? 'Time paused' : `${RULES.aimTimeScale * 100}% speed`}. Click to throw or Esc to cancel. ` : ''}{message}</div>
+          <div className="controls"><div><span className="label">MOVE</span><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows</span></div><div><span className="label">SNEAK</span><span>{sneakMode === 'toggle' ? 'Tap' : 'Hold'} <kbd>Shift</kbd> · {freeMovement ? `${speeds.sneakSpeed} tiles/s` : 'half speed'} · {soundRanges.sneakRange > 0 ? `${soundRanges.sneakRange}-tile sound` : 'silent'}</span></div><div><span className="label">DISTRACT</span><span><kbd>Q</kbd> to aim, then click · {RULES.throwRange} tile range</span></div></div>
+          <div className="message" role="status"><strong>{(ended ? state.sneaking : sneaking) ? (soundRanges.sneakRange > 0 ? `SNEAKING · Footsteps carry ${soundRanges.sneakRange} tiles` : "SNEAKING · Silent footsteps") : `WALKING · Footsteps carry ${soundRanges.footstepRange} tiles`}</strong> · {paused && !ended ? 'PAUSED · Hold a direction and press N to advance. ' : aiming && !ended ? `AIMING · ${aimingPaused ? 'Time paused' : `${Math.round(aimRate * 100)}% speed`}. Click to throw or Esc to cancel. ` : ''}{message}</div>
         </section>
         <aside className="debug-panel" aria-label="Bayesian guard debug information">
-          <div className="section-title"><h2>Guard {state.id} intelligence</h2><span className="live-dot">{ended ? 'ENDED' : paused ? 'PAUSED' : aiming ? (aimingPaused ? 'AIMING · PAUSED' : `AIMING · ${RULES.aimTimeScale * 100}%`) : 'LIVE'}</span></div>
+          <div className="section-title"><h2>Guard {state.id} intelligence</h2><span className="live-dot">{ended ? 'ENDED' : paused ? 'PAUSED' : aiming ? (aimingPaused ? 'AIMING · PAUSED' : `AIMING · ${Math.round(aimRate * 100)}%`) : 'LIVE'}</span></div>
           <div className="debug-section"><label className="label" htmlFor="guard-select">INSPECT GUARD</label>
             <select id="guard-select" value={selectedGuard} onChange={event => setSelectedGuard(event.target.value)}>
               {state.guards.map(guard => <option key={guard.id} value={guard.id}>{guard.name} · {guard.mode}</option>)}
@@ -229,9 +235,22 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
             <p>Throw a timed distraction, then leave before it sounds. Gold squares count down; grey squares are spent devices. Guards can recognise spent devices within two visible tiles. Timers use simulation ticks and stop while paused.</p>
             <div className="label">GAMEPLAY EXPERIMENT</div>
             <label className="toggle vision"><input type="checkbox" checked={slowMotionAiming} onChange={event=>setSlowMotionAiming(event.target.checked)} /> Slow motion while aiming</label>
-            <p>{slowMotionAiming ? `Aiming runs at ${RULES.aimTimeScale * 100}% speed.` : 'Aiming pauses time so you can choose your distraction.'} Throw or cancel to resume. A manual pause stays paused. This choice is kept on restart.</p>
+            <p>{slowMotionAiming ? `Aiming runs at ${Math.round(aimRate * 100)}% speed.` : 'Aiming pauses time so you can choose your distraction.'} Throw or cancel to resume. A manual pause stays paused. This choice is kept on restart.</p>
             <label className="toggle vision"><input type="checkbox" checked={freeMovement} onChange={event=>setFreeMovement(event.target.checked)} /> Free movement</label>
             <p>{freeMovement?'Smooth movement with diagonal controls and wall sliding.':'Original tile-by-tile movement.'} Applies on the next step. Switching snaps actors to tile centres; the mission continues. Your choice is kept on restart.</p>
+            <details className="speed-tuning" open>
+              <summary>Speed tuning</summary>
+              <p>Drag sliders for live changes, or enter a number and press Enter. Values are kept on restart. Overall speed affects movement and all timers; movement values below are per simulation second.</p>
+              <SpeedControl label="Overall simulation speed" value={simulationRate} min={.25} max={2} step={.05} unit="×" onChange={setSimulationRate}/>
+              <SpeedControl label="Aiming slow-motion speed" value={aimRate} min={.05} max={1} step={.05} unit="× overall speed" onChange={setAimRate}/>
+              <p>Aiming speed applies when Slow motion while aiming is enabled. Paused aiming remains paused.</p>
+              <fieldset disabled={!freeMovement}><legend>Free movement speeds</legend>
+                {(Object.keys(SPEED_CONTROLS) as (keyof SpeedSettings)[]).map(key=><SpeedControl key={key} {...SPEED_CONTROLS[key]} value={speeds[key]} onChange={value=>setSpeeds(previous=>({...previous,[key]:value}))}/>)}
+              </fieldset>
+              {!freeMovement&&<p>Enable Free movement to adjust individual movement and turning speeds.</p>}
+              <p>Chase speed: <strong>{(speeds.playerSpeed*speeds.chaseMultiplier).toFixed(2)} tiles/s</strong> ({Math.round((speeds.chaseMultiplier-1)*100)}% relative to walking). Default 1.05× is 5% faster.</p>
+              <button onClick={()=>{setSpeeds(DEFAULT_SPEEDS);setSimulationRate(1);setAimRate(RULES.aimTimeScale);}}>Reset speeds</button>
+            </details>
             <label className="toggle vision"><input type="checkbox" checked={radioEnabled} onChange={e => setRadioEnabled(e.target.checked)} /> Guard radio communication</label>
             <p>This guard calls “Possible intruder” at {Math.round(state.personality.policy.radioThreshold * 100)}% suspicion, then calls again on confirmation. Ordinary noises stay local. {freeMovement ? 'Without visual contact, calls stop' : 'Calls stop'} the sender and receiver for {AI.radioPauseTicks} ticks (about {(AI.radioPauseTicks * RULES.tickMs / 1000).toFixed(1)} seconds at normal speed). {freeMovement ? 'Guards who can see you keep pursuing while radioing.' : 'Enable free movement for pursuit during radio calls.'} Reports arrive after {AI.radioDelayTicks} ticks. Trusted sightings alert teammates, but only direct sight starts a chase. Turning radio off clears queued messages and room claims on the next tick; learned information remains.</p>
             <p aria-live="polite">{state.radioMessage}{state.radioTick !== null ? ` · received tick ${state.radioTick}` : ''}</p>
