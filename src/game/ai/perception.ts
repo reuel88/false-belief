@@ -27,7 +27,7 @@ export type Observation = Readonly<{
 /** The only layer that reads ground truth to produce guard observations. */
 export function perceive(grid: Grid, guard: Cell, facing: Vector, player: Cell, sounds: readonly Sound[], random: () => number, tick = 0, objective?: Readonly<{ cell: Cell; missing: boolean; discovered: boolean }>, dark: ReadonlySet<Cell> = new Set(), blocked: ReadonlySet<Cell> = new Set(), throughWalls = false, positions?: {guard:Vector;player:Vector}): Observation {
   const visible = positions?visibleFromPoint(grid,positions.guard,facing,RULES.visionRange,blocked,dark):visibleInLight(grid, guard, facing, RULES.visionRange, dark, blocked);
-  const seen=positions?(!dark.has(player)||pointDistance(positions.guard,positions.player)<=2)&&seesPoint(grid,positions.guard,facing,positions.player,RULES.visionRange,blocked):visible.has(player);
+  const seen=positions?seesPoint(grid,positions.guard,facing,positions.player,RULES.visionRange,blocked):visible.has(player);
   const distance = soundDistances(grid, guard, throughWalls);
   // Prefer the loudest audible event this tick; don't treat simultaneous noise as independent.
   const hearingDistance=(sound:Sound)=>positions&&throughWalls?pointDistance(positions.guard,sound.position??cellCenter(grid,sound.source)):distance[sound.source];

@@ -62,7 +62,7 @@ export const MISSIONS:readonly Mission[]=[
     challenge:'diversion',challengeLabel:'Extract after a guard hears a distraction',scenario:second},
   {id:'after-hours',title:'After hours',subtitle:'Leave a trace worth following',focus:'Lights, doors, and maintenance',
     briefing:'Two guards cover the offices and vault. Switchable lamps create concealment, but guards can notice a failure and come to repair it. Use doors and the service corridors to reach the vault and escape.',
-    hint:'Press E or use a nearby-action button to interact. Darkness conceals you beyond two tiles. Guards repair lights they notice; close a door to break sight, and move before the repair is finished.',
+    hint:'Press E or use a nearby-action button to interact. Darkness slows identification but does not shorten vision range. Guards repair lights they notice; close a door to break sight, and move before the repair is finished.',
     challenge:'environment',challengeLabel:'Extract after a guard discovers a changed light, door, or case',scenario:third},
   {id:'false-belief',title:'False belief',subtitle:'Put it all together',focus:'Two guards, radio reports, and a tense extraction',
     briefing:'The full facility is watched by a methodical patrol and an impulsive guard. Steal the data from the northeast room, then return to extraction. Once the theft is discovered, the search will not stop.',

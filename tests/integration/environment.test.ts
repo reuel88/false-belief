@@ -46,12 +46,12 @@ test('each guard discovers a persistent clue once, only in view, with shared pro
   assert.notEqual(world.discover('A',new Set([at(5,4)]))[0].id,a[0].id);
 });
 
-test('darkness conceals distant players and removes negative evidence but preserves close sight',()=>{
+test('darkness preserves full geometric sight range',()=>{
   const world=new Environment(grid,fixtures);world.interact('lamp',at(5,2));
   const dark=world.darkCells();
   const distant=perceive(grid,at(1,1),{x:1,y:0},at(5,1),[],seededRandom(1),1,undefined,dark);
-  assert.equal(distant.seen,null);assert.equal(distant.visible.has(at(5,1)),false);
-  for(const e of distant.evidence)if(e.type==='empty')assert.equal(e.cells.has(at(5,1)),false);
+  assert.equal(distant.seen,at(5,1));assert.equal(distant.visible.has(at(5,1)),true);
+
   const close=perceive(grid,at(3,1),{x:1,y:0},at(5,1),[],seededRandom(1),2,undefined,dark);
   assert.equal(close.seen,at(5,1));
   world.interact('lamp',at(5,2));assert.equal(world.darkCells().has(at(5,1)),false);

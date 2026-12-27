@@ -116,11 +116,7 @@ export class Environment {
   }
 }
 
-/** Darkness limits identification and empty-floor evidence, not inspection of fixed landmarks. */
-export function visibleInLight(grid: Grid, origin: Cell, facing: Vector, range: number, dark: ReadonlySet<Cell>, blocked: ReadonlySet<Cell> = new Set()): Set<Cell> {
-  const from = grid.point(origin);
-  return new Set([...grid.visibleFrom(origin,facing,range,blocked)].filter(cell => {
-    const to = grid.point(cell);
-    return !dark.has(cell) || Math.hypot(to.x-from.x,to.y-from.y) <= 2;
-  }));
+/** Illumination changes acquisition speed, never the geometric field of view. */
+export function visibleInLight(grid: Grid, origin: Cell, facing: Vector, range: number, _dark: ReadonlySet<Cell>, blocked: ReadonlySet<Cell> = new Set()): Set<Cell> {
+  return grid.visibleFrom(origin,facing,range,blocked);
 }

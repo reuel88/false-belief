@@ -154,11 +154,21 @@ test('game keeps confirmation per guard across experiment toggles and clears it 
   } finally {game.dispose();fresh.dispose();}
 });
 
-test('dim illumination slows acquisition without giving confirmed guards vision through darkness',()=>{
+test('dim illumination slows acquisition while confirmed guards instantly reacquire in darkness',()=>{
   const bright=new VisualDetection(),dim=new VisualDetection();
   bright.update(grid,guard,raw(at(6,1),1),1,true,false,1);
   dim.update(grid,guard,raw(at(6,1),1),1,true,false,.2);
   assert.ok(dim.snapshot().radius<bright.snapshot().radius);
   const dark=perceive(grid,guard,{x:1,y:0},at(6,1),[],seededRandom(1),2,undefined,new Set(grid.walkable));
-  assert.equal(bright.update(grid,guard,dark,2,true,true,0).seen,null);
+  assert.equal(bright.update(grid,guard,dark,2,true,true,0).seen,at(6,1));
+});
+
+
+test('complete darkness still identifies a distant player after sufficient exposure',()=>{
+  const detector=new VisualDetection();
+  let observation=raw(at(6,1),1);
+  for(let tick=1;tick<=20;tick++) {
+    observation=detector.update(grid,guard,raw(at(6,1),tick),tick,true,false,0);
+    assert.equal(observation.seen,tick===20?at(6,1):null);
+  }
 });

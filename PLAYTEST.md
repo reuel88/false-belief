@@ -302,3 +302,13 @@ Browser-tested temporary editor scenarios with two overlapping lamps and a divid
 - Closed doors excluded floor beyond the doorway from the light clip. Opening the door included it; closing it excluded it again. Solid walls remained opaque.
 - Switching the lamp off removed its gameplay gradient and returned the floor to the dark base. Visually checked the off state.
 - No console errors or failed requests in final diagnostics. Production build and diff check passed. Preview tab and temporary server closed after testing; campaign progress unchanged.
+
+## 2026-12-28 — full-range cones in darkness
+
+Shared T3 browser with temporary scenarios imported through the editor, real light controls, keyboard movement and paused frame stepping.
+
+- At four-tile separation, bright and completely dark scenarios rendered identical cone polygons. Bright light produced chase by tick four; darkness was still investigating at tick four and confirmed by tick sixteen.
+- Grid mode also investigated at tick four in darkness versus chasing in full brightness.
+- After confirmation, switching off the lamp preserved pursuit. Moving behind a dividing wall changed chase to investigation; returning resumed chase on the first movement frame. Continued pursuit captured the player. The confirmed cone remained solid dark red in the unlit room.
+- A closed door across the only opening prevented detection through sixteen ticks; the guard remained on patrol.
+- Final inspected browser diagnostics showed no console errors or failed requests. No implementation fixes were needed. Campaign progress was unchanged. Temporary browser tab and development server closed afterward.

@@ -67,12 +67,8 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
         return <g key={agent.id} pointerEvents="none">
           <defs>
             <clipPath id={`cone-${agent.id}`}><polygon points={shape}/></clipPath>
-            <clipPath id={`light-${agent.id}`}>
-              <circle cx={agent.position.x*tile} cy={agent.position.y*tile} r={2*tile}/>
-              {grid.walkable.filter(c=>!state.darkCells.has(c)).map(c=>{const p=grid.point(c);return <rect key={c} x={p.x*tile} y={p.y*tile} width={tile} height={tile}/>;})}
-            </clipPath>
           </defs>
-          <g clipPath={`url(#light-${agent.id})`}>
+          <g>
             <polygon points={shape} fill={agent.intrusionConfirmed?'#b51927':'#e86665'} fillOpacity={agent.intrusionConfirmed?.5:.14} stroke="#ed7977" strokeOpacity=".3" strokeWidth=".6"/>
             {!agent.intrusionConfirmed&&agent.detection.radius>0&&<circle cx={agent.position.x*tile} cy={agent.position.y*tile} r={agent.detection.radius*tile} clipPath={`url(#cone-${agent.id})`} fill="#b51927" fillOpacity=".4" stroke="#ff5262" strokeWidth="1.5"/>}
           </g>

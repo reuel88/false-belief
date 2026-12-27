@@ -70,11 +70,12 @@ const lamp={id:'lamp',name:'test lamp',kind:'light' as const,cell:cell(5,2),radi
 const lightLevel:Level={grid:room,fixtures:[lamp],spawn:cell(5,3),exit:cell(1,1),objective:cell(7,1),guardSpawn:cell(1,2),guardFacing:{x:1,y:0},patrol:[cell(2,2)]};
 
 test('guard approaches a disabled light, inspects it for three ticks and restores illumination',()=>{
-  const game=new Game(createGuardController(),lightLevel);
+  const game=new Game(createGuardController(),{...lightLevel,grid:new Grid(["#########","#.......#","#.......#","#...#...#","#########"])});
   try {
     let state=game.step({interact:'lamp'});
     assert.equal(state.fixtures[0].changed,true);
-    state=game.step({move:{x:1,y:0},sneak:true,audibleSneaking:false});
+    // Keep the maintenance fixture out of player sight; darkness now only delays detection.
+    game.applyTimelineEdit({player:cell(1,1)});
     const inspection:string[]=[];
     for(let tick=0;tick<20&&state.fixtures[0].changed;tick++) {
       state=game.step();
