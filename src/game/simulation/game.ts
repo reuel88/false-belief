@@ -92,7 +92,7 @@ export class Game {
       const guard = agent.snapshot();
       return { ...guard, visible: this.freeMovement ? visibleFromPoint(this.level.grid,guard.position,guard.facing,RULES.visionRange,closedDoors,darkCells) : visibleInLight(this.level.grid,guard.guard,guard.facing,RULES.visionRange,darkCells,closedDoors), detection: this.detection.get(agent.id)!.snapshot() };
     });
-    return { ...guards[0], guards, decoyRipples:this.decoyRipples.map(r=>({...r})), decoyDevices:this.decoyDevices.snapshot(), fixtures: this.environment.snapshot(), interactions: this.environment.interactions(this.player), darkCells, closedDoors, radioPending: this.radio.pending, tick: this.tick, frame:this.frame,elapsedMs:this.elapsedMs,freeMovement:this.freeMovement,playerPosition:{...this.playerPosition}, status: this.status, player: this.player,
+    return { ...guards[0], guards, decoyRipples:this.decoyRipples.map(r=>({...r})), decoyDevices:this.decoyDevices.snapshot(), fixtures: this.environment.snapshot(), interactions: this.environment.interactions(this.player), illumination:this.environment.illumination(), darkCells, closedDoors, radioPending: this.radio.pending, tick: this.tick, frame:this.frame,elapsedMs:this.elapsedMs,freeMovement:this.freeMovement,playerPosition:{...this.playerPosition}, status: this.status, player: this.player,
       sneaking: this.sneaking, hasObjective: this.hasObjective, decoys: this.decoys,
       throwTargets: this.level.grid.walkable.filter(cell => this.canThrow(cell) === null),
       steps: this.steps.map(step => ({...step})), lastNoise: this.lastNoise ? {...this.lastNoise} : null,
@@ -228,7 +228,7 @@ export class Game {
         { cell: this.level.objective, missing: this.hasObjective, discovered: guard.theftKnown }, darkCells, closedDoors, input.soundThroughWalls ?? false, this.freeMovement?{guard:guard.position,player:this.playerPosition}:undefined);
       const clues = [...this.environment.discover(agent.id,this.freeMovement?visibleFromPoint(grid,guard.position,guard.facing,RULES.visionRange,closedDoors):grid.visibleFrom(guard.guard,guard.facing,RULES.visionRange,closedDoors),this.tick), ...(input.deceptionEnabled ? this.decoyDevices.discover(agent.id,grid,guard.guard,raw.visible) : [])];
       const observed = { ...raw, evidence: [...raw.evidence,...clues.map(clue => ({...clue,type:'environment' as const,tick:this.tick,sensor:'guard-vision' as const}))] };
-      return this.detection.get(agent.id)!.update(grid, guard.guard, observed, this.tick, input.gradualDetection ?? true, guard.intrusionConfirmed);
+      return this.detection.get(agent.id)!.update(grid, guard.guard, observed, this.tick, input.gradualDetection ?? true, guard.intrusionConfirmed, this.environment.illumination()[this.player]);
     });
     const radioEnabled = input.radioEnabled ?? true;
     if (!radioEnabled) { this.radio.clear(); this.agents.forEach(agent => agent.clearRadio()); }

@@ -71,7 +71,7 @@ test('discovered theft causes panic, chase has priority, and losing sight return
 });
 
 test('collecting unseen data does not alert guard; later inspection does', () => {
-  const level: Level={grid,spawn:at(2,3),exit:at(1,3),objective:at(3,3),guardSpawn:at(5,1),guardFacing:{x:1,y:0},patrol:[at(4,2),at(3,3)]};
+  const level: Level={grid,fixtures:[{id:"light",name:"Test light",kind:"light",cell:at(1,3),radius:6}],spawn:at(2,3),exit:at(1,3),objective:at(3,3),guardSpawn:at(5,1),guardFacing:{x:1,y:0},patrol:[at(4,2),at(3,3)]};
   const game=new Game(createGuardController(),level);
   try {
     game.step();

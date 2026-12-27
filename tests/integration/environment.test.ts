@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Environment, visibleInLight } from '../../src/game/world/environment.ts';
+import { Environment, visibleInLight, lightCoverage } from '../../src/game/world/environment.ts';
 import type { Fixture } from '../../src/game/world/environment.ts';
 import { Grid } from '../../src/game/world/grid.ts';
 import { perceive, seededRandom } from '../../src/game/ai/perception.ts';
@@ -54,7 +54,7 @@ test('darkness conceals distant players and removes negative evidence but preser
   for(const e of distant.evidence)if(e.type==='empty')assert.equal(e.cells.has(at(5,1)),false);
   const close=perceive(grid,at(3,1),{x:1,y:0},at(5,1),[],seededRandom(1),2,undefined,dark);
   assert.equal(close.seen,at(5,1));
-  world.interact('lamp',at(5,2));assert.equal(world.darkCells().size,0);
+  world.interact('lamp',at(5,2));assert.equal(world.darkCells().has(at(5,1)),false);
   assert.equal(visibleInLight(grid,at(1,1),{x:1,y:0},6,world.darkCells()).has(at(5,1)),true);
 });
 
@@ -63,7 +63,7 @@ test('walls block environmental discovery and overlapping lit lamps keep an area
   const world=new Environment(walled,[{id:'lamp',name:'lamp',kind:'light',cell:walled.cell(6,1),radius:6}]);
   world.interact('lamp',walled.cell(6,2));
   assert.equal(world.discover('A',walled.visibleFrom(walled.cell(2,1),{x:1,y:0},6)).length,0);
-  assert.equal(world.darkCells().has(walled.cell(2,1)),false);
+  assert.equal(world.darkCells().has(walled.cell(2,1)),true);
   const overlap=new Environment(grid,[fixtures[0],{id:'second',name:'second',kind:'light',cell:at(6,1),radius:3}]);
   overlap.interact('lamp',at(5,2));assert.equal(overlap.darkCells().has(at(5,1)),false);
 });
@@ -147,6 +147,45 @@ test('default mission remains completable with a disabled lamp left as persisten
     }
     assert.equal(state.status,'won');assert.equal(state.tick,116);
     assert.equal(state.fixtures.find(f=>f.id==='west-light')?.changed,true);
-    assert.ok(state.log.some(e=>e.text.includes('Discovered disabled light')));
+    // Discovery is covered by the maintenance tests; this route can now stay hidden in unlit corridors.
+    assert.ok(state.darkCells.has(state.fixtures.find(f=>f.id==='west-light')!.cell));
   } finally {game.dispose();}
+});
+
+
+test('rendered lamp coverage agrees with darkness and is blocked by closed doors',()=>{
+  const corridor=new Grid(['#########','#.......#','#########']);
+  const lamp:Extract<Fixture,{kind:'light'}>={id:'lamp',name:'Lamp',kind:'light',cell:corridor.cell(2,1),radius:4};
+  const door:Fixture={id:'door',name:'Door',kind:'door',cell:corridor.cell(4,1)};
+  const world=new Environment(corridor,[lamp,door]);
+  const closed=lightCoverage(corridor,lamp,world.closedDoors());
+  assert.ok(closed.includes(corridor.cell(3,1)));
+  assert.ok(!closed.includes(corridor.cell(5,1)));
+  world.interact('lamp',lamp.cell);
+  assert.equal(world.darkCells().size,corridor.walkable.length);
+  world.interact('door',corridor.cell(3,1));
+  const open=lightCoverage(corridor,lamp,world.closedDoors());
+  assert.ok(open.includes(corridor.cell(6,1)));
+  assert.ok(!open.includes(corridor.cell(7,1)));
+  assert.equal(world.darkCells().size,corridor.walkable.length);
+  world.interact("lamp",lamp.cell);
+  assert.ok(world.illumination()[corridor.cell(3,1)]>world.illumination()[corridor.cell(5,1)]);
+  assert.equal(world.illumination()[corridor.cell(7,1)],0);
+});
+
+test('illumination needs active lamps, fades with distance and adds overlapping sources',()=>{
+  const emptyWorld=new Environment(grid);
+  assert.equal(emptyWorld.darkCells().size,grid.walkable.length);
+  const lamp:Fixture={id:'one',name:'One',kind:'light',cell:at(3,2),radius:3};
+  const one=new Environment(grid,[lamp]);
+  const brightness=one.illumination();
+  assert.equal(brightness[at(3,2)],1);
+  assert.ok(brightness[at(4,2)]>brightness[at(5,2)]);
+  assert.equal(brightness[at(7,2)],0);
+  const two=new Environment(grid,[lamp,{...lamp,id:'two',cell:at(6,2)}]);
+  assert.ok(two.illumination()[at(5,2)]>brightness[at(5,2)]);
+  two.interact('one',at(3,2));
+  assert.ok(two.illumination()[at(5,2)]>0);
+  two.interact('two',at(6,2));
+  assert.equal(two.darkCells().size,grid.walkable.length);
 });

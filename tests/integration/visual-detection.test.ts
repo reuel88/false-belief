@@ -62,7 +62,7 @@ test('walls block detection and disabling the experiment restores instant sight'
   assert.equal(detector.update(grid,guard,raw(at(6,1),12),12,true).seen,null);
 });
 
-const level:Level={grid,spawn:at(5,1),exit:at(5,1),objective:at(7,3),guardSpawn:guard,guardFacing:{x:1,y:0},patrol:[at(7,1)]};
+const level:Level={grid,fixtures:grid.walkable.map(cell=>({id:`light-${cell}`,name:"Test light",kind:"light",cell,radius:1})),spawn:at(5,1),exit:at(5,1),objective:at(7,3),guardSpawn:guard,guardFacing:{x:1,y:0},patrol:[at(7,1)]};
 test('default game investigates glimpses, confirms only after the wave reaches the player, and resets on restart',()=>{
   const game=new Game(createGuardController(),level),fresh=new Game(createGuardController(),level);
   try {
@@ -152,4 +152,13 @@ test('game keeps confirmation per guard across experiment toggles and clears it 
     assert.equal(fresh.step().guards[0].detection.acquiring,true);
     assert.equal(fresh.snapshot().guards[0].intrusionConfirmed,false);
   } finally {game.dispose();fresh.dispose();}
+});
+
+test('dim illumination slows acquisition without giving confirmed guards vision through darkness',()=>{
+  const bright=new VisualDetection(),dim=new VisualDetection();
+  bright.update(grid,guard,raw(at(6,1),1),1,true,false,1);
+  dim.update(grid,guard,raw(at(6,1),1),1,true,false,.2);
+  assert.ok(dim.snapshot().radius<bright.snapshot().radius);
+  const dark=perceive(grid,guard,{x:1,y:0},at(6,1),[],seededRandom(1),2,undefined,new Set(grid.walkable));
+  assert.equal(bright.update(grid,guard,dark,2,true,true,0).seen,null);
 });

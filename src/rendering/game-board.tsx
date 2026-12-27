@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { Level } from '../game/world/level.ts';
 import type { Cell } from '../game/world/grid.ts';
 import type { Snapshot } from '../game/simulation/snapshot.ts';
+import { lightCoverage } from '../game/world/environment.ts';
 import { audibleTiles, STEP_RIPPLE_TICKS } from '../game/world/sound.ts';
 import { visionShape } from './vision-shape.ts';
 import { RULES } from '../game/config/game-config.ts';
@@ -11,6 +12,8 @@ const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 
 export function GameBoard({ level, state, aiming, heatmap, showVision, overlays, onThrow, children, label }: { children?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
   const { grid } = level;
+  const lightingId = useId().replace(/:/g, "");
+  const floorId = `${lightingId}-floor`;
   const center = centerFor(grid), coord = coordFor(grid);
   const player = {x:state.playerPosition.x*tile,y:state.playerPosition.y*tile};
   const investigations = new Map<Cell, string[]>();
@@ -25,18 +28,39 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
   return (
     <svg className="board" viewBox={`0 0 ${grid.width * tile} ${grid.height * tile}`} aria-label={label ?? "Stealth level. Green circle is player, red triangle is guard. Press Q to aim, then click a highlighted tile to throw a decoy."}>
       <defs>
-        <pattern id="floor" width={tile} height={tile} patternUnits="userSpaceOnUse">
-          <rect width={tile} height={tile} fill="#172126" />
-          <path d={`M ${tile} 0 H 0 V ${tile}`} fill="none" stroke="#27343a" strokeWidth="0.8" />
+        <pattern id={floorId} width={tile} height={tile} patternUnits="userSpaceOnUse">
+          <rect width={tile} height={tile} fill="#0c1318" />
+          <path d={`M ${tile} 0 H 0 V ${tile}`} fill="none" stroke="#1b282e" strokeWidth="0.8" />
         </pattern>
       </defs>
-      <rect width="100%" height="100%" fill="url(#floor)" />
+      <rect width="100%" height="100%" fill={`url(#${floorId})`} />
+      <g pointerEvents="none" aria-label="Floor lighting">
+        {state.fixtures.map((light,index)=>{
+          if(light.kind!=='light'||light.changed)return null;
+          const p=center(light.cell), id=`${lightingId}-lamp-${index}`;
+          return <g key={light.id} aria-label={`${light.name} illuminated floor`}>
+            <defs>
+              <radialGradient id={id}>
+                <stop offset="0" stopColor="#ffe5aa" stopOpacity=".42" />
+                <stop offset="1" stopColor="#ffe5aa" stopOpacity="0" />
+              </radialGradient>
+              <clipPath id={`${id}-coverage`}>
+                {lightCoverage(grid,{...light,radius:light.radius+.5+Math.SQRT1_2},state.closedDoors).map(cell=>{
+                  const point=grid.point(cell);
+                  return <rect key={cell} x={point.x*tile} y={point.y*tile} width={tile} height={tile} />;
+                })}
+              </clipPath>
+            </defs>
+            <circle cx={p.x} cy={p.y} r={(light.radius+.5)*tile} fill={`url(#${id})`} clipPath={`url(#${id}-coverage)`} />
+          </g>;
+        })}
+      </g>
       {grid.walkable.map(cell => {
         const { x, y } = grid.point(cell);
         const relative = Math.max(0, (state.belief[cell] - baseline) / Math.max(maximum - baseline, 1e-10));
         return <rect key={cell} className={`floor-tile${(aiming && state.throwTargets.includes(cell)) ? ' throw-target' : ''}`} x={x * tile + 1} y={y * tile + 1} width={tile - 2} height={tile - 2}
           fill="#f59d52" fillOpacity={heatmap ? 0.65 * Math.pow(relative, 0.85) : 0}
-          stroke={(aiming && state.throwTargets.includes(cell)) ? "#52e0aa" : "none"} strokeOpacity=".4" onClick={() => onThrow(cell)}><title>{(aiming && state.throwTargets.includes(cell)) ? "Click to throw a distraction here (uses 1 decoy)" : (aiming ? "Cannot throw here" : "Press Q to aim a distraction")} · Tile ({x}, {y}) · Belief {percent(state.belief[cell])}</title></rect>;
+          stroke={(aiming && state.throwTargets.includes(cell)) ? "#52e0aa" : "none"} strokeOpacity=".4" onClick={() => onThrow(cell)}><title>{(aiming && state.throwTargets.includes(cell)) ? "Click to throw a distraction here (uses 1 decoy)" : (aiming ? "Cannot throw here" : "Press Q to aim a distraction")} · Tile ({x}, {y}) · Light {Math.round(state.illumination[cell]*100)}% · Belief {percent(state.belief[cell])}</title></rect>;
       })}
       {showVision && state.freeMovement && state.guards.map(agent=>{
         const shape=visionShape(grid,agent.position,agent.facing,RULES.visionRange,state.closedDoors);
@@ -67,7 +91,6 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
           <circle cx={origin.x} cy={origin.y} r={detection.radius * tile} clipPath={`url(#detect-${agent.id})`} fill="#b51927" fillOpacity=".4" stroke="#ff5262" strokeWidth="1.5" />
         </g>;
       })}
-      <g pointerEvents="none">{[...state.darkCells].map(cell => { const p=grid.point(cell); return <rect key={cell} x={p.x*tile} y={p.y*tile} width={tile} height={tile} fill="#03070d" fillOpacity=".55" />; })}</g>
       {Array.from(grid.walls).map(cell => { const { x, y } = grid.point(cell); return <rect key={cell} x={x * tile} y={y * tile} width={tile} height={tile} fill="#35454b" stroke="#44565b" strokeWidth=".7" />; })}
       <g pointerEvents="none">{state.fixtures.map(f => {
         const p=center(f.position), origin=center(f.cell);
@@ -77,7 +100,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
             <rect x={p.x-13} y={p.y-13} width="26" height="26" fill="none" stroke="#d5ae7b" strokeWidth="2" strokeDasharray={f.changed ? '3 3' : undefined} />
             {!f.changed && <><rect x={p.x-12} y={p.y-12} width="24" height="24" fill="#79583a" stroke="#eccb98" /><circle cx={p.x+6} cy={p.y} r="2" fill="#f9d48c" /></>}
             {f.changed && <path d={`M ${p.x-12} ${p.y-12} l -6 -6 v 24 l 6 6`} fill="#79583a" stroke="#d5ae7b" />}
-          </> : f.kind === 'light' ? <><circle cx={p.x} cy={p.y} r="7" fill={f.changed ? '#172126' : '#f9d48c'} stroke="#f9d48c" strokeWidth="1.5" /><path d={`M ${p.x-4} ${p.y+10} h 8`} stroke="#f9d48c" strokeWidth="2" />{f.changed && <path d={`M ${p.x-6} ${p.y+6} l 12 -12`} stroke="#a7bac8" strokeWidth="2" />}</> : <>
+          </> : f.kind === 'light' ? <><circle cx={p.x} cy={p.y} r="7" fill={f.changed ? '#0c1318' : '#f9d48c'} stroke="#f9d48c" strokeWidth="1.5" /><path d={`M ${p.x-4} ${p.y+10} h 8`} stroke="#f9d48c" strokeWidth="2" />{f.changed && <path d={`M ${p.x-6} ${p.y+6} l 12 -12`} stroke="#a7bac8" strokeWidth="2" />}</> : <>
             {f.changed && <rect x={origin.x-8} y={origin.y-6} width="16" height="12" fill="none" stroke="#d5ae7b" strokeDasharray="3 2" />}
             <rect x={p.x-8} y={p.y-6} width="16" height="12" rx="2" fill="#745434" stroke="#d5ae7b" strokeWidth="1.5" /><path d={`M ${p.x-3} ${p.y-7} v -3 h 6 v 3`} fill="none" stroke="#d5ae7b" />
           </>}

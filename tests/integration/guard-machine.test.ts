@@ -44,7 +44,7 @@ test('default level can be completed with the actual XState actor', () => {
   try {
     const { grid, objective, exit } = game.level;
     let state = game.snapshot();
-    for (let i = 0; i < 54; i++) state = game.step();
+    for (let i = 0; i < 16; i++) state = game.step();
     for (let i = 0; i < 200 && state.status === 'playing'; i++) {
       const next = grid.nextStep(state.player, state.hasObjective ? exit : objective);
       const a = grid.point(state.player), b = grid.point(next);

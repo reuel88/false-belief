@@ -10,7 +10,7 @@ import type { Level } from '../../src/game/world/level.ts';
 function fixture(): Level {
   const grid=new Grid(['############','#.....#....#','#.....#....#','#.....#....#','############']);
   const at=(x:number,y:number)=>grid.cell(x,y);
-  return {grid,spawn:at(3,1),exit:at(3,1),objective:at(4,1),guardSpawn:at(1,1),guardFacing:{x:1,y:0},patrol:[at(5,1)],guards:[
+  return {grid,fixtures:[{id:"light",name:"Test light",kind:"light",cell:at(4,1),radius:4}],spawn:at(3,1),exit:at(3,1),objective:at(4,1),guardSpawn:at(1,1),guardFacing:{x:1,y:0},patrol:[at(5,1)],guards:[
     {id:'A',name:'A',spawn:at(1,1),facing:{x:1,y:0},patrol:[at(5,1)]},
     {id:'B',name:'B',spawn:at(8,3),facing:{x:1,y:0},patrol:[at(10,3)]},
   ]};

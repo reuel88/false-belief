@@ -279,3 +279,26 @@ Shared T3 browser at localhost:5173, 1280×800. Used sidebar inputs, keyboard mo
 - Entering walking speed 99 clamped to 12, which survived Restart. Empty numeric entry restored the current value. Reset restored all nine defaults. Grid mode disabled individual free-movement controls while leaving overall speed enabled.
 - Fixed native range step rounding that made slider values disagree with precise defaults/numeric entry. Sliders now retain the exact current value; arrow keys retain each control's configured increment. Rechecked reset values and an arrow-key change from 2 to 2.05 in both inputs.
 - Visually inspected the speed panel. Final inspected diagnostics showed no console errors or failed requests. All 244 automated tests and the production build passed after the UI fix. Campaign progress was unchanged.
+
+## 2026-12-27 — lighting and darkness detection
+
+Shared T3 browser, temporary scenarios imported through the editor, normal sidebar interactions and paused frame stepping. No simulation internals were changed.
+
+- With no lamps, a player four tiles in front of a guard remained unseen through six AI ticks; floor light read 0% and guard remained on patrol.
+- At 100% brightness the same separation produced chase by tick four. At 33% brightness the guard was still investigating at tick four and chasing by tick eight.
+- A player two tiles away in darkness was investigated and then confirmed by tick nine: darkness does not provide close-range invisibility.
+- Lamp centre read 100%, adjacent floor 82%. A closed doorway blocked illumination beyond it (0%); opening it raised that floor to 45%, while floor behind the solid wall stayed at 0%.
+- Switching the lamp off returned its centre and the floor beyond the open doorway to 0%.
+- Two overlapping lamps produced 100% at their shared midpoint, compared with 56% on an outer tile lit by only one source.
+- Visually inspected floor tint, lamp markers and vision overlay. Brightness currently changes per tile, so the falloff has visible square steps rather than a smooth continuous gradient. Functional lighting checks passed; no code changes were made during this playtest.
+- Final inspected diagnostics showed no console errors or failed requests. Campaign progress was not changed. Temporary preview tab and development server were closed afterward.
+
+## 2026-12-28 — smooth lighting gradients
+
+Browser-tested temporary editor scenarios with two overlapping lamps and a dividing wall/door, using normal interaction buttons and paused frame stepping.
+
+- Found square cutoffs at lamp perimeters despite smooth interiors. Expanded the rendering clip coverage to include all tiles intersecting the fading circle; walls and closed doors still occlude it. The simulation's lighting range and detection values were not changed.
+- Re-inspected overlapping lamps: continuous fades replaced the visible square perimeter steps.
+- Closed doors excluded floor beyond the doorway from the light clip. Opening the door included it; closing it excluded it again. Solid walls remained opaque.
+- Switching the lamp off removed its gameplay gradient and returned the floor to the dark base. Visually checked the off state.
+- No console errors or failed requests in final diagnostics. Production build and diff check passed. Preview tab and temporary server closed after testing; campaign progress unchanged.

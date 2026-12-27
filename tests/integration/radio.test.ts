@@ -13,7 +13,7 @@ import { uniformBelief } from '../../src/game/ai/belief.ts';
 
 const grid = new Grid(['############','#.....#....#','#.....#....#','#.....#....#','############']);
 const at=(x:number,y:number)=>grid.cell(x,y);
-const level:Level={grid,spawn:at(4,1),exit:at(1,3),objective:at(5,3),guardSpawn:at(8,3),guardFacing:{x:1,y:0},patrol:[at(10,3)]};
+const level:Level={grid,fixtures:grid.walkable.map(cell=>({id:`light-${cell}`,name:"Test light",kind:"light",cell,radius:1})),spawn:at(4,1),exit:at(1,3),objective:at(5,3),guardSpawn:at(8,3),guardFacing:{x:1,y:0},patrol:[at(10,3)]};
 const empty:Observation={seen:null,heard:null,visible:new Set(),evidence:[]};
 const report=(extra:Partial<RadioReport>={}):RadioReport=>({id:'A:contact',sourceId:'A',observedAt:1,deliverAt:4,reliability:.9,kind:'sight',cells:[at(4,1)],...extra});
 const agent=(trust:Record<string,number>={})=>new GuardAgent(createGuardController(),level,42,'B','B',trust);

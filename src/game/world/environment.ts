@@ -17,6 +17,15 @@ export type GuardEnvironmentActions = Readonly<{
 }>;
 export type Interaction = Readonly<{ id: string; label: string }>;
 
+/** Shared tile coverage for lamp rendering and darkness rules. */
+export function lightCoverage(grid: Grid, light: Extract<Fixture, {kind: 'light'}>, blocked: ReadonlySet<Cell>): Cell[] {
+  const origin = grid.point(light.cell);
+  return grid.walkable.filter(cell => {
+    const p = grid.point(cell);
+    return Math.hypot(p.x-origin.x,p.y-origin.y) <= light.radius && grid.lineClear(light.cell,cell,blocked);
+  });
+}
+
 /** Persistent physical state. Guard discovery is tracked separately from player actions. */
 export class Environment {
   private fixtures: FixtureState[];
@@ -71,17 +80,21 @@ export class Environment {
     this.fixtures = this.fixtures.map(f => f.id === id ? {...f,changed:kind === 'open-door',changedBy:guardId,revision:f.revision+1} : f);
     return `Guard ${guardId} ${kind === 'replace-bulb' ? 'replaced the bulb in' : kind === 'restore-light' ? 'restored' : kind === 'open-door' ? 'opened' : 'closed'} ${fixture.name}.`;
   }
-  darkCells(): ReadonlySet<Cell> {
-    const dark = new Set<Cell>(), lit = new Set<Cell>(), blocked = this.closedDoors();
-    for (const f of this.fixtures) if (f.kind === 'light') {
-      const origin = this.grid.point(f.cell);
-      for (const cell of this.grid.walkable) {
-        const p = this.grid.point(cell);
-        if (Math.hypot(p.x-origin.x,p.y-origin.y) <= f.radius && this.grid.lineClear(f.cell,cell,blocked)) (f.changed ? dark : lit).add(cell);
+  illumination(): readonly number[] {
+    const brightness = Array<number>(this.grid.size).fill(0), blocked = this.closedDoors();
+    for (const light of this.fixtures) if(light.kind==='light'&&!light.changed) {
+      const origin=this.grid.point(light.cell);
+      for(const cell of lightCoverage(this.grid,light,blocked)) {
+        const p=this.grid.point(cell);
+        const strength=Math.max(0,1-Math.hypot(p.x-origin.x,p.y-origin.y)/(light.radius+.5));
+        brightness[cell]=Math.min(1,brightness[cell]+strength);
       }
     }
-    for (const cell of lit) dark.delete(cell);
-    return dark;
+    return brightness;
+  }
+  darkCells(): ReadonlySet<Cell> {
+    const brightness=this.illumination();
+    return new Set(this.grid.walkable.filter(cell=>brightness[cell]<.15));
   }
   discover(guardId: string, visible: ReadonlySet<Cell>, tick = 0): readonly EnvironmentalClue[] {
     const known = this.discovered.get(guardId) ?? new Set<string>();

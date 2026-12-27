@@ -38,7 +38,7 @@ test('chase tuning updates in mid-stride without changing the guard reasoning cl
     guard.setSpeeds(resolveSpeeds({playerSpeed:8,chaseMultiplier:1.25}));
     guard.advanceMotion(.02,new Set(),()=>undefined);near(distance(before,guard.snapshot().position),.2);
     guard.setSpeeds(DEFAULT_SPEEDS);const reset=guard.snapshot().position;
-    guard.advanceMotion(.02,new Set(),()=>undefined);near(distance(reset,guard.snapshot().position),.126);
+    guard.advanceMotion(.02,new Set(),()=>undefined);near(distance(reset,guard.snapshot().position),.1212);
   } finally {guard.dispose();}
 });
 

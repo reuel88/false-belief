@@ -22,7 +22,7 @@ function fixture(door=false){
   const rows=Array.from({length:10},(_,y)=>Array.from({length:20},(_,x)=>y===0||y===9||x===0||x===19||(x===12&&y!==1)?'#':'.').join(''));
   const grid=new Grid(rows),at=(x:number,y:number)=>grid.cell(x,y);
   const guard={id:'A',name:'Guard A',spawn:at(16,5),facing:{x:1,y:0},patrol:[at(16,5)]};
-  const level:Level={grid,spawn:at(4,4),exit:at(1,1),objective:at(10,8),guards:[guard],guardSpawn:guard.spawn,guardFacing:guard.facing,patrol:guard.patrol,fixtures:door?[{id:'door',kind:'door',name:'Door',cell:at(6,4)}]:[]};
+  const level:Level={grid,spawn:at(4,4),exit:at(1,1),objective:at(10,8),guards:[guard],guardSpawn:guard.spawn,guardFacing:guard.facing,patrol:guard.patrol,fixtures:door?[{id:'door',kind:'door',name:'Door',cell:at(6,4)}]:[{id:"light",kind:"light",name:"Test light",cell:at(7,4),radius:8}]};
   return {level,game:new Game(createGuardController(),level,42,true),at};
 }
 function advance(game:Game,frames:number,input:GameInput={}){let state=game.snapshot();for(let i=0;i<frames&&state.status==='playing';i++)state=game.step({freeMovement:true,radioEnabled:false,...input});return state;}
@@ -203,13 +203,13 @@ test('free chase closes the gap on a walking player, including visual reacquisit
     guard.step(contact,1);
     const start=guard.snapshot().position;
     guard.advanceMotion(.02,new Set(),()=>undefined);
-    near(distance(start,guard.snapshot().position),.126);
+    near(distance(start,guard.snapshot().position),.1212);
     assert.ok(distance(start,guard.snapshot().position)>MOVEMENT.playerWalkSpeed*.02);
     guard.step({seen:null,heard:null,visible:new Set(),evidence:[]},2);
     guard.trackConfirmedSight(contact);
     const reacquired=guard.snapshot().position;
     guard.advanceMotion(.02,new Set(),()=>undefined);
-    near(distance(reacquired,guard.snapshot().position),.126);
+    near(distance(reacquired,guard.snapshot().position),.1212);
   } finally {guard.dispose();}
 });
 

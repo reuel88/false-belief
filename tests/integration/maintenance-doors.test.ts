@@ -81,7 +81,7 @@ test('guard approaches a disabled light, inspects it for three ticks and restore
       if(state.environmentActivity==='Checking light…'||state.environmentActivity==='Restoring light…')inspection.push(state.environmentActivity);
     }
     assert.deepEqual(inspection,['Checking light…','Checking light…','Restoring light…']);
-    assert.equal(state.fixtures[0].changed,false);assert.equal(state.darkCells.size,0);
+    assert.equal(state.fixtures[0].changed,false);assert.equal(state.darkCells.has(state.fixtures[0].cell),false);
     assert.ok(state.log.some(e=>e.text.includes('restored test lamp')));
     assert.ok(state.log.some(e=>e.text.includes('Discovered disabled light')));
     assert.deepEqual(state.noticedOutages,[{name:'test lamp',count:1}]);

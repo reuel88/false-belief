@@ -42,7 +42,7 @@ The simulation pauses if the browser loses focus. The heatmap is off by default;
 
 ## Speed tuning
 
-Open **Speed tuning** in the gameplay sidebar. Sliders apply live; numeric inputs apply on Enter or when leaving the field. Tune player walking and sneaking, calm patrols, investigation/search, theft panic, chase speed relative to walking, and guard turning. The default chase multiplier is **1.05×**, or 5% faster than walking; the panel displays the resulting chase speed.
+Open **Speed tuning** in the gameplay sidebar. Sliders apply live; numeric inputs apply on Enter or when leaving the field. Tune player walking and sneaking, calm patrols, investigation/search, theft panic, chase speed relative to walking, and guard turning. The default chase multiplier is **1.01×**, or 1% faster than walking; the panel displays the resulting chase speed.
 
 **Overall simulation speed** changes the pace of the whole game, including radio and detection timers, in either movement mode. **Aiming slow-motion speed** multiplies that rate when slow-motion aiming is enabled; pause-to-aim stays paused. Individual movement and turning controls require free movement. Values use simulation seconds, so overall speed scales their real-time effect.
 
@@ -64,7 +64,7 @@ Enable **Slow motion while aiming** in the sidebar to use the previous 25% speed
 
 ## Movement comparison
 
-**Free movement** is on by default in the sidebar under **Gameplay experiment**. It moves both the player and guards continuously. Combine WASD or arrow directions for diagonals; diagonal movement has the same speed as straight movement. Bodies slide along walls and cannot pass through closed doors. The player walks at 6 tiles per second and sneaks at 3. In free movement, chasing guards move at 6.3 tiles per second (5% faster than walking), including when reacquiring a visible player. Patrol, investigation, search and panic speeds retain their existing settings; door pauses still apply, and radio pauses apply only without visual contact. Footsteps occur per tile of actual travel rather than per input frame.
+**Free movement** is on by default in the sidebar under **Gameplay experiment**. It moves both the player and guards continuously. Combine WASD or arrow directions for diagonals; diagonal movement has the same speed as straight movement. Bodies slide along walls and cannot pass through closed doors. The player walks at 6 tiles per second and sneaks at 3. In free movement, chasing guards move at 6.06 tiles per second (1% faster than walking), including when reacquiring a visible player. Patrol, investigation, search and panic speeds retain their existing settings; door pauses still apply, and radio pauses apply only without visual contact. Footsteps occur per tile of actual travel rather than per input frame.
 
 Turn the toggle off to compare the original grid movement without restarting. Changing modes snaps actors to their current tile centres and preserves the run, inventory and guard memories. Restart keeps the selected mode. Maps, objects, patrol waypoints and belief heatmaps remain tile-based; editor placement still snaps to tiles.
 
@@ -481,3 +481,7 @@ The first timeline-editing version supports player, guard, fixture, exit and unc
 ### Radio calls during pursuit
 
 In free movement, guards keep moving toward a directly visible, confirmed player while sending or receiving radio reports. The original grid mode retains its radio pauses for compatibility. Radio badges and delivery timing remain active. Without direct visual contact, the existing radio pause still applies; reacquiring the player resumes pursuit immediately. Glimpse identification behaviour is unchanged.
+
+Lighting now comes only from active lamps. Brightness fades with distance within each lamp's radius; overlapping sources add brightness up to full illumination. Walls and closed doors block light, and opening doors allows spill through the doorway. The floor uses smooth radial gradients with the same lamp range and falloff, clipped to unobstructed floor coverage. Detection still samples brightness per tile; overlapping visual gradients blend together, while detection adds their brightness up to full illumination. Tile tooltips show the exact detection brightness. Areas without lamps are dark, including custom levels with no fixtures.
+
+Below 15% brightness, guards can see the player only within two tiles, even after confirmation. With gradual detection enabled, the identification wave travels at 25–100% of its normal speed depending on the player's tile brightness. Confirmed guards still reacquire immediately when they can actually see the player. Turning gradual detection off bypasses acquisition delay but does not bypass darkness. Fixed environmental clues retain their existing inspection rules. Lamp radius can be edited in the level editor; this changes both illumination and concealment.
