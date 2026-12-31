@@ -1,3 +1,4 @@
+import { EdgeCanvasTools } from './edge-canvas-tools.tsx';
 import type { Snapshot } from '../game/simulation/snapshot.ts';
 import type { Level } from '../game/world/level.ts';
 import { useMemo, useState } from 'react';
@@ -10,7 +11,7 @@ import type { Scenario } from '../scenarios/scenario.ts';
 import { editorObjects, moveEditorObject, objectKey } from './editor-model.ts';
 import type { EditorObject } from './editor-model.ts';
 
-export function EditorCanvas({draft,moveMode,selectedKey,guardId,stopIndex,onSelect,onMove,onPaint,onError,frame,onPause}: {frame?:{level:Level;state:Snapshot};onPause?:()=>void;
+export function EditorCanvas({edgeTool,draft,moveMode,selectedKey,guardId,stopIndex,onSelect,onMove,onPaint,onError,frame,onPause}: {edgeTool?:'edge-wall'|'edge-door'|'erase-edge';frame?:{level:Level;state:Snapshot};onPause?:()=>void;
   draft:Scenario;moveMode:boolean;selectedKey:string;guardId:string;stopIndex:number;
   onSelect:(o:EditorObject)=>void;onMove:(s:Scenario)=>void;onPaint:(cell:number)=>void;onError:(message:string)=>void;
 }) {
@@ -80,6 +81,7 @@ export function EditorCanvas({draft,moveMode,selectedKey,guardId,stopIndex,onSel
         })}
         {drag&&drag.cell>=0&&<g pointerEvents="none"><rect x={drag.cell%width*32+1} y={Math.floor(drag.cell/width)*32+1} width="30" height="30" fill={valid?'#52e0aa':'#ff5262'} fillOpacity=".25" stroke={valid?'#52e0aa':'#ff5262'} strokeWidth="2"/><text x={point(drag.cell).x} y={point(drag.cell).y+4} textAnchor="middle" fontSize="12" fill="white">{valid?'✓':'×'}</text></g>}
       </g>
+      {edgeTool&&<EdgeCanvasTools draft={draft} tool={edgeTool} onChange={onMove} onError={onError}/>}
     </GameBoard>
   </div>;
 }

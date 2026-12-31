@@ -5,10 +5,7 @@ import type { Boundary } from '../game/world/edge-geometry.ts';
 import { createEdgeTestLevel } from '../scenarios/edge-test-level.ts';
 import { scenarioFromLevel } from '../scenarios/scenario.ts';
 
-export function BoundaryEditor({draft,onChange}:{draft:Scenario;onChange:(s:Scenario)=>void}) {
-  const [axis,setAxis]=useState<'x'|'y'>('x'),[x,setX]=useState(1),[y,setY]=useState(1),[kind,setKind]=useState<'wall'|'door'>('wall'),[error,setError]=useState('');
-  function apply(remove=false){
-    try{
+export function editBoundary(draft:Scenario,axis:'x'|'y',x:number,y:number,kind:'wall'|'door',remove=false):Scenario {
       const next=structuredClone(draft),existing=next.boundaries?.find(e=>e.axis===axis&&e.x===x&&e.y===y);
       next.schemaVersion=2;next.boundaries=(next.boundaries??[]).filter(e=>e!==existing);
       next.fixtures=next.fixtures.filter(f=>!(f.kind==='door'&&f.edgeId===existing?.id&&f.edgeId));
@@ -24,7 +21,14 @@ export function BoundaryEditor({draft,onChange}:{draft:Scenario;onChange:(s:Scen
         }
       }
       next.searchAreas=undefined;
-      onChange(parseScenario(next));setError('');
+      return parseScenario(next);
+}
+
+export function BoundaryEditor({draft,onChange}:{draft:Scenario;onChange:(s:Scenario)=>void}) {
+  const [axis,setAxis]=useState<'x'|'y'>('x'),[x,setX]=useState(1),[y,setY]=useState(1),[kind,setKind]=useState<'wall'|'door'>('wall'),[error,setError]=useState('');
+  function apply(remove=false){
+    try{
+      onChange(editBoundary(draft,axis,x,y,kind,remove));setError('');
     }catch(e){setError((e as Error).message);}
   }
   return <details className="debug-section"><summary>Edge walls and doors</summary>

@@ -194,7 +194,7 @@ Radio defaults to on. Trust is configurable but fixed; v0.6 adds personality def
 - [ ] Human playtest the two-room prototype for doorway feel and wall/camera readability.
 - [x] Add version 2 boundary scenarios/recordings, compatible version 1 reading, deterministic rewind, and Base layout coordinate/list edge authoring.
 - [x] Browser playtest boundary replacement/removal/undo, scenario import/export, recorded takes, replay edits, door rewind, legacy files and invalid door validation.
-- [ ] Add direct canvas edge painting.
+- [x] Add canvas edge-wall, edge-door and edge-eraser tools with hover highlights and undo.
 - [ ] Migrate campaign levels after the prototype and authoring workflow are validated.
 
 - [x] Migrate the sandbox and four campaign maps to edge walls and linked doors, including mission previews and complete room-search coverage.
