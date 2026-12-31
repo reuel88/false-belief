@@ -56,3 +56,8 @@
 .speed-control { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 10px; align-items: center; margin: 12px 0; }
 .speed-control .sound-range { margin: 0; min-width: 0; }
 .speed-value { width: 100%; box-sizing: border-box; padding: 6px; color: #e6edeb; background: #172126; border: 1px solid #44565b; border-radius: 4px; }
+
+.player-marker circle { transition: fill 120ms linear, stroke 120ms linear, fill-opacity 120ms linear; }
+.player-exposure { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:0 17px 12px; color:#bdc9c8; font-size:12px; }
+.exposure-symbol { width:14px; height:14px; border:2px solid; border-radius:50%; flex-shrink:0; transition:background-color 120ms linear,border-color 120ms linear; }
+@media (prefers-reduced-motion: reduce) { .player-marker circle, .exposure-symbol { transition:none; } }

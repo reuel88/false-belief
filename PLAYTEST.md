@@ -324,3 +324,13 @@ Shared T3 browser, temporary unlit scenario imported through the editor, guard/p
 - Grid mode kept the control enabled and produced the same two-tile progress over four ticks at 50%.
 - Turning gradual detection off bypassed even the 5% setting and immediately confirmed on the next tick.
 - Visually inspected the control and help text. Final inspected diagnostics showed no console errors or failed requests. No fixes needed. Campaign progress unchanged; temporary tab and server closed afterward. Recording validation and round trips remain covered by the automated tests from implementation.
+
+## 2026-12-31 — player silhouette and lighting indicator
+
+Shared T3 browser with a temporary editor scenario, normal lamp interaction buttons, keyboard movement and paused frame stepping.
+
+- At the lamp centre, marker was green (82,224,170), with the status and accessible marker label both reporting In light / 100% illumination.
+- Switching the lamp off changed the body to near-black (12,19,24), its outline and centre to white, and the indicator to In darkness / 0%. Visually confirmed it remained readable against the unlit floor. Restoring the lamp restored the green marker and 100% status.
+- Walking outward reached Dimly lit / 43%, with an intermediate green body (42,107,87). Moving beyond lamp coverage returned the silhouette and 0% indicator. The light-warning text remained visible in the indicator.
+- Scrubbing the recorded run in the editor to frames 0, 11, 39 and 57 reproduced the bright, switched-off, dim and beyond-range marker states respectively, including their accessible labels. Visually checked the replay marker against the floor lighting.
+- Final inspected diagnostics showed no console errors or failed requests. No implementation fixes were needed. Campaign progress unchanged; temporary tab and server closed afterward.

@@ -1,3 +1,4 @@
+import { playerLight } from './player-light.ts';
 import { useId, type ReactNode } from 'react';
 import type { Level } from '../game/world/level.ts';
 import type { Cell } from '../game/world/grid.ts';
@@ -15,6 +16,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
   const lightingId = useId().replace(/:/g, "");
   const floorId = `${lightingId}-floor`;
   const center = centerFor(grid), coord = coordFor(grid);
+  const exposure = playerLight(state.illumination[state.player]);
   const player = {x:state.playerPosition.x*tile,y:state.playerPosition.y*tile};
   const investigations = new Map<Cell, string[]>();
   if (overlays.investigationGhosts) for (const guard of state.guards) {
@@ -26,7 +28,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
   const baseline = 1 / grid.walkable.length;
   const noise = state.lastNoise && state.tick - state.lastNoise.tick < STEP_RIPPLE_TICKS ? center(state.lastNoise.cell) : null;
   return (
-    <svg className="board" viewBox={`0 0 ${grid.width * tile} ${grid.height * tile}`} aria-label={label ?? "Stealth level. Green circle is player, red triangle is guard. Press Q to aim, then click a highlighted tile to throw a decoy."}>
+    <svg className="board" viewBox={`0 0 ${grid.width * tile} ${grid.height * tile}`} aria-label={label ?? "Stealth level. Outlined circle is player, red triangle is guard. Press Q to aim, then click a highlighted tile to throw a decoy."}>
       <defs>
         <pattern id={floorId} width={tile} height={tile} patternUnits="userSpaceOnUse">
           <rect width={tile} height={tile} fill="#0c1318" />
@@ -146,9 +148,12 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
             <text x={labelX} y={labelY} textAnchor="middle" fill="#d4cffc" stroke="#111719" strokeWidth="3" paintOrder="stroke" fontSize="10" fontWeight="600">{label}</text>
           </g>;
         })}
-        <circle cx={player.x} cy={player.y} r="14" fill="#52e0aa" fillOpacity=".1" />
-        <circle cx={player.x} cy={player.y} r="9" fill="#52e0aa" stroke="#d1fff1" strokeWidth="1.5" />
-        <circle cx={player.x} cy={player.y} r="2.5" fill="#173e34" />
+        <g className="player-marker" role="img" aria-label={`Player: ${exposure.label}, ${Math.round(exposure.brightness*100)}% illumination`}>
+          <title>{exposure.label} · {Math.round(exposure.brightness*100)}% illumination. Darkness slows identification; it does not make you invisible.</title>
+          <circle cx={player.x} cy={player.y} r="14" fill={exposure.body} fillOpacity={.1*exposure.brightness} />
+          <circle cx={player.x} cy={player.y} r="9" fill={exposure.body} stroke={exposure.outline} strokeWidth="1.5" />
+          <circle cx={player.x} cy={player.y} r="2.5" fill={exposure.centre} />
+        </g>
         {state.guards.map(agent => <GuardMarker grid={grid} key={agent.id} state={agent} selected={agent.id === state.id} />)}
       </g>
       {children}

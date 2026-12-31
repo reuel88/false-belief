@@ -1,3 +1,4 @@
+import { playerLight } from '../rendering/player-light.ts';
 import { DEFAULT_SPEEDS, SPEED_CONTROLS } from '../game/config/speed-settings.ts';
 import type { SpeedSettings } from '../game/config/speed-settings.ts';
 import { SpeedControl } from './controls/speed-control.tsx';
@@ -185,6 +186,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
   const top = topCells(grid, state.belief);
   const probability = state.belief.reduce((sum, p) => sum + p, 0);
   const ended = state.status !== 'playing';
+  const exposure = playerLight(state.illumination[state.player]);
   return (
     <main className="shell">
       <header className="hero">
@@ -205,6 +207,11 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
           </div>
           <div className="legend">{aiming && !ended && <span><i className="throw-symbol" /> Can throw here</span>}<span><i className="player-symbol" /> You</span><span><i className="guard-symbol" /> Guard</span><span><i className="goal-symbol" /> Data</span><span><i className="exit-symbol" /> Exit</span><span><i className="vision-symbol" /> Vision · red wave = identifying · solid dark red = confirmed</span><span>Warm floor: brighter means faster detection · darkness slows detection, not vision range</span><span>Brown squares: doors · E to open / close</span><span>Gold ripple: footsteps · faint dashed ripple: silent step</span><span>Guard: ? heard / clue · ! spotted · !! theft discovered</span><span><i className="target-symbol" /> Guard target</span><span><i className="ghost-symbol" /> Ghost: investigation destination</span></div>
           <div className="controls"><div><span className="label">MOVE</span><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows</span></div><div><span className="label">SNEAK</span><span>{sneakMode === 'toggle' ? 'Tap' : 'Hold'} <kbd>Shift</kbd> · {freeMovement ? `${speeds.sneakSpeed} tiles/s` : 'half speed'} · {soundRanges.sneakRange > 0 ? `${soundRanges.sneakRange}-tile sound` : 'silent'}</span></div><div><span className="label">DISTRACT</span><span><kbd>Q</kbd> to aim, then click · {RULES.throwRange} tile range</span></div></div>
+          <div className="player-exposure" title="Darkness slows identification, not vision range. Confirmed guards identify you instantly on sight.">
+            <span className="exposure-symbol" style={{background:exposure.body,borderColor:exposure.outline}} aria-hidden="true" />
+            <strong>{exposure.label}</strong><span>{Math.round(exposure.brightness*100)}% illumination</span>
+            <span>Darkness slows identification. You can still be seen.</span>
+          </div>
           <div className="message" role="status"><strong>{(ended ? state.sneaking : sneaking) ? (soundRanges.sneakRange > 0 ? `SNEAKING · Footsteps carry ${soundRanges.sneakRange} tiles` : "SNEAKING · Silent footsteps") : `WALKING · Footsteps carry ${soundRanges.footstepRange} tiles`}</strong> · {paused && !ended ? 'PAUSED · Hold a direction and press N to advance. ' : aiming && !ended ? `AIMING · ${aimingPaused ? 'Time paused' : `${Math.round(aimRate * 100)}% speed`}. Click to throw or Esc to cancel. ` : ''}{message}</div>
         </section>
         <aside className="debug-panel" aria-label="Bayesian guard debug information">
