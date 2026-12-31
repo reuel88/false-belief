@@ -49,6 +49,10 @@ export function EditorCanvas({draft,moveMode,selectedKey,guardId,stopIndex,onSel
   if(drag)try{moveEditorObject(draft,drag.object,drag.cell);}catch{valid=false;}
   return <div className="editor-canvas board-wrap" onKeyDown={e=>{if(e.key==='Escape'){setDrag(null);onError('');}}}>
     <GameBoard level={level} state={{...state,...selectedGuard}} aiming={false} heatmap={false} showVision={true} overlays={{patrol:true}} onThrow={()=>{}} label="Editable simulation. Drag objects or patrol handles; arrow keys move a focused object.">
+      <g pointerEvents="none">{draft.fixtures.flatMap(f=>f.kind==='switch'&&selectedKey===`fixture:${f.id}:`?f.lightIds.map(id=>{
+        const light=draft.fixtures.find(l=>l.id===id);if(!light)return null;const a=point(f.cell),b=point(light.cell);
+        return <line key={id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#f9d48c" strokeDasharray="4 4" strokeWidth="2"/>;
+      }):[])}</g>
       <g className="editor-surface" onPointerMove={e=>{if(drag?.pointer===e.pointerId)setDrag({...drag,cell:pointerCell(e)});}}
         onPointerUp={finish} onPointerCancel={()=>setDrag(null)} onLostPointerCapture={()=>setDrag(null)}>
         {draft.rows.flatMap((row,y)=>[...row].map((value,x)=><rect key={y*width+x} x={x*32} y={y*32} width="32" height="32" fill="transparent" role="button" tabIndex={moveMode?-1:0} aria-label={`Tile ${x}, ${y}: ${value==='#'?'wall':'floor'}`} onClick={()=>{if(!moveMode)onPaint(y*width+x);}} onKeyDown={e=>{if(!moveMode&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onPaint(y*width+x);}}}/>))}

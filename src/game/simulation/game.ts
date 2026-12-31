@@ -247,6 +247,7 @@ export class Game {
         doorOccupied: cell => occupiedBefore.has(cell),
         closeDoor: (id,from) => actions.push({id,from,guardId:agent.id,kind:'close-door'}),
         replaceBulb: (id,from) => actions.push({id,from,guardId:agent.id,kind:'replace-bulb'}),
+        lightTarget: (id,replace) => this.environment.lightTarget(id,replace),
         restoreLight: (id,from) => actions.push({id,from,guardId:agent.id,kind:'restore-light'}),
         openDoor: (id,from) => actions.push({id,from,guardId:agent.id,kind:'open-door'})}, input.playerPrediction ?? false, input.deceptionEnabled ?? false));
     // Commit shared changes only after every guard has sensed and acted this tick.

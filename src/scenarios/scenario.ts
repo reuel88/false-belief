@@ -76,9 +76,14 @@ export function parseScenario(value: unknown): Scenario {
     const f=object(entry);cell(f.cell,'Fixture');
     requireValid(shortText(f.id) && !fixtureIds.has(String(f.id)) && shortText(f.name),'Fixtures need unique IDs and names.');fixtureIds.add(String(f.id));
     requireValid(!fixtureCells.has(Number(f.cell)),'Place fixtures on separate tiles.');fixtureCells.add(Number(f.cell));
-    requireValid(['door','light','case'].includes(String(f.kind)),'Unknown fixture type.');
+    requireValid(['door','light','case','switch'].includes(String(f.kind)),'Unknown fixture type.');
     if(f.kind==='light')requireValid(Number.isInteger(f.radius) && Number(f.radius)>=1 && Number(f.radius)<=15,'Light radius must be 1–15.');
     if(f.kind==='case'){cell(f.movedCell,'Moved case');requireValid(f.movedCell!==f.cell,'A case needs a different moved position.');}
+  }
+  const controlled=new Set<string>();
+  for(const f of s.fixtures)if(f.kind==='switch'){
+    requireValid(Array.isArray(f.lightIds)&&new Set(f.lightIds).size===f.lightIds.length,'Switch links must be a unique list of lights.');
+    for(const id of f.lightIds){requireValid(s.fixtures.some(l=>l.kind==='light'&&l.id===id)&&!controlled.has(id),'Each linked light needs to exist and have only one switch.');controlled.add(id);}
   }
   if(s.searchAreas!==undefined) {
     requireValid(Array.isArray(s.searchAreas) && s.searchAreas.length>0 && s.searchAreas.length<=32,'Use 1–32 search areas.');

@@ -95,9 +95,12 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
       {Array.from(grid.walls).map(cell => { const { x, y } = grid.point(cell); return <rect key={cell} x={x * tile} y={y * tile} width={tile} height={tile} fill="#35454b" stroke="#44565b" strokeWidth=".7" />; })}
       <g pointerEvents="none">{state.fixtures.map(f => {
         const p=center(f.position), origin=center(f.cell);
-        return <g key={f.id} role="img" aria-label={`${f.name}: ${f.kind === 'door' ? (f.changed ? 'open' : 'closed') : f.kind === 'light' ? (f.changed ? 'off' : 'on') : (f.changed ? 'moved' : 'in place')}`}>
+        return <g key={f.id} role="img" aria-label={`${f.name}: ${f.kind === 'door' ? (f.changed ? 'open' : 'closed') : (f.kind === 'light'||f.kind==='switch') ? (f.changed ? 'off' : 'on') : (f.changed ? 'moved' : 'in place')}`}>
           <title>{f.name} · {f.kind === 'door' ? (f.changed ? 'Open doorway' : 'Closed: blocks sight and movement') : f.changed ? 'Changed: guards can discover this clue' : 'Undisturbed'} · Stand nearby and press E</title>
-          {f.kind === 'door' ? <>
+          {f.kind === 'switch' ? <>
+            <rect x={p.x-7} y={p.y-10} width="14" height="20" rx="2" fill="#25343a" stroke="#dce7e3" strokeWidth="1.5" />
+            <rect x={p.x-3} y={p.y+(f.changed?1:-7)} width="6" height="6" rx="1" fill={f.changed?'#819398':'#f9d48c'} />
+          </> : f.kind === 'door' ? <>
             <rect x={p.x-13} y={p.y-13} width="26" height="26" fill="none" stroke="#d5ae7b" strokeWidth="2" strokeDasharray={f.changed ? '3 3' : undefined} />
             {!f.changed && <><rect x={p.x-12} y={p.y-12} width="24" height="24" fill="#79583a" stroke="#eccb98" /><circle cx={p.x+6} cy={p.y} r="2" fill="#f9d48c" /></>}
             {f.changed && <path d={`M ${p.x-12} ${p.y-12} l -6 -6 v 24 l 6 6`} fill="#79583a" stroke="#d5ae7b" />}

@@ -480,16 +480,17 @@ export class GuardAgent {
       const task = [...this.lightTasks.entries()].filter(([,t]) => distance[t.cell] >= 0).sort((a,b) => distance[a[1].cell]-distance[b[1].cell] || a[0].localeCompare(b[0]))[0];
       if (task) {
         const [id, light] = task;
+        const policy = this.personality.policy;
+        const replace = policy.replaceBulbAfter !== null && light.occurrences >= policy.replaceBulbAfter && !this.replacedBulbs.has(id);
+        const maintenanceCell=environment.lightTarget?.(id,replace)??light.cell;
         this.lookAround.cancel(); this.roomSearch.interrupt();
-        const near = [light.cell,...grid.neighbours[light.cell]].filter(c => distance[c] >= 0).sort((a,b) => distance[a]-distance[b]);
+        const near = [maintenanceCell,...grid.neighbours[maintenanceCell]].filter(c => distance[c] >= 0).sort((a,b) => distance[a]-distance[b]);
         this.target = near[0];
         inspection = undefined;
         if (this.guard === this.target) {
           light.progress++;
-          const a=grid.point(this.guard), b=grid.point(light.cell), length=Math.hypot(b.x-a.x,b.y-a.y);
+          const a=grid.point(this.guard), b=grid.point(maintenanceCell), length=Math.hypot(b.x-a.x,b.y-a.y);
           inspection = {target:this.guard,hold:true,facing:length ? {x:(b.x-a.x)/length,y:(b.y-a.y)/length} : this.facing};
-          const policy = this.personality.policy;
-          const replace = policy.replaceBulbAfter !== null && light.occurrences >= policy.replaceBulbAfter && !this.replacedBulbs.has(id);
           const duration = policy.lightInspectionTicks + (replace ? policy.bulbReplacementTicks : 0);
           this.environmentActivity = replace && light.progress >= policy.lightInspectionTicks ? 'Replacing bulb…' : light.progress < duration ? 'Checking light…' : 'Restoring light…';
           if (light.progress >= duration) {

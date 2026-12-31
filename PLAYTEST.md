@@ -345,3 +345,14 @@ Shared T3 browser, temporary editor scenarios, normal toggle controls and paused
 - With recognition enabled, distant players at 0% and 43% illumination remained undetected. A fully lit player outside the narrow angle also remained undetected beyond normal range. A closed door in a dividing wall blocked recognition of a fully lit player beyond it.
 - Grid mode identified the fully lit distant player on the first tick. A lit player within the normal cone but outside the narrow angle entered investigation rather than instant chase, preserving gradual detection there.
 - Final inspected diagnostics showed no console errors or failed requests. No fixes needed. Campaign progress unchanged; temporary tab and server closed afterward.
+
+## 2026-12-31 — light switches
+
+Shared T3 browser with a temporary scenario imported into Base layout. Placed a switch using the painting tool, selected it, and linked two lamps using the editor checkboxes. Two dashed connection lines appeared.
+
+- Nearby interaction switched both lamps and the switch indicator off together, then restored all three on the next toggle.
+- An exposed player interrupted guard maintenance with visual investigation and eventual pursuit, as expected. Repeated the test with a wall shielding the player after operating the switch.
+- Guard A discovered disabled Lamp A, walked to (2,2) adjacent to the switch at (2,3), inspected for two ticks, then restored both distant lamps at tick seven. Log reported restoration using the light switch. No intrusion was confirmed during that run.
+- Scrubbing the recording to frame 11 showed both lamps and switch off; frame 85 reproduced the restored state.
+- Visually inspected the switch marker and grouped illumination. Updated the generic interaction hint to mention switches and unlinked lamps.
+- Final inspected diagnostics showed no console errors or failed requests. Campaign progress unchanged. Temporary tab and server closed afterward. Production build passed after the hint update.

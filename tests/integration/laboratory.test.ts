@@ -88,9 +88,10 @@ test('matched experiments are deterministic, preserve recordings, and support ca
 });
 
 test('replay preserves delayed devices, environmental changes, and mid-run sound/detection settings',()=>{
-  const recording=tape(), game=createScenarioGame(recording.scenario);
+  const recording=tape();recording.scenario.spawn=recording.scenario.fixtures.find(f=>f.id==='west-switch')!.cell;
+  const game=createScenarioGame(recording.scenario);
   try{
-    recording.inputs=[{interact:'west-light',decoy:game.level.grid.cell(5,12),decoyDelay:3,deceptionEnabled:true},
+    recording.inputs=[{interact:'west-switch',decoy:game.level.grid.cell(5,12),decoyDelay:3,deceptionEnabled:true},
       {move:{x:1,y:0},sneak:true,audibleSneaking:true,sneakRange:0,radioEnabled:false},
       {move:{x:1,y:0},sneak:false,footstepRange:8,soundThroughWalls:true,gradualDetection:false},
       ...Array.from({length:8},()=>({deceptionEnabled:true,radioEnabled:true}))];

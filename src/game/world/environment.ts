@@ -3,7 +3,7 @@ import type { Cell, Grid, Vector } from './grid.ts';
 
 export type Fixture = Readonly<{
   id: string; name: string; cell: Cell;
-} & ({ kind: 'light'; radius: number } | { kind: 'case'; movedCell: Cell } | { kind: 'door' })>;
+} & ({ kind: 'light'; radius: number } | { kind: 'case'; movedCell: Cell } | { kind: 'door' } | { kind: 'switch'; lightIds: readonly string[] })>;
 export type FixtureState = Fixture & Readonly<{ changed: boolean; revision: number; position: Cell; changedBy: string | null }>;
 export type EnvironmentalClue = Readonly<{ id: string; cell: Cell; kind: 'disabled-light' | 'moved-object' | 'opened-door' | 'spent-decoy'; name: string; fixtureId: string; occurrences?: number; soundId?: string }>;
 export type GuardEnvironmentActions = Readonly<{
@@ -12,6 +12,7 @@ export type GuardEnvironmentActions = Readonly<{
   doorOccupied?: (cell: Cell) => boolean;
   closeDoor?: (id: string, from: Cell) => void;
   replaceBulb?: (id: string, from: Cell) => void;
+  lightTarget?: (id:string, replace:boolean) => Cell;
   restoreLight: (id: string, from: Cell) => void;
   openDoor: (id: string, from: Cell) => void;
 }>;
@@ -51,14 +52,26 @@ export class Environment {
     }else next={...f,cell:position,position};
     this.fixtures=this.fixtures.map(item=>item.id===id?next:item);
   }
-  snapshot(): readonly FixtureState[] { return this.fixtures.map(f => ({...f})); }
+  private controller(id:string) { return this.fixtures.find(f=>f.kind==='switch'&&f.lightIds.includes(id)); }
+  lightTarget(id:string,replace=false): Cell {
+    const lamp=this.fixtures.find(f=>f.id===id)!;
+    return !replace?(this.controller(id)?.cell??lamp.cell):lamp.cell;
+  }
+  private switchOff(f:Extract<FixtureState,{kind:'switch'}>):boolean {
+    return !f.lightIds.some(id=>this.fixtures.some(l=>l.id===id&&!l.changed));
+  }
+  private setLights(ids:readonly string[],off:boolean,by:string) {
+    this.fixtures=this.fixtures.map(f=>f.kind==='light'&&ids.includes(f.id)&&f.changed!==off?{...f,changed:off,changedBy:by,revision:f.revision+1}:f);
+  }
+  snapshot(): readonly FixtureState[] { return this.fixtures.map(f => ({...f,...(f.kind==='switch'?{changed:this.switchOff(f)}:{})})); }
   interactions(player: Cell): readonly Interaction[] {
     const nearby = new Set([player,...this.grid.neighbours[player]]);
-    return this.fixtures.filter(f => nearby.has(f.position)).map(f => ({id:f.id,label:f.kind === 'door' ? `${f.changed ? 'Close' : 'Open'} ${f.name}` : f.kind === 'light' ? `${f.changed ? 'Switch on' : 'Switch off'} ${f.name}` : `${f.changed ? 'Put back' : 'Move'} ${f.name}`}));
+    return this.snapshot().filter(f => nearby.has(f.position)&&(f.kind!=='light'||!this.controller(f.id))).map(f => ({id:f.id,label:f.kind === 'door' ? `${f.changed ? 'Close' : 'Open'} ${f.name}` : (f.kind === 'light'||f.kind==='switch') ? `${f.changed ? 'Switch on' : 'Switch off'} ${f.name}` : `${f.changed ? 'Put back' : 'Move'} ${f.name}`}));
   }
   interact(id: string, player: Cell, occupied: ReadonlySet<Cell> = new Set([player])): string | null {
     if (!this.interactions(player).some(i => i.id === id)) return null;
     const fixture = this.fixtures.find(f => f.id === id)!;
+    if(fixture.kind==='switch'){const off=!this.switchOff(fixture);this.setLights(fixture.lightIds,off,'player');return `${fixture.name}: lights switched ${off?'off':'on'}.`;}
     if (fixture.kind === 'door' && fixture.changed && occupied.has(fixture.cell)) return 'Cannot close an occupied doorway.';
     const changed = !fixture.changed;
     this.fixtures = this.fixtures.map(f => f.id === id ? {...f,changed,changedBy:'player',revision:f.revision+1,position:f.kind === 'case' && changed ? f.movedCell : f.cell} : f);
@@ -75,8 +88,11 @@ export class Environment {
   }
   guardAction(id: string, from: Cell, guardId: string, kind: 'restore-light' | 'replace-bulb' | 'open-door' | 'close-door', occupied: ReadonlySet<Cell> = new Set([from])): string | null {
     const fixture = this.fixtures.find(f => f.id === id);
-    if (!fixture || (from !== fixture.cell && !this.grid.neighbours[from].includes(fixture.cell))) return null;
+    if(!fixture)return null;
+    const target=kind==='restore-light'?this.lightTarget(id):fixture.cell;
+    if(from!==target&&!this.grid.neighbours[from].includes(target))return null;
     if (kind === 'restore-light' || kind === 'replace-bulb' ? fixture.kind !== 'light' || !fixture.changed : fixture.kind !== 'door' || (kind === 'open-door' ? fixture.changed : !fixture.changed || occupied.has(fixture.cell))) return null;
+    if(kind==='restore-light'){const control=this.controller(id);if(control?.kind==='switch'){this.setLights(control.lightIds,false,guardId);return `Guard ${guardId} restored ${fixture.name} using ${control.name}.`;}}
     this.fixtures = this.fixtures.map(f => f.id === id ? {...f,changed:kind === 'open-door',changedBy:guardId,revision:f.revision+1} : f);
     return `Guard ${guardId} ${kind === 'replace-bulb' ? 'replaced the bulb in' : kind === 'restore-light' ? 'restored' : kind === 'open-door' ? 'opened' : 'closed'} ${fixture.name}.`;
   }

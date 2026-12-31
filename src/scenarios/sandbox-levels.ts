@@ -65,5 +65,10 @@ export const INTERACTIVE_LEVEL: Level = {
 /** v0.6 default: same world, distinct decision policies for each guard. */
 export const PERSONALITY_LEVEL: Level = {
   ...INTERACTIVE_LEVEL,
+  fixtures:[...(INTERACTIVE_LEVEL.fixtures??[]),
+    {id:'west-switch',name:'extraction room switch',kind:'switch',cell:at(3,10),lightIds:['west-light']},
+    {id:'office-switch',name:'office entrance switch',kind:'switch',cell:at(11,5),lightIds:['office-light']},
+    {id:'data-switch',name:'data-room entrance switch',kind:'switch',cell:at(16,4),lightIds:['data-light']},
+  ],
   guards: INTERACTIVE_LEVEL.guards!.map(g => ({...g,personality:g.id === 'A' ? 'methodical' : 'impulsive'})),
 };

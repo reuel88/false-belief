@@ -70,7 +70,8 @@ test('editing preserves changed environmental state rather than resetting doors 
   const original=tape(),fixture=original.scenario.fixtures.find(f=>f.kind==='light')!;
   const game=createScenarioGame(original.scenario);
   try{
-    game.applyTimelineEdit({player:fixture.cell});game.step({interact:fixture.id});
+    const control=original.scenario.fixtures.find(f=>f.kind==='switch'&&f.lightIds.includes(fixture.id))??fixture;
+    game.applyTimelineEdit({player:control.cell});game.step({interact:control.id});
     const before=game.snapshot(),light=before.fixtures.find(f=>f.id===fixture.id)!;assert.equal(light.changed,true);
     game.applyTimelineEdit({guards:[{id:'A',facing:{x:0,y:1}}]});
     const after=game.snapshot();assert.equal(after.tick,before.tick);assert.deepEqual(after.fixtures,before.fixtures);
