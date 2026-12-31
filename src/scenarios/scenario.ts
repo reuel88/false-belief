@@ -13,6 +13,7 @@ export type Scenario = {
 };
 export function scenarioFromLevel(level: Level, name = 'Stealth laboratory', seed: number = AI.seed): Scenario {
   const { grid } = level;
+  if(grid.boundaries.length)throw new Error('Boundary levels are experimental and cannot be exported to the tile-only scenario format.');
   return structuredClone({schemaVersion:1, name, seed,
     rows:Array.from({length:grid.height},(_,y)=>Array.from({length:grid.width},(_,x)=>grid.walls.has(grid.cell(x,y))?'#':'.').join('')),
     spawn:level.spawn,exit:level.exit,objective:level.objective,
@@ -73,7 +74,7 @@ export function parseScenario(value: unknown): Scenario {
   requireValid(Array.isArray(s.fixtures) && s.fixtures.length<=100,'Use at most 100 fixtures.');
   const fixtureIds=new Set<string>(), fixtureCells=new Set<number>();
   for(const entry of s.fixtures) {
-    const f=object(entry);cell(f.cell,'Fixture');
+    const f=object(entry);requireValid(f.edgeId===undefined,'Boundary doors need the experimental boundary level format.');cell(f.cell,'Fixture');
     requireValid(shortText(f.id) && !fixtureIds.has(String(f.id)) && shortText(f.name),'Fixtures need unique IDs and names.');fixtureIds.add(String(f.id));
     requireValid(!fixtureCells.has(Number(f.cell)),'Place fixtures on separate tiles.');fixtureCells.add(Number(f.cell));
     requireValid(['door','light','case','switch'].includes(String(f.kind)),'Unknown fixture type.');

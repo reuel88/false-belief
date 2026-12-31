@@ -144,3 +144,53 @@ Radio defaults to on. Trust is configurable but fixed; v0.6 adds personality def
 - [x] Browser playtest selection, unlocks, refresh persistence, debrief actions, and campaign recording review (2026-12-24).
 - [ ] Human playtest all missions for difficulty, understandable clues, and alternative strategies.
 - [ ] Tune patrols, optional hints, and environmental/distraction opportunities based on campaign feedback.
+
+
+## Single-floor pixel isometric view
+
+- [x] Switch Play between the existing top-down renderer and a single-floor isometric projection.
+- [x] Original block-style player/guard sprites, fixtures, textured flooring and shallow walls.
+- [x] Keep exposed/shadow player feedback and upright guard reactions, radio messages and investigation labels.
+- [x] Screen-relative free movement and projected distraction targets; preserve map-axis grid controls.
+- [x] Accept fractional free-movement inputs in saved recordings and test deterministic replay/rewind.
+- [x] Inspect a rendered frame; check projection bounds and direction mapping with automated tests.
+- [x] Browser playtest (2027-01-01): all eight screen-relative directions, arrows, real-time movement, sneak speed, wall collisions, aiming pause and distraction tile accuracy, view switching, grid/free switching, and replay rewind/end-position consistency. Layout checked at 1280, 800 and 420 px; no console errors or failed requests observed.
+- [ ] Human playtest pixel readability and movement feel across the campaign; assess whether narrow screens need zoom controls.
+- [ ] Refine the pixel palette, character animation and prop artwork after feedback.
+- [ ] Consider optional isometric editing/replay presentation after the gameplay view is validated.
+
+
+## Isometric follow camera
+
+- [x] Default 1.75× player follow with a movement buffer, gentle easing and map-edge bounds.
+- [x] Zoom slider and wheel zoom (1–3×), Fit map and Follow player controls.
+- [x] Lock camera motion and zoom while aiming; preserve SVG tile picking and screen-relative controls.
+- [x] Keep board layout height stable during zoom, reset framing on restart and preserve zoom preference.
+- [x] Automated checks for easing, bounds, aim lock, full-map framing and projected picking at different zoom/display sizes.
+- [ ] Browser/human playtest camera feel, mouse-wheel zoom, zoomed distraction clicks and aiming lock.
+
+
+## Nearby interaction feedback
+
+- [x] Highlight the selected usable fixture and display a fixed-screen-size E/action prompt in both views.
+- [x] Use a precise 1.5-tile reach radius and block access through walls/other closed doors.
+- [x] Stabilize target selection near multiple objects; E and the prompt use the same target ID.
+- [x] Preserve explicit nearby-object buttons, linked switches and occupied-door protection; hide prompts and disable interactions during aiming.
+- [x] Test reach boundaries, diagonal cover, closed-door blocking, target hysteresis and live simulation actions.
+- [ ] Browser/human playtest prompts at different zoom levels, nearby doors/switches and moving out of reach with an action queued.
+
+
+## Boundary wall / door prototype
+
+**Direction agreed:** adopt edge-based walls and doors for the game. Next: versioned boundary serialization and editor tools, then migrate the campaign while keeping old levels/recordings compatible.
+
+- [x] Separate Edge walls test with two rooms, thin perimeter/shared walls and one edge door.
+- [x] Preserve usable floor on both sides; retain solid tiles for filled spaces.
+- [x] Shared boundary blockers for body collision, grid movement, guard routing, sight, throws and lighting.
+- [x] Guards open the door, cross and close behind themselves; occupied thresholds remain open.
+- [x] Render in both views and place interaction feedback at the door edge.
+- [x] Test both movement modes, blocked/open rays, lighting, occupied-door safety and independent game states; inspect rendered prototype.
+- [x] Browser playtest (2027-01-01): shared wall and closed-door collision from both sides, perimeter containment, doorway corner clearance, opening/closing via E, occupied-threshold refusal, light/throw blocking, and guard open/cross/close behaviour in free and grid movement. Confirmed guards pursued through the open door and left it open. Both render views and interaction prompts checked; no console errors or failed requests observed.
+- [ ] Human playtest the two-room prototype for doorway feel and wall/camera readability.
+- [ ] Add versioned boundary scenario/replay serialization and edge-placement editor tools.
+- [ ] Migrate campaign levels after the prototype and authoring workflow are validated.

@@ -1,3 +1,5 @@
+import { segmentHitsEdge } from './edge-geometry.ts';
+import type { Boundary } from './edge-geometry.ts';
 import { AI } from '../config/ai-config.ts';
 export type Cell = number;
 export type Vector = Readonly<{ x: number; y: number }>;
@@ -13,13 +15,22 @@ export class Grid {
   readonly walkable: readonly Cell[];
   readonly neighbours: readonly (readonly Cell[])[];
 
-  constructor(rows: readonly string[]) {
+  readonly boundaries: readonly Boundary[];
+
+  constructor(rows: readonly string[], boundaries: readonly Boundary[] = []) {
     if (!rows.length || !rows[0].length || rows.some(row => row.length !== rows[0].length)) {
       throw new Error('Map must be a nonempty rectangle.');
     }
     this.width = rows[0].length;
     this.height = rows.length;
     this.size = this.width * this.height;
+    const ids=new Set<string>(),edges=new Set<string>();
+    for(const edge of boundaries){
+      const key=`${edge.axis}:${edge.x}:${edge.y}`;
+      if(!edge.id||ids.has(edge.id)||edges.has(key)||!['wall','door'].includes(edge.kind)||!['x','y'].includes(edge.axis)||!Number.isInteger(edge.x)||!Number.isInteger(edge.y)||edge.x<0||edge.y<0||edge.x>this.width-(edge.axis==='y'?1:0)||edge.y>this.height-(edge.axis==='x'?1:0))throw new Error('Invalid or duplicate tile boundary.');
+      ids.add(edge.id);edges.add(key);
+    }
+    this.boundaries=boundaries.map(edge=>({...edge}));
     const walls = new Set<Cell>();
     rows.forEach((row, y) => [...row].forEach((tile, x) => {
       if (tile === '#') walls.add(this.cell(x, y));
@@ -29,7 +40,7 @@ export class Grid {
     this.neighbours = Array.from({ length: this.size }, (_, i) => {
       if (!this.isWalkable(i)) return [];
       const { x, y } = this.point(i);
-      return DIRECTIONS.map(d => this.cell(x + d.x, y + d.y)).filter(c => this.isWalkable(c));
+      return DIRECTIONS.map(d => this.cell(x + d.x, y + d.y)).filter(c => this.isWalkable(c)&&this.edgeBetween(i,c)?.kind!=='wall');
     });
   }
 
@@ -44,11 +55,24 @@ export class Grid {
     return Number.isInteger(cell) && cell >= 0 && cell < this.size && !this.walls.has(cell);
   }
 
-  move(cell: Cell, direction: Vector): Cell {
+  /** Negative blocker tokens represent closed boundary doors without occupying either floor cell. */
+  edgeToken(id:string):number { const index=this.boundaries.findIndex(edge=>edge.id===id);return index<0?-1:-2-index; }
+  edgeBetween(from:Cell,to:Cell):Boundary|undefined {
+    const a=this.point(from),b=this.point(to);
+    if(Math.abs(a.x-b.x)+Math.abs(a.y-b.y)!==1)return undefined;
+    const axis=a.x===b.x?'y':'x',x=Math.max(a.x,b.x),y=Math.max(a.y,b.y);
+    return this.boundaries.find(edge=>edge.axis===axis&&edge.x===x&&edge.y===y);
+  }
+  edgeBlocked(edge:Boundary,blocked:ReadonlySet<Cell>):boolean {return edge.kind==='wall'||blocked.has(this.edgeToken(edge.id));}
+  edgeLineClear(a:Vector,b:Vector,blocked:ReadonlySet<Cell>=new Set()):boolean {
+    return !this.boundaries.some(edge=>this.edgeBlocked(edge,blocked)&&segmentHitsEdge(a,b,edge));
+  }
+  move(cell: Cell, direction: Vector, blocked:ReadonlySet<Cell>=new Set()): Cell {
     if (Math.abs(direction.x) + Math.abs(direction.y) !== 1) return cell;
     const { x, y } = this.point(cell);
     const next = this.cell(x + direction.x, y + direction.y);
-    return this.isWalkable(next) ? next : cell;
+    const edge=this.edgeBetween(cell,next);
+    return this.isWalkable(next)&&(!edge||!this.edgeBlocked(edge,blocked)) ? next : cell;
   }
 
   /** BFS: each edge is one walkable tile, including doors. */
@@ -80,6 +104,7 @@ export class Grid {
     const clear = (cell: Cell) => this.isWalkable(cell) && !blocked.has(cell);
     if (!clear(from) || !clear(to)) return false;
     const a = this.point(from), b = this.point(to);
+    if(!this.edgeLineClear({x:a.x+.5,y:a.y+.5},{x:b.x+.5,y:b.y+.5},blocked))return false;
     let x = a.x, y = a.y;
     const dx = Math.abs(b.x - x), dy = Math.abs(b.y - y);
     const sx = Math.sign(b.x - x), sy = Math.sign(b.y - y);

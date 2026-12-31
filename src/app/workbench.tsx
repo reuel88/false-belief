@@ -1,3 +1,4 @@
+import { createEdgeTestLevel } from '../scenarios/edge-test-level.ts';
 import { editHistory, undoHistory, redoHistory } from '../editor/editor-model.ts';
 import type { DraftHistory } from '../editor/editor-model.ts';
 import { MissionSelect } from '../campaign/mission-select.tsx';
@@ -24,7 +25,8 @@ async function readJSON(file:File):Promise<unknown> {
   try{return JSON.parse(await file.text());}catch{throw new Error('Could not read this JSON file.');}
 }
 export function Workbench() {
-  const [tab,setTab]=useState<'missions'|'play'|'editor'>('missions');
+  const [tab,setTab]=useState<'missions'|'play'|'editor'|'edge-test'>('missions');
+  const edgeLevel=useMemo(()=>createEdgeTestLevel(),[]);
   const [scenario,setScenario]=useState<Scenario>(()=>structuredClone(DEFAULT_SCENARIO));
   const [history,setHistory]=useState<DraftHistory>(()=>({past:[],present:structuredClone(DEFAULT_SCENARIO),future:[]}));
   const draft=history.present;
@@ -74,10 +76,11 @@ export function Workbench() {
     }catch(e){setError((e as Error).message);}
   }
   const nextMission=missionIndex>=0?MISSIONS[missionIndex+1]:undefined;
-  return <><nav className="workbench-nav" aria-label="Workspace"><strong>FALSE BELIEF <span>1.0</span></strong><div>{(['missions','play','editor'] as const).map(t=><button key={t} aria-pressed={t===tab} onClick={()=>navigate(t)}>{t==='missions'?'Missions':t==='play'?'Play':'Level editor'}</button>)}</div><small>{tab==='play'?'Recording automatically · opening another tab captures this run':tab==='missions'?'Four missions. Many ways to mislead the guards.':'Returning to Play starts a fresh run; scrub and edit your recorded takes in the timeline.'}</small></nav>
+  return <><nav className="workbench-nav" aria-label="Workspace"><strong>FALSE BELIEF <span>1.0</span></strong><div>{(['missions','play','editor','edge-test'] as const).map(t=><button key={t} aria-pressed={t===tab} onClick={()=>navigate(t)}>{t==='missions'?'Missions':t==='play'?'Play':t==='editor'?'Level editor':'Edge walls test'}</button>)}</div><small>{tab==='edge-test'?'Two-room prototype · boundary walls and door · not recorded':tab==='play'?'Recording automatically · opening another tab captures this run':tab==='missions'?'Four missions. Many ways to mislead the guards.':'Returning to Play starts a fresh run; scrub and edit your recorded takes in the timeline.'}</small></nav>
   {tab==='play'&&editorRun&&<div className="editor-test-bar"><strong>Testing editor draft</strong><button onClick={()=>navigate('editor')}>Return to editor</button><span>The editor keeps your layout and recorded takes.</span></div>}
   {error&&<p role="alert" className="lab-error workspace-error">{error}</p>}
   {tab==='missions'?<MissionSelect progress={progress} onLaunch={launch} onSandbox={()=>sandbox()} storageWarning={storageWarning}/>:tab==='play'?<PlayScreen key={playKey} level={level} seed={scenario.seed} onStart={start} onInput={record} onTick={observe} mission={mission} summary={summary} onNextMission={nextMission&&progress.completed[missionId!]?()=>launch(nextMission):undefined} onMissions={()=>navigate('missions')} onReview={()=>{navigate('editor');}}/>:null}
+  {tab==='edge-test'&&<><div className="editor-test-bar"><strong>Walls on tile edges</strong><span>Both sides of the partition are usable floor. Use E at the shared door; watch the guard open and close it. Take the data and return. Campaign maps and the editor are unchanged.</span></div><PlayScreen level={edgeLevel}/></>}
   <div hidden={tab!=='editor'}><TimelineEditor active={tab==='editor'} saved={saved} draft={draft} setDraft={setDraft} onUndo={()=>setHistory(undoHistory)} onRedo={()=>setHistory(redoHistory)} canUndo={history.past.length>0} canRedo={history.future.length>0} onPlay={s=>sandbox(s,true)} onExport={()=>download('false-belief-scenario.json',parseScenario(draft))} onImport={file=>{void importFile(file,'scenario');}} onImportRecording={file=>{void importFile(file,'recording');}} onExportRecording={r=>download('false-belief-take.json',r)}/></div>
   </>;
 }

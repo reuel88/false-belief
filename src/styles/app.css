@@ -61,3 +61,16 @@
 .exposure-symbol { width:14px; height:14px; border:2px solid; border-radius:50%; flex-shrink:0; }
 
 .mode.suspicious { color:#f9d48c; }
+
+.view-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.view-controls button[aria-pressed=true] { background: #315548; border-color: #68bb97; color: #edfff6; }
+.view-controls > span:last-child { font-size: 11px; color: #aabbbd; }
+.board-isometric { background: #10191f; }
+.camera-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.camera-controls label { display: grid; gap: 6px; min-width: 150px; font-size: 12px; color: #c7d3d1; }
+.camera-controls input[type=range] { width: 160px; accent-color: var(--green); }
+.camera-controls > span { color: #aabbbd; font-size: 11px; }
+.camera-controls button[aria-pressed=true] { background: #315548; border-color: #68bb97; }
+.object-interaction-prompt { position: absolute; top: 0; left: 0; z-index: 2; visibility: hidden; pointer-events: none; display: flex; align-items: center; gap: 7px; padding: 6px 9px; border: 1px solid #9bf4cf; border-radius: 4px; color: #ecfff4; background: #101c20f2; box-shadow: 0 2px 8px #0007; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.object-interaction-prompt span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.object-interaction-prompt kbd { flex-shrink: 0; color: #101c20; background: #9bf4cf; border-color: #9bf4cf; font-weight: 800; }

@@ -1,3 +1,8 @@
+import { interactionTarget } from './controls/interaction-target.ts';
+import { useLayoutEffect } from 'react';
+import { clampZoom, DEFAULT_CAMERA_ZOOM } from '../rendering/follow-camera.ts';
+import { movementForView } from '../rendering/isometric-projection.ts';
+import type { BoardView } from '../rendering/isometric-projection.ts';
 import { playerLight } from '../rendering/player-light.ts';
 import { DEFAULT_SPEEDS, SPEED_CONTROLS } from '../game/config/speed-settings.ts';
 import type { SpeedSettings } from '../game/config/speed-settings.ts';
@@ -52,6 +57,9 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
   const selected = snapshot?.guards.find(guard => guard.id === selectedGuard) ?? snapshot?.guards[0];
   const state = snapshot && selected ? { ...snapshot, ...selected, log: snapshot.log.filter(entry => !entry.guardId || entry.guardId === selected.id) } : null;
 
+  const previousInteraction = useRef<string | null>(null);
+  const interaction = interactionTarget(state?.interactions ?? [], previousInteraction.current);
+  useLayoutEffect(() => { previousInteraction.current = interaction?.id ?? null; }, [interaction?.id, game]);
   const [generation, setGeneration] = useState(0);
   const [overlays, setOverlays] = useState<Record<string, boolean>>({ patrol: false, path: false, destination: true, investigationGhosts: true, lastSeen: true, sounds: true });
   const [speeds,setSpeeds]=useState<SpeedSettings>(DEFAULT_SPEEDS);
@@ -62,6 +70,9 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
   movementPreference.current=freeMovement;
   const [paused, setPaused] = useState(false);
   const [heatmap, setHeatmap] = useState(false);
+  const [cameraZoom, setCameraZoom] = useState(DEFAULT_CAMERA_ZOOM);
+  const [view, setView] = useState<BoardView>('isometric');
+  const [playerFacing, setPlayerFacing] = useState({x:0,y:1});
   const [showVision, setShowVision] = useState(true);
   const [deceptionEnabled, setDeceptionEnabled] = useState(true);
   const [decoyDelay, setDecoyDelay] = useState(0);
@@ -90,7 +101,9 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
   const manualStep = useCallback(() => {
     if (!game || aimingPaused) return;
     const directions=Array.from(pressed.current).map(key=>keys[key]).filter(Boolean);
-    const move=freeMovement?{x:Number(directions.some(d=>d.x===1))-Number(directions.some(d=>d.x===-1)),y:Number(directions.some(d=>d.y===1))-Number(directions.some(d=>d.y===-1))}:directions.at(-1);
+    const screenMove=freeMovement?{x:Number(directions.some(d=>d.x===1))-Number(directions.some(d=>d.x===-1)),y:Number(directions.some(d=>d.y===1))-Number(directions.some(d=>d.y===-1))}:directions.at(-1);
+    const move=screenMove?movementForView(screenMove,view,freeMovement):undefined;
+    if(move && (move.x || move.y))setPlayerFacing(move);
     const decoy = pendingDecoy.current;
     const interact = pendingInteraction.current; pendingInteraction.current = undefined;
     pendingDecoy.current = undefined;
@@ -100,10 +113,12 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
     const next = game.step(input);
     setState(next);
     if (active) onTick?.(next,input);
-  }, [game, longRangeRecognition, darknessDetectionSpeed, detectionFillSpeed, speeds, aimingPaused, freeMovement, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction, deceptionEnabled, decoyDelay, onInput, onTick]);
+  }, [game, view, longRangeRecognition, darknessDetectionSpeed, detectionFillSpeed, speeds, aimingPaused, freeMovement, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction, deceptionEnabled, decoyDelay, onInput, onTick]);
   const restart = useCallback(() => {
     setGeneration(value => value + 1);
     pressed.current.clear();
+    setPlayerFacing({x:0,y:1});
+    previousInteraction.current=null;
     pendingInteraction.current = undefined;
     sneakControl.current.reset(); setSneaking(false);
     pendingDecoy.current = undefined;
@@ -154,9 +169,9 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
       if (key === 'p') setPaused(value => !value);
       if (key === 'n' && paused) manualStep();
       if (key === 'r') restart();
-      if (key === 'e' && state?.status === 'playing') {
-        if (state.interactions[0]) queueInteraction(state.interactions[0].id);
-        else setMessage('Stand on or beside a lamp, supply case, or door to interact.');
+      if (key === 'e' && !aiming && state?.status === 'playing') {
+        if (interaction) queueInteraction(interaction.id);
+        else setMessage('Move within 1.5 tiles of a usable object; walls and closed doors block reach.');
       }
       if (key === 'escape') setAiming(false);
       if (key === 'q' && state?.status === 'playing' && state.decoys > 0 && pendingDecoy.current === undefined) setAiming(value => !value);
@@ -171,7 +186,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
     function blur() { pressed.current.clear(); sneakControl.current.blur(); setSneaking(sneakControl.current.active); setPaused(true); setAiming(false); }
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
-  }, [paused, manualStep, restart, state?.status, state?.decoys, state?.interactions, queueInteraction]);
+  }, [paused, manualStep, restart, state?.status, state?.decoys, state?.interactions, interaction, aiming, queueInteraction]);
   const throwDecoy = (cell: Cell) => {
     if (!aiming) return;
     if (pendingDecoy.current !== undefined) { setMessage('A throw is already queued for the next tick.'); return; }
@@ -197,15 +212,22 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
       <div className="layout">
         <section className="game-panel">
           <div className="panel-bar"><div className="mission"><span className="label">MISSION</span><strong>{state.hasObjective ? '02 · Return to extraction' : '01 · Retrieve the data'}</strong></div><div className="inventory"><span className="label">DECOYS</span><div className="decoys">{Array.from({ length: RULES.initialDecoys }, (_, i) => <span key={i} className={i < state.decoys ? 'available' : ''} />)} <strong>{state.decoys}</strong></div></div></div>
-          <div className="board-wrap"><GameBoard level={level} state={state} aiming={aiming && !ended && state.decoys > 0} heatmap={heatmap} showVision={showVision} overlays={overlays} onThrow={throwDecoy} />
+          <div className="view-controls" role="group" aria-label="Board view"><span className="label">VIEW</span>{(['top-down','isometric'] as const).map(mode=><button key={mode} aria-pressed={view===mode} onClick={()=>{pressed.current.clear();setView(mode);}}>{mode==='top-down'?'Top-down':'Isometric · pixel'}</button>)}<span>{view==='isometric' ? freeMovement ? 'WASD / arrows move across the screen' : 'Grid mode: keys follow the diamond’s map axes' : 'Original overhead view'}</span></div>
+          {view==='isometric'&&<div className="camera-controls" role="group" aria-label="Camera controls">
+            <label>Zoom · {cameraZoom.toFixed(2)}×<input aria-label="Camera zoom" type="range" min="1" max="3" step=".01" value={cameraZoom} disabled={aiming&&!ended} onChange={e=>setCameraZoom(clampZoom(Number(e.target.value)))}/></label>
+            <button disabled={aiming&&!ended} aria-pressed={cameraZoom===1} onClick={()=>setCameraZoom(1)}>Fit map</button>
+            <button disabled={aiming&&!ended} onClick={()=>setCameraZoom(DEFAULT_CAMERA_ZOOM)}>Follow player</button>
+            <span>{aiming&&!ended?'Camera locked while aiming':cameraZoom===1?'Whole-map overview · scroll over the board to zoom':'Gently follows you · scroll over the board to zoom'}</span>
+          </div>}
+          <div className="board-wrap"><GameBoard interactionId={!aiming&&!ended?interaction?.id:undefined} zoom={view==='isometric'?cameraZoom:1} cameraResetKey={game} onZoomChange={view==='isometric'?setCameraZoom:undefined} view={view} playerFacing={playerFacing} level={level} state={state} aiming={aiming && !ended && state.decoys > 0} heatmap={heatmap} showVision={showVision} overlays={overlays} onThrow={throwDecoy} />
             {ended && <div className="end-overlay"><div className={`end-dialog ${state.status}`}><span className="eyebrow">MISSION {state.status === 'won' ? 'COMPLETE' : 'FAILED'}</span><h2>{state.status === 'won' ? 'Extraction successful.' : 'You were caught.'}</h2><p>{state.status === 'won' ? 'The data is secure. You made it back to extraction.' : 'Break line of sight, sneak, or send the guard after a decoy.'}</p>{mission && summary && <div className="mission-debrief"><p>{summary.ticks} ticks · {summary.sneakSteps} quiet steps · {summary.decoysUsed} distractions used</p><p>{summary.confirmed ? 'An intruder was confirmed.' : 'No guard confirmed an intruder.'}</p>{state.status === 'won' && <p>{challengeComplete(mission,summary) ? 'Optional challenge earned.' : 'Mission complete. Optional challenge remains available.'}</p>}</div>}<div className="debrief-actions">{state.status==='won'&&onNextMission&&<button className="primary" onClick={onNextMission}>Next mission</button>}<button onClick={restart}>{state.status==='won'?'Play again':'Try again'} <kbd>R</kbd></button>{onMissions&&<button onClick={onMissions}>Mission select</button>}{onReview&&<button onClick={onReview}>Review this run</button>}</div></div></div>}
           </div>
           <div className="throw-guide"><button aria-pressed={aiming && !ended} disabled={ended || state.decoys === 0} onClick={() => { if (pendingDecoy.current === undefined) setAiming(value => !value); }}>{aiming && !ended ? 'Cancel aim' : 'Aim distraction'} <kbd>Q</kbd></button><span>{aiming && !ended ? (paused ? 'PAUSED · Click a green outlined tile to queue a throw. Esc cancels.' : aimingPaused ? 'AIMING · Time paused. Click a green outlined tile to throw and resume. Esc cancels.' : `AIMING · ${Math.round(aimRate * 100)}% speed. Click a green outlined tile to throw. Esc cancels.`) : `Aim to ${slowMotionAiming ? 'slow' : 'pause'} time and choose a landing tile. ${decoyDelay ? `Next throw sounds after ${decoyDelay} ticks.` : 'Next throw sounds immediately.'}`}</span></div>
           <div className="throw-guide" aria-label="Nearby environmental interactions">
             <span><kbd>E</kbd> Interact · {state.interactions.length ? 'Nearby:' : 'Stand beside a switch, unlinked lamp, supply case, or door.'}</span>
-            {state.interactions.map((item,i) => <button key={item.id} disabled={ended} onClick={() => queueInteraction(item.id)}>{item.label}{i === 0 && <> <kbd>E</kbd></>}</button>)}
+            {state.interactions.map(item => <button key={item.id} disabled={ended||aiming} onClick={() => queueInteraction(item.id)}>{item.label}{item.id === interaction?.id && <> <kbd>E</kbd></>}</button>)}
           </div>
-          <div className="legend">{aiming && !ended && <span><i className="throw-symbol" /> Can throw here</span>}<span><i className="player-symbol" /> You</span><span><i className="guard-symbol" /> Guard</span><span><i className="goal-symbol" /> Data</span><span><i className="exit-symbol" /> Exit</span><span><i className="vision-symbol" /> Vision · red wave = identifying · solid dark red = confirmed</span><span>Warm floor: brighter means faster detection · darkness slows detection, not vision range</span><span>Brown squares: doors · E to open / close</span><span>Gold ripple: footsteps · faint dashed ripple: silent step</span><span>Guard: ? heard / clue · ! spotted · !! theft discovered</span><span><i className="target-symbol" /> Guard target</span><span><i className="ghost-symbol" /> Ghost: investigation destination</span></div>
+          <div className="legend">{aiming && !ended && <span><i className="throw-symbol" /> Can throw here</span>}<span><i className="player-symbol" /> {view==='isometric'?'You · mint / monochrome':'You'}</span><span><i className="guard-symbol" /> {view==='isometric'?'Guard · uniform':'Guard'}</span><span><i className="goal-symbol" /> Data</span><span><i className="exit-symbol" /> Exit</span><span><i className="vision-symbol" /> Vision · red wave = identifying · solid dark red = confirmed</span><span>Warm floor: brighter means faster detection · darkness slows detection, not vision range</span><span>Brown squares: doors · E to open / close</span><span>Gold ripple: footsteps · faint dashed ripple: silent step</span><span>Guard: ? heard / clue · ! spotted · !! theft discovered</span><span><i className="target-symbol" /> Guard target</span><span><i className="ghost-symbol" /> Ghost: investigation destination</span></div>
           <div className="controls"><div><span className="label">MOVE</span><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows</span></div><div><span className="label">SNEAK</span><span>{sneakMode === 'toggle' ? 'Tap' : 'Hold'} <kbd>Shift</kbd> · {freeMovement ? `${speeds.sneakSpeed} tiles/s` : 'half speed'} · {soundRanges.sneakRange > 0 ? `${soundRanges.sneakRange}-tile sound` : 'silent'}</span></div><div><span className="label">DISTRACT</span><span><kbd>Q</kbd> to aim, then click · {RULES.throwRange} tile range</span></div></div>
           <div className="player-exposure" title="Darkness slows identification, not vision range. Confirmed guards identify you instantly on sight.">
             <span className="exposure-symbol" style={{background:exposure.body,borderColor:exposure.outline}} aria-hidden="true" />
@@ -225,7 +247,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
             <p><strong>Belief assumptions:</strong> starting suspicion {Math.round(state.personality.beliefs.initialPresence * 100)}%; assumed missed sight {Math.round(state.personality.beliefs.missedDetection * 100)}%; repeat outage explanation: {state.personality.beliefs.outageExplanation}.</p>
             <p><strong>Action policy:</strong> investigate at {Math.round(state.personality.policy.investigateThreshold * 100)}% suspicion; radio at {Math.round(state.personality.policy.radioThreshold * 100)}%; patrol stops {state.personality.policy.patrolPauseTicks} ticks. Confirmed intruders always trigger pursuit.</p>
             <div className="label">ENVIRONMENT</div>
-            <p>Press E beside light switches, unlinked lamps, supply cases, or doors. Dark tiles slow identification without reducing vision range. Guards restore linked lights at their switch and visit lamps for bulb replacement; repeated noticed outages raise suspicion. Closed doors block sight and movement. Guards stop to open them and close behind themselves until an intruder is confirmed. Supply cases do not block movement.</p>
+            <p>Press E to use the highlighted object within 1.5 tiles. The nearby prompt shows the selected action. Walls and intervening closed doors block reach. Dark tiles slow identification without reducing vision range. Guards restore linked lights at their switch and visit lamps for bulb replacement; repeated noticed outages raise suspicion. Closed doors block sight and movement. Guards stop to open them and close behind themselves until an intruder is confirmed. Supply cases do not block movement.</p>
             <p>Noticed outages: {state.noticedOutages.length ? state.noticedOutages.map(o => `${o.name}: ${o.count}`).join(' · ') : 'None'}</p>
             <p>Changed lights/cases: {state.fixtures.filter(f => f.kind !== 'door' && f.changed).length} · Open doors: {state.fixtures.filter(f => f.kind === 'door' && f.changed).length}</p>
             <label className="sound-range"><span>Next distraction delay: {decoyDelay === 0 ? 'Immediate' : `${decoyDelay} ticks`}</span><input aria-label="Distraction delay" type="range" min="0" max="12" step="1" value={decoyDelay} onChange={event=>setDecoyDelay(Number(event.target.value))} /></label>

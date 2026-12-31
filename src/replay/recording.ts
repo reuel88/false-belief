@@ -28,7 +28,11 @@ export function parseRecording(value: unknown): Recording {
       else if(key==='darknessDetectionSpeed'&&r.engineVersion==='1.3'){if(typeof v!=='number'||!Number.isFinite(v)||v<5||v>100)throw new Error('Invalid darkness detection speed.');}
       else if(key==='detectionFillSpeed'&&r.engineVersion==='1.3'){if(typeof v!=='number'||!Number.isFinite(v)||v<.25||v>4)throw new Error('Invalid cone fill speed.');}
       else if(key==='speeds'&&r.engineVersion==='1.3'){validateSpeeds(v);}
-      else if(key==='move'){if(!v || typeof v!=='object' || !('x' in v) || !('y' in v) || !Number.isInteger(v.x)||!Number.isInteger(v.y)||(r.engineVersion==='1.3'&&freeMovement?Math.max(Math.abs(Number(v.x)),Math.abs(Number(v.y))):Math.abs(Number(v.x))+Math.abs(Number(v.y)))>1)throw new Error('Movement must be a unit direction; diagonals require free movement.');}
+      else if(key==='move'){
+        if(!v || typeof v!=='object' || !('x' in v) || !('y' in v) || typeof v.x!=='number' || typeof v.y!=='number' || !Number.isFinite(v.x) || !Number.isFinite(v.y))throw new Error('Movement must contain finite numeric directions.');
+        const continuous=r.engineVersion==='1.3'&&freeMovement;
+        if(continuous ? Math.max(Math.abs(v.x),Math.abs(v.y))>1 : !Number.isInteger(v.x)||!Number.isInteger(v.y)||Math.abs(v.x)+Math.abs(v.y)>1)throw new Error('Movement must be bounded by one; fractional and diagonal directions require free movement.');
+      }
       else if(key==='decoy'){if(!Number.isInteger(v)||!grid.isWalkable(Number(v)))throw new Error('Invalid distraction tile.');}
       else if(key==='interact'){if(typeof v!=='string'||!scenario.fixtures.some(f=>f.id===v))throw new Error('Unknown interaction.');}
       else throw new Error(`Unknown input: ${key}.`);

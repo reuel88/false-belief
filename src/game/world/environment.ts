@@ -1,22 +1,30 @@
+import { distanceToEdge, edgeMidpoint } from './edge-geometry.ts';
+import { cellCenter, lineClearPoints, MOVEMENT } from './movement.ts';
 import { AI } from '../config/ai-config.ts';
 import type { Cell, Grid, Vector } from './grid.ts';
 
 export type Fixture = Readonly<{
   id: string; name: string; cell: Cell;
-} & ({ kind: 'light'; radius: number } | { kind: 'case'; movedCell: Cell } | { kind: 'door' } | { kind: 'switch'; lightIds: readonly string[] })>;
+} & ({ kind: 'light'; radius: number } | { kind: 'case'; movedCell: Cell } | { kind: 'door'; edgeId?: string } | { kind: 'switch'; lightIds: readonly string[] })>;
 export type FixtureState = Fixture & Readonly<{ changed: boolean; revision: number; position: Cell; changedBy: string | null }>;
 export type EnvironmentalClue = Readonly<{ id: string; cell: Cell; kind: 'disabled-light' | 'moved-object' | 'opened-door' | 'spent-decoy'; name: string; fixtureId: string; occurrences?: number; soundId?: string }>;
 export type GuardEnvironmentActions = Readonly<{
-  doorAt: (cell: Cell) => Readonly<{ id: string; name: string }> | undefined;
-  doorState?: (cell: Cell) => Readonly<{id: string; open: boolean}> | undefined;
-  doorOccupied?: (cell: Cell) => boolean;
+  doorAt: (cell: Cell, from?: Cell) => Readonly<{ id: string; name: string }> | undefined;
+  doorState?: (cell: Cell, from?: Cell, id?: string) => Readonly<{id: string; open: boolean; edge?: boolean}> | undefined;
+  doorOccupied?: (cell: Cell, id?: string) => boolean;
   closeDoor?: (id: string, from: Cell) => void;
   replaceBulb?: (id: string, from: Cell) => void;
   lightTarget?: (id:string, replace:boolean) => Cell;
   restoreLight: (id: string, from: Cell) => void;
   openDoor: (id: string, from: Cell) => void;
 }>;
-export type Interaction = Readonly<{ id: string; label: string }>;
+export const INTERACTION_RADIUS = 1.5;
+export type Interaction = Readonly<{ id: string; label: string; distance: number }>;
+
+export function fixturePoint(grid:Grid,fixture:FixtureState):Vector {
+  const edge=fixture.kind==='door'&&fixture.edgeId?grid.boundaries.find(e=>e.id===fixture.edgeId):undefined;
+  return edge?edgeMidpoint(edge):cellCenter(grid,fixture.position);
+}
 
 /** Shared tile coverage for lamp rendering and darkness rules. */
 export function lightCoverage(grid: Grid, light: Extract<Fixture, {kind: 'light'}>, blocked: ReadonlySet<Cell>): Cell[] {
@@ -36,10 +44,14 @@ export class Environment {
   constructor(grid: Grid, fixtures: readonly Fixture[] = []) {
     this.grid = grid;
     if (new Set(fixtures.map(f => f.id)).size !== fixtures.length || fixtures.some(f => !grid.isWalkable(f.cell) || (f.kind === 'case' && !grid.isWalkable(f.movedCell)))) throw new Error('Environmental fixtures need unique IDs and valid floor positions.');
+    const doorEdges=fixtures.filter(f=>f.kind==='door'&&f.edgeId).map(f=>f.kind==='door'?f.edgeId:undefined);
+    if(new Set(doorEdges).size!==doorEdges.length||doorEdges.some(id=>!grid.boundaries.some(e=>e.id===id&&e.kind==='door'))||grid.boundaries.some(e=>e.kind==='door'&&!doorEdges.includes(e.id)))throw new Error('Every boundary door needs exactly one matching fixture.');
+    if(fixtures.some(f=>f.kind==='door'&&f.edgeId&&Math.abs(distanceToEdge(cellCenter(grid,f.cell),grid.boundaries.find(e=>e.id===f.edgeId)!)-.5)>1e-9))throw new Error('Boundary door fixture cells must touch their edge.');
     this.fixtures = fixtures.map(f => ({...f, changed: false, revision: 0, position: f.cell, changedBy: null}));
   }
   relocate(id:string,position:Cell): void {
     const f=this.fixtures.find(item=>item.id===id);if(!f)throw new Error('Unknown fixture');
+    if(f.kind==='door'&&f.edgeId)throw new Error('Boundary doors must be moved with their edge.');
     const from=this.grid.point(f.position),to=this.grid.point(position),dx=to.x-from.x,dy=to.y-from.y;
     const translate=(cell:Cell)=>{const p=this.grid.point(cell),x=p.x+dx,y=p.y+dy;if(x<0||x>=this.grid.width||y<0||y>=this.grid.height||!this.grid.isWalkable(this.grid.cell(x,y)))throw new Error('A moved case needs valid floor tiles for both positions.');return this.grid.cell(x,y);};
     let next:FixtureState;
@@ -64,34 +76,59 @@ export class Environment {
     this.fixtures=this.fixtures.map(f=>f.kind==='light'&&ids.includes(f.id)&&f.changed!==off?{...f,changed:off,changedBy:by,revision:f.revision+1}:f);
   }
   snapshot(): readonly FixtureState[] { return this.fixtures.map(f => ({...f,...(f.kind==='switch'?{changed:this.switchOff(f)}:{})})); }
-  interactions(player: Cell): readonly Interaction[] {
-    const nearby = new Set([player,...this.grid.neighbours[player]]);
-    return this.snapshot().filter(f => nearby.has(f.position)&&(f.kind!=='light'||!this.controller(f.id))).map(f => ({id:f.id,label:f.kind === 'door' ? `${f.changed ? 'Close' : 'Open'} ${f.name}` : (f.kind === 'light'||f.kind==='switch') ? `${f.changed ? 'Switch on' : 'Switch off'} ${f.name}` : `${f.changed ? 'Put back' : 'Move'} ${f.name}`}));
+  interactions(player: Cell, position: Vector = cellCenter(this.grid, player)): readonly Interaction[] {
+    const closed = this.closedDoors();
+    return this.snapshot().flatMap(f => {
+      if(f.kind==='light' && this.controller(f.id))return [];
+      const target=fixturePoint(this.grid,f),distance=Math.hypot(target.x-position.x,target.y-position.y);
+      if(distance>INTERACTION_RADIUS+1e-9)return [];
+      const blocked=new Set(closed);
+      // The door being operated is the destination; other closed doors still block reach.
+      if(f.kind==='door')blocked.delete(f.edgeId?this.grid.edgeToken(f.edgeId):f.cell);
+      if(!lineClearPoints(this.grid,position,target,blocked))return [];
+      const label=f.kind==='door'?`${f.changed?'Close':'Open'} ${f.name}`:(f.kind==='light'||f.kind==='switch')?`${f.changed?'Switch on':'Switch off'} ${f.name}`:`${f.changed?'Put back':'Move'} ${f.name}`;
+      return [{id:f.id,label,distance}];
+    }).sort((a,b)=>a.distance-b.distance || a.id.localeCompare(b.id));
   }
-  interact(id: string, player: Cell, occupied: ReadonlySet<Cell> = new Set([player])): string | null {
-    if (!this.interactions(player).some(i => i.id === id)) return null;
+  interact(id: string, player: Cell, occupied: ReadonlySet<Cell> = new Set([player]), position: Vector = cellCenter(this.grid, player), positions?:readonly Vector[]): string | null {
+    if (!this.interactions(player,position).some(i => i.id === id)) return null;
     const fixture = this.fixtures.find(f => f.id === id)!;
     if(fixture.kind==='switch'){const off=!this.switchOff(fixture);this.setLights(fixture.lightIds,off,'player');return `${fixture.name}: lights switched ${off?'off':'on'}.`;}
-    if (fixture.kind === 'door' && fixture.changed && occupied.has(fixture.cell)) return 'Cannot close an occupied doorway.';
+    if (fixture.kind === 'door' && fixture.changed && this.doorOccupied(fixture,occupied,positions)) return 'Cannot close an occupied doorway.';
     const changed = !fixture.changed;
     this.fixtures = this.fixtures.map(f => f.id === id ? {...f,changed,changedBy:'player',revision:f.revision+1,position:f.kind === 'case' && changed ? f.movedCell : f.cell} : f);
     return `${fixture.name}: ${fixture.kind === 'door' ? (changed ? 'door opened' : 'door closed') : fixture.kind === 'light' ? (changed ? 'light switched off' : 'light restored') : (changed ? 'case moved' : 'case put back')}.`;
   }
-  closedDoors(): ReadonlySet<Cell> { return new Set(this.fixtures.filter(f => f.kind === 'door' && !f.changed).map(f => f.cell)); }
-  doorAt(cell: Cell): Readonly<{ id: string; name: string }> | undefined {
-    const door = this.fixtures.find(f => f.kind === 'door' && f.cell === cell && !f.changed);
-    return door && { id: door.id, name: door.name };
+  closedDoors(): ReadonlySet<Cell> { return new Set(this.fixtures.filter(f => f.kind === 'door' && !f.changed).map(f => f.kind==='door'&&f.edgeId?this.grid.edgeToken(f.edgeId):f.cell)); }
+  private matchingDoor(cell:Cell,from?:Cell,id?:string) {
+    return this.fixtures.find(f=>f.kind==='door' && (id?f.id===id:f.edgeId?from!==undefined?this.grid.edgeBetween(from,cell)?.id===f.edgeId:this.edgeAdjacent(f.edgeId,cell):f.cell===cell));
   }
-  doorState(cell: Cell): Readonly<{id: string; open: boolean}> | undefined {
-    const door = this.fixtures.find(f => f.kind === 'door' && f.cell === cell);
-    return door && {id:door.id,open:door.changed};
+  private edgeAdjacent(id:string,cell:Cell):boolean {
+    const edge=this.grid.boundaries.find(e=>e.id===id);if(!edge||!this.grid.isWalkable(cell))return false;
+    return distanceToEdge(cellCenter(this.grid,cell),edge)<=.5+1e-9;
   }
-  guardAction(id: string, from: Cell, guardId: string, kind: 'restore-light' | 'replace-bulb' | 'open-door' | 'close-door', occupied: ReadonlySet<Cell> = new Set([from])): string | null {
+  doorOccupied(fixture:FixtureState,occupied:ReadonlySet<Cell>,positions?:readonly Vector[]):boolean {
+    const edge=fixture.kind==='door'&&fixture.edgeId?this.grid.boundaries.find(e=>e.id===fixture.edgeId):undefined;
+    if(!edge)return occupied.has(fixture.cell);
+    return positions?positions.some(p=>distanceToEdge(p,edge)<MOVEMENT.radius+.02):[...occupied].some(c=>this.edgeAdjacent(edge.id,c));
+  }
+  isDoorOccupied(cell:Cell,id:string|undefined,occupied:ReadonlySet<Cell>,positions:readonly Vector[]):boolean {
+    const door=this.matchingDoor(cell,undefined,id);return !!door&&this.doorOccupied(door,occupied,positions);
+  }
+  doorAt(cell: Cell,from?:Cell): Readonly<{ id: string; name: string }> | undefined {
+    const door=this.matchingDoor(cell,from);return door&&!door.changed?{id:door.id,name:door.name}:undefined;
+  }
+  doorState(cell: Cell,from?:Cell,id?:string): Readonly<{id:string;open:boolean;edge?:boolean}> | undefined {
+    const door=this.matchingDoor(cell,from,id);
+    return door&&{id:door.id,open:door.changed,edge:door.kind==='door'&&!!door.edgeId};
+  }
+  guardAction(id: string, from: Cell, guardId: string, kind: 'restore-light' | 'replace-bulb' | 'open-door' | 'close-door', occupied: ReadonlySet<Cell> = new Set([from]), positions?:readonly Vector[]): string | null {
     const fixture = this.fixtures.find(f => f.id === id);
     if(!fixture)return null;
     const target=kind==='restore-light'?this.lightTarget(id):fixture.cell;
-    if(from!==target&&!this.grid.neighbours[from].includes(target))return null;
-    if (kind === 'restore-light' || kind === 'replace-bulb' ? fixture.kind !== 'light' || !fixture.changed : fixture.kind !== 'door' || (kind === 'open-door' ? fixture.changed : !fixture.changed || occupied.has(fixture.cell))) return null;
+    if(fixture.kind==='door'&&fixture.edgeId){if(!this.edgeAdjacent(fixture.edgeId,from))return null;}
+    else if(from!==target&&!this.grid.neighbours[from].includes(target))return null;
+    if (kind === 'restore-light' || kind === 'replace-bulb' ? fixture.kind !== 'light' || !fixture.changed : fixture.kind !== 'door' || (kind === 'open-door' ? fixture.changed : !fixture.changed || this.doorOccupied(fixture,occupied,positions))) return null;
     if(kind==='restore-light'){const control=this.controller(id);if(control?.kind==='switch'){this.setLights(control.lightIds,false,guardId);return `Guard ${guardId} restored ${fixture.name} using ${control.name}.`;}}
     this.fixtures = this.fixtures.map(f => f.id === id ? {...f,changed:kind === 'open-door',changedBy:guardId,revision:f.revision+1} : f);
     return `Guard ${guardId} ${kind === 'replace-bulb' ? 'replaced the bulb in' : kind === 'restore-light' ? 'restored' : kind === 'open-door' ? 'opened' : 'closed'} ${fixture.name}.`;

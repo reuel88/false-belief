@@ -1,3 +1,4 @@
+import { distanceToEdge } from './edge-geometry.ts';
 import type { Cell, Grid, Vector } from './grid.ts';
 import { AI } from '../config/ai-config.ts';
 import { RULES } from '../config/game-config.ts';
@@ -15,7 +16,7 @@ export function occupiedCells(grid:Grid,p:Vector,radius:number=MOVEMENT.radius):
   return cells;
 }
 export function fits(grid:Grid,p:Vector,blocked:ReadonlySet<Cell>=new Set()):boolean {
-  return Number.isFinite(p.x)&&Number.isFinite(p.y)&&occupiedCells(grid,p).every(c=>grid.isWalkable(c)&&!blocked.has(c));
+  return Number.isFinite(p.x)&&Number.isFinite(p.y)&&!grid.boundaries.some(edge=>grid.edgeBlocked(edge,blocked)&&distanceToEdge(p,edge)<MOVEMENT.radius-1e-9)&&occupiedCells(grid,p).every(c=>grid.isWalkable(c)&&!blocked.has(c));
 }
 /** Small fixed collision steps prevent tunnelling; resolving axes separately slides along walls. */
 export function moveBody(grid:Grid,from:Vector,delta:Vector,blocked:ReadonlySet<Cell>):Vector {
@@ -28,6 +29,7 @@ export function moveBody(grid:Grid,from:Vector,delta:Vector,blocked:ReadonlySet<
 }
 /** Continuous segment versus solid tile bounds. Tangent wall corners block visibility. */
 export function lineClearPoints(grid:Grid,a:Vector,b:Vector,blocked:ReadonlySet<Cell>=new Set()):boolean {
+  if(!grid.edgeLineClear(a,b,blocked))return false;
   if(!grid.isWalkable(positionCell(grid,a))||!grid.isWalkable(positionCell(grid,b)))return false;
   for(let y=Math.floor(Math.min(a.y,b.y));y<=Math.floor(Math.max(a.y,b.y));y++)for(let x=Math.floor(Math.min(a.x,b.x));x<=Math.floor(Math.max(a.x,b.x));x++){
     const c=grid.cell(x,y);if(grid.isWalkable(c)&&!blocked.has(c))continue;

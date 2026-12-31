@@ -182,7 +182,7 @@ export class GuardAgent {
   private crossDoor(next:Cell,doorState?:GuardEnvironmentActions['doorState']):void {
     if(this.suspicion.intrusionConfirmed||!doorState)return;
     if(this.crossingDoor&&this.guard===this.crossingDoor.cell){if(next!==this.crossingDoor.entry)this.closeTask={id:this.crossingDoor.id,cell:this.crossingDoor.cell,progress:0};this.crossingDoor=null;}
-    const entering=doorState(next);if(entering?.open)this.crossingDoor={id:entering.id,cell:next,entry:this.guard};
+    const entering=doorState(next,this.guard);if(entering?.open&&entering.edge){this.closeTask={id:entering.id,cell:next,progress:0};return;}if(entering?.open)this.crossingDoor={id:entering.id,cell:next,entry:this.guard};
   }
   /** Confirmed visual contact is a movement reflex; inference and radio timers still use AI ticks. */
   trackConfirmedSight(observation: Observation): void {
@@ -491,7 +491,7 @@ export class GuardAgent {
     }
 
     if (this.suspicion.intrusionConfirmed) { this.closeTask = null; this.crossingDoor = null; }
-    if (this.closeTask && !environment?.doorState?.(this.closeTask.cell)?.open) this.closeTask = null;
+    if (this.closeTask && !environment?.doorState?.(this.closeTask.cell,undefined,this.closeTask.id)?.open) this.closeTask = null;
     const canMaintain = this.glimpseTarget === null && !this.closeTask && environment && observation.seen === null && !observation.heard && !observation.acquiring && !glimpse && !radioHolding;
     if (canMaintain && this.lightTasks.size) {
       const distance = grid.distances(this.guard);
@@ -532,7 +532,7 @@ export class GuardAgent {
       this.activity = this.radioActivity?.kind === 'sending' ? 'Standing still — sending radio report' : this.radioActivity?.kind === 'both' ? 'Standing still — exchanging radio reports' : 'Standing still — receiving radio report';
     }
     else if (this.tick < this.radioPauseUntil && this.freeMovement && this.visualContact) this.activity = 'Pursuing visible player while radioing';
-    const nextDoor = !this.closeTask && !inspection?.hold && !radioHolding ? environment?.doorAt(grid.nextStep(this.guard,this.target)) : undefined;
+    const nextDoor = !this.closeTask && !inspection?.hold && !radioHolding ? environment?.doorAt(grid.nextStep(this.guard,this.target),this.guard) : undefined;
     if (nextDoor) {
       if (this.doorTask?.id !== nextDoor.id) this.doorTask = {id:nextDoor.id,progress:0};
       this.doorTask.progress++;
@@ -545,7 +545,7 @@ export class GuardAgent {
       inspection = {target:this.guard,hold:true};
       const from = grid.point(this.guard), to = grid.point(door.cell), length = Math.hypot(to.x-from.x,to.y-from.y);
       if (length) inspection.facing = {x:(to.x-from.x)/length,y:(to.y-from.y)/length};
-      if (environment.doorOccupied?.(door.cell)) {
+      if (environment.doorOccupied?.(door.cell,door.id)) {
         door.progress = 0;
         this.environmentActivity = 'Waiting for doorway…';
       } else {
@@ -576,8 +576,9 @@ export class GuardAgent {
             if (next !== this.crossingDoor.entry) this.closeTask = {id:this.crossingDoor.id,cell:this.crossingDoor.cell,progress:0};
             this.crossingDoor = null;
           }
-          const entering = environment.doorState(next);
-          if (entering?.open) this.crossingDoor = {id:entering.id,cell:next,entry:this.guard};
+          const entering = environment.doorState(next,this.guard);
+          if(entering?.open&&entering.edge)this.closeTask={id:entering.id,cell:next,progress:0};
+          else if (entering?.open) this.crossingDoor = {id:entering.id,cell:next,entry:this.guard};
         }
         if(this.freeMovement){this.motionTarget=next;this.motionSpeed=this.movementSpeed();}else{this.guard=next;this.position=cellCenter(grid,next);}
       } else if(this.freeMovement&&mode==='chase'&&this.pursuitPosition){
