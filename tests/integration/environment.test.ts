@@ -189,3 +189,9 @@ test('illumination needs active lamps, fades with distance and adds overlapping 
   two.interact('two',at(6,2));
   assert.equal(two.darkCells().size,grid.walkable.length);
 });
+
+
+test('lamp falloff preserves the exact twenty-percent exposure boundary',()=>{
+  const world=new Environment(grid,[{id:'boundary',name:'Boundary lamp',kind:'light',cell:at(3,2),radius:2}]);
+  assert.equal(world.illumination()[at(5,2)],.2);
+});

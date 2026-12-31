@@ -62,14 +62,14 @@ test('walls block detection and disabling the experiment restores instant sight'
   assert.equal(detector.update(grid,guard,raw(at(6,1),12),12,true).seen,null);
 });
 
-const level:Level={grid,fixtures:grid.walkable.map(cell=>({id:`light-${cell}`,name:"Test light",kind:"light",cell,radius:1})),spawn:at(5,1),exit:at(5,1),objective:at(7,3),guardSpawn:guard,guardFacing:{x:1,y:0},patrol:[at(7,1)]};
+const level:Level={grid,fixtures:[],spawn:at(5,1),exit:at(5,1),objective:at(7,3),guardSpawn:guard,guardFacing:{x:1,y:0},patrol:[at(7,1)]};
 test('default game investigates glimpses, confirms only after the wave reaches the player, and resets on restart',()=>{
   const game=new Game(createGuardController(),level),fresh=new Game(createGuardController(),level);
   try {
     const first=game.step();
     assert.equal(first.mode,'investigate');assert.equal(first.intrusionConfirmed,false);assert.equal(first.lastConfirmed,null);
     assert.equal(first.guard,guard);assert.equal(first.reaction?.kind,'glimpse');
-    game.step();game.step();const identified=game.step();
+    for(let i=0;i<14;i++)game.step();const identified=game.step();
     assert.equal(identified.mode,'chase');assert.equal(identified.intrusionConfirmed,true);
     assert.equal(fresh.snapshot().guards[0].detection.radius,0);
     assert.equal(fresh.snapshot().intrusionConfirmed,false);
@@ -83,7 +83,7 @@ test('guards have independent wave progress and capture by contact is still imme
   ]});
   const contact=new Game(createGuardController(),{...level,spawn:at(2,1)});
   try {
-    const state=game.step();assert.equal(state.guards[0].detection.radius,1);assert.equal(state.guards[1].detection.radius,0);
+    const state=game.step();assert.equal(state.guards[0].detection.radius,.25);assert.equal(state.guards[1].detection.radius,0);
     assert.equal(state.guards[1].mode,'patrol');
     assert.equal(contact.step({move:{x:-1,y:0}}).status,'caught');
   } finally {game.dispose();contact.dispose();}

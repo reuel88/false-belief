@@ -15,16 +15,16 @@ const observe=(player:number,enabled=true,brightness=1,blocked=new Set<number>()
 test('narrow extension requires brightness, facing, range and unobstructed sight',()=>{
   assert.equal(observe(at(10,4)).instantRecognition,true);
   assert.equal(observe(at(10,4),false).seen,null);
-  assert.equal(observe(at(10,4),true,.69).seen,null);
-  assert.equal(observe(at(10,4),true,.7).instantRecognition,true);
+  assert.equal(observe(at(10,4),true,.19).seen,null);
+  assert.equal(observe(at(10,4),true,.2).instantRecognition,true);
   assert.equal(observe(at(10,7)).seen,null);
   assert.equal(observe(at(13,4)).seen,null);
   assert.equal(observe(at(1,4)).seen,null);
   assert.equal(observe(at(10,4),true,1,new Set([at(6,4)])).seen,null);
   const near=observe(at(4,5));
-  assert.equal(near.seen,at(4,5));assert.equal(near.instantRecognition,undefined);
+  assert.equal(near.seen,at(4,5));assert.equal(near.instantRecognition,true);
   assert.equal(new VisualDetection().update(grid,at(2,4),observe(at(10,4)),1,true).seen,at(10,4));
-  assert.equal(new VisualDetection().update(grid,at(2,4),near,1,true).seen,null);
+  assert.equal(new VisualDetection().update(grid,at(2,4),near,1,true).seen,at(4,5));
 });
 
 test('recognition toggle applies live, preserves confirmation and replays',()=>{
@@ -39,4 +39,16 @@ test('recognition toggle applies live, preserves confirmation and replays',()=>{
     assert.deepEqual(replayAt(recording,3),end);
     assert.throws(()=>parseRecording({...recording,inputs:[{longRangeRecognition:1}]}));
   }finally{game.dispose();}
+});
+
+
+test('exposed players instantly identify in the normal cone without enabling the extension',()=>{
+  for(const positions of [undefined,{guard:{x:2.5,y:4.5},player:{x:4.5,y:5.5}}]) {
+    const exposed=perceive(grid,at(2,4),{x:1,y:0},at(4,5),[],seededRandom(42),1,undefined,new Set(),new Set(),false,positions,{enabled:false,brightness:.2});
+    assert.equal(exposed.instantRecognition,true);
+    assert.equal(new VisualDetection().update(grid,at(2,4),exposed,1,true).seen,at(4,5));
+    const shadow=perceive(grid,at(2,4),{x:1,y:0},at(4,5),[],seededRandom(42),1,undefined,new Set(),new Set(),false,positions,{enabled:true,brightness:.199});
+    assert.equal(shadow.instantRecognition,undefined);
+    assert.equal(new VisualDetection().update(grid,at(2,4),shadow,1,true,false,.199).seen,null);
+  }
 });

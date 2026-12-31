@@ -65,7 +65,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
           stroke={(aiming && state.throwTargets.includes(cell)) ? "#52e0aa" : "none"} strokeOpacity=".4" onClick={() => onThrow(cell)}><title>{(aiming && state.throwTargets.includes(cell)) ? "Click to throw a distraction here (uses 1 decoy)" : (aiming ? "Cannot throw here" : "Press Q to aim a distraction")} · Tile ({x}, {y}) · Light {Math.round(state.illumination[cell]*100)}% · Belief {percent(state.belief[cell])}</title></rect>;
       })}
       {showVision && state.longRangeRecognition && <g pointerEvents="none" aria-label="Long-range light recognition cones">
-        {state.guards.map(agent=><polygon key={agent.id} points={visionShape(grid,agent.position,agent.facing,RULES.recognitionRange,state.closedDoors,RULES.recognitionAngle)} fill="#ed7977" fillOpacity=".05" stroke="#ed7977" strokeOpacity=".4" strokeDasharray="3 4" strokeWidth=".8"><title>Long-range recognition: instant identification at 70% illumination or brighter</title></polygon>)}
+        {state.guards.map(agent=><polygon key={agent.id} points={visionShape(grid,agent.position,agent.facing,RULES.recognitionRange,state.closedDoors,RULES.recognitionAngle)} fill="#ed7977" fillOpacity=".05" stroke="#ed7977" strokeOpacity=".4" strokeDasharray="3 4" strokeWidth=".8"><title>Long-range recognition: instant identification at 20% illumination or brighter</title></polygon>)}
       </g>}
       {showVision && state.freeMovement && state.guards.map(agent=>{
         const shape=visionShape(grid,agent.position,agent.facing,RULES.visionRange,state.closedDoors);
@@ -156,7 +156,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
         })}
         <g className="player-marker" role="img" aria-label={`Player: ${exposure.label}, ${Math.round(exposure.brightness*100)}% illumination`}>
           <title>{exposure.label} · {Math.round(exposure.brightness*100)}% illumination. Darkness slows identification; it does not make you invisible.</title>
-          <circle cx={player.x} cy={player.y} r="14" fill={exposure.body} fillOpacity={.1*exposure.brightness} />
+          <circle cx={player.x} cy={player.y} r="14" fill={exposure.body} fillOpacity={exposure.exposed?.1:0} />
           <circle cx={player.x} cy={player.y} r="9" fill={exposure.body} stroke={exposure.outline} strokeWidth="1.5" />
           <circle cx={player.x} cy={player.y} r="2.5" fill={exposure.centre} />
         </g>

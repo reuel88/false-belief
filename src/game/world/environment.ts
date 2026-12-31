@@ -106,7 +106,8 @@ export class Environment {
         brightness[cell]=Math.min(1,brightness[cell]+strength);
       }
     }
-    return brightness;
+    // Stabilize exact exposure boundaries against floating-point falloff error.
+    return brightness.map(value=>Math.round(value*1e12)/1e12);
   }
   darkCells(): ReadonlySet<Cell> {
     const brightness=this.illumination();

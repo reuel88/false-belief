@@ -28,8 +28,9 @@ export type Observation = Readonly<{
 /** The only layer that reads ground truth to produce guard observations. */
 export function perceive(grid: Grid, guard: Cell, facing: Vector, player: Cell, sounds: readonly Sound[], random: () => number, tick = 0, objective?: Readonly<{ cell: Cell; missing: boolean; discovered: boolean }>, dark: ReadonlySet<Cell> = new Set(), blocked: ReadonlySet<Cell> = new Set(), throughWalls = false, positions?: {guard:Vector;player:Vector}, recognition?: {enabled:boolean;brightness:number}): Observation {
   const visible = positions?visibleFromPoint(grid,positions.guard,facing,RULES.visionRange,blocked,dark):visibleInLight(grid, guard, facing, RULES.visionRange, dark, blocked);
-  const instantRecognition=!!recognition?.enabled && recognition.brightness>=RULES.recognitionBrightness && seesPoint(grid,positions?.guard??cellCenter(grid,guard),facing,positions?.player??cellCenter(grid,player),RULES.recognitionRange,blocked,RULES.recognitionAngle);
-  const seen=instantRecognition || (positions?seesPoint(grid,positions.guard,facing,positions.player,RULES.visionRange,blocked):visible.has(player));
+  const narrowRecognition=!!recognition?.enabled && recognition.brightness>=RULES.recognitionBrightness && seesPoint(grid,positions?.guard??cellCenter(grid,guard),facing,positions?.player??cellCenter(grid,player),RULES.recognitionRange,blocked,RULES.recognitionAngle);
+  const seen=narrowRecognition || (positions?seesPoint(grid,positions.guard,facing,positions.player,RULES.visionRange,blocked):visible.has(player));
+  const instantRecognition=seen && recognition!==undefined && recognition.brightness>=RULES.recognitionBrightness;
   const distance = soundDistances(grid, guard, throughWalls);
   // Prefer the loudest audible event this tick; don't treat simultaneous noise as independent.
   const hearingDistance=(sound:Sound)=>positions&&throughWalls?pointDistance(positions.guard,sound.position??cellCenter(grid,sound.source)):distance[sound.source];

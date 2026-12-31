@@ -211,7 +211,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
           <div className="player-exposure" title="Darkness slows identification, not vision range. Confirmed guards identify you instantly on sight.">
             <span className="exposure-symbol" style={{background:exposure.body,borderColor:exposure.outline}} aria-hidden="true" />
             <strong>{exposure.label}</strong><span>{Math.round(exposure.brightness*100)}% illumination</span>
-            <span>Darkness slows identification. You can still be seen.</span>
+            <span>Exposed: instant identification in a guard cone. Shadow: slower identification.</span>
           </div>
           <div className="message" role="status"><strong>{(ended ? state.sneaking : sneaking) ? (soundRanges.sneakRange > 0 ? `SNEAKING · Footsteps carry ${soundRanges.sneakRange} tiles` : "SNEAKING · Silent footsteps") : `WALKING · Footsteps carry ${soundRanges.footstepRange} tiles`}</strong> · {paused && !ended ? 'PAUSED · Hold a direction and press N to advance. ' : aiming && !ended ? `AIMING · ${aimingPaused ? 'Time paused' : `${Math.round(aimRate * 100)}% speed`}. Click to throw or Esc to cancel. ` : ''}{message}</div>
         </section>
@@ -266,9 +266,9 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
             <p>Reports in transit: {state.radioPending} · Default trust {Math.round(state.personality.beliefs.radioTrust * 100)}% × report reliability 90%</p>
             <p>Teammate search claims: {state.radioClaims.length ? state.radioClaims.map(c => `${c.sourceId}: ${c.area}`).join(' · ') : 'None'}</p>
             <label className="toggle vision"><input type="checkbox" checked={longRangeRecognition} onChange={event=>setLongRangeRecognition(event.target.checked)}/> Long-range light recognition</label>
-            <p>A narrow 30° cone reaches 10 tiles and instantly identifies players at 70% illumination or brighter. Walls and closed doors block it. The faint dashed extension appears with vision overlays. Applies live and stays on restart; switching off does not erase confirmed alerts.</p>
+            <p>A narrow 30° cone reaches 10 tiles and instantly identifies players at 20% illumination or brighter. Walls and closed doors block it. The faint dashed extension appears with vision overlays. Applies live and stays on restart; switching off does not erase confirmed alerts.</p>
             <SpeedControl label="Detection speed in darkness" value={darknessDetectionSpeed} min={5} max={100} step={1} unit="% of normal" onChange={setDarknessDetectionSpeed}/>
-            <p>Lower values give you more time before identification. Dim light blends toward normal speed in full light. Applies live in both movement modes and stays on restart. Only affects gradual detection before confirmation; vision range stays the same.</p>
+            <p>Lower values give you more time before identification. Dim light blends toward normal speed in full light. Applies live in both movement modes and stays on restart. Only affects identification while in shadow before confirmation; exposed players are identified instantly. Vision range stays the same.</p>
             <button onClick={()=>setDarknessDetectionSpeed(25)}>Reset darkness detection</button>
             <label className="toggle vision"><input type="checkbox" checked={gradualDetection} onChange={e => setGradualDetection(e.target.checked)} /> Gradual visual detection</label>
             <p>{gradualDetection ? 'Dark red wave: identification progress. Break sight before it reaches you. Every glimpse triggers a check of the glimpsed area; personality determines how thoroughly it is inspected. Confirmed guards keep dark red vision and identify you instantly on sight.' : 'Instant visual identification.'} Changing this applies next tick and resets unconfirmed detection waves; confirmed guards stay alert.</p>

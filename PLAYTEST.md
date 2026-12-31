@@ -356,3 +356,24 @@ Shared T3 browser with a temporary scenario imported into Base layout. Placed a 
 - Scrubbing the recording to frame 11 showed both lamps and switch off; frame 85 reproduced the restored state.
 - Visually inspected the switch marker and grouped illumination. Updated the generic interaction hint to mention switches and unlinked lamps.
 - Final inspected diagnostics showed no console errors or failed requests. Campaign progress unchanged. Temporary tab and server closed afterward. Production build passed after the hint update.
+
+## 2026-12-31 — binary silhouette and exposed indicator
+
+Shared T3 browser, temporary editor scenario, normal lamp controls, keyboard movement and paused frame stepping.
+
+- At 100% and 71% illumination, the player stayed fully green with the Exposed label and green halo. Walking to 43% switched to the near-black body, white outline and In shadow label, with no halo. Returning to 71% restored the full green appearance.
+- Switching the nearby lamp off produced In shadow / 0%; restoring it produced Exposed / 71% at the same position. Indicator, marker accessible label and appearance agreed throughout.
+- Computed colour-transition duration was 0s, confirming no intermediate fade. Environment light gradients remained smooth.
+- Replay scrubbing to frames 0, 13, 32 and 43 reproduced the 100%, 43%, 0% and 71% states respectively. Visually inspected the marker in gameplay and editor replay.
+- No console errors or failed requests appeared in final inspected diagnostics. No fixes needed. Campaign progress unchanged; temporary browser tab and server closed afterward.
+
+## 2026-12-31 — instant identification of exposed players
+
+Shared T3 browser, temporary editor scenarios and paused frame stepping.
+
+- A fully lit player inside the normal cone but outside the narrow angle immediately triggered chase on the first AI tick with long-range recognition disabled. No acquisition wave appeared.
+- A fully lit player eight tiles ahead triggered chase with the extension enabled and remained unseen with it disabled. A closed door in a dividing wall blocked identification.
+- Grid mode also identified the exposed player on the first tick. In shadow (0% and 14%), normal-cone contact instead produced investigation and a progressing wave.
+- Found a floating-point boundary bug: a mathematical 20% falloff evaluated slightly below 0.2. Stabilized illumination values to twelve decimal places and added a regression test. Rechecked the actual browser scenario: 20% now displays Exposed and triggers immediate chase with no wave.
+- Visually inspected the green player, alert marker and solid red confirmed cone. Final diagnostics showed no console errors or failed requests. All 257 tests and the production build passed after the fix.
+- Campaign progress unchanged; temporary tab and server closed afterward.

@@ -4,7 +4,7 @@ export const RULES = {
   visionRange: 6,
   recognitionRange: 10,
   recognitionAngle: 30,
-  recognitionBrightness: .7,
+  recognitionBrightness: .2,
   footstepRange: 3,
   sneakRange: 1,
   decoyRange: 9,
