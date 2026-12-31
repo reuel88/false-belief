@@ -8,8 +8,6 @@ import type { Mission } from '../campaign/missions.ts';
 import { challengeComplete } from '../campaign/progress.ts';
 import type { RunSummary } from '../campaign/progress.ts';
 import { AI } from '../game/config/ai-config.ts';
-import { PERSONALITIES } from '../game/ai/personality.ts';
-import type { PersonalityId } from '../game/ai/personality.ts';
 import { SneakControl } from './controls/sneak-control.ts';
 import type { SneakMode } from './controls/sneak-control.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,9 +28,10 @@ const keys: Record<string, Vector> = {
   s: { x: 0, y: 1 }, arrowdown: { x: 0, y: 1 },
   a: { x: -1, y: 0 }, arrowleft: { x: -1, y: 0 },
 };
-const makeGame = (level: Level, seed: number, personalities: Record<string,PersonalityId>, freeMovement:boolean, personalitiesEnabled:boolean) => new Game(level.guards!.map(() => createGuardController()), {...level,guards:level.guards!.map(guard => ({...guard,personality:personalitiesEnabled ? personalities[guard.id] : 'balanced'}))}, seed, freeMovement);
+const makeGame = (level: Level, seed: number, freeMovement: boolean) => new Game(level.guards!.map(() => createGuardController()), level, seed, freeMovement);
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 const modeDescriptions = {
+  suspicious: 'Checking the area for an intruder before returning to patrol.',
   panic: 'Theft discovered. Frantically sweeping likely escape locations.',
   patrol: 'Following a routine. Calm guards move slowly between their look-around stops; suspicion restores normal speed.',
   investigate: 'Checking a glimpse, sound, or other suspicious clue.',
@@ -52,8 +51,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
   const [selectedGuard, setSelectedGuard] = useState('A');
   const selected = snapshot?.guards.find(guard => guard.id === selectedGuard) ?? snapshot?.guards[0];
   const state = snapshot && selected ? { ...snapshot, ...selected, log: snapshot.log.filter(entry => !entry.guardId || entry.guardId === selected.id) } : null;
-  const [personalities, setPersonalities] = useState(() => Object.fromEntries(level.guards!.map(g=>[g.id,g.personality ?? 'balanced'])) as Record<string,PersonalityId>);
-  const [personalitiesEnabled, setPersonalitiesEnabled] = useState(false);
+
   const [generation, setGeneration] = useState(0);
   const [overlays, setOverlays] = useState<Record<string, boolean>>({ patrol: false, path: false, destination: true, investigationGhosts: true, lastSeen: true, sounds: true });
   const [speeds,setSpeeds]=useState<SpeedSettings>(DEFAULT_SPEEDS);
@@ -70,6 +68,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
   const [playerPrediction, setPlayerPrediction] = useState(true);
   const [radioEnabled, setRadioEnabled] = useState(true);
   const [longRangeRecognition,setLongRangeRecognition]=useState(true);
+  const [detectionFillSpeed,setDetectionFillSpeed]=useState(2);
   const [darknessDetectionSpeed,setDarknessDetectionSpeed]=useState(25);
   const [gradualDetection, setGradualDetection] = useState(true);
   const sneakControl = useRef(new SneakControl());
@@ -95,13 +94,13 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
     const decoy = pendingDecoy.current;
     const interact = pendingInteraction.current; pendingInteraction.current = undefined;
     pendingDecoy.current = undefined;
-    const input: GameInput = { longRangeRecognition, darknessDetectionSpeed, speeds, freeMovement, deceptionEnabled, decoyDelay, playerPrediction, soundThroughWalls, ...soundRanges, ...(move ? {move} : {}), sneak: sneakControl.current.active, audibleSneaking: true, gradualDetection, radioEnabled, ...(decoy !== undefined ? {decoy} : {}), ...(interact ? {interact} : {}) };
+    const input: GameInput = { longRangeRecognition, darknessDetectionSpeed, detectionFillSpeed, speeds, freeMovement, deceptionEnabled, decoyDelay, playerPrediction, soundThroughWalls, ...soundRanges, ...(move ? {move} : {}), sneak: sneakControl.current.active, audibleSneaking: true, gradualDetection, radioEnabled, ...(decoy !== undefined ? {decoy} : {}), ...(interact ? {interact} : {}) };
     const active = game.snapshot().status === 'playing';
     if (active) onInput?.(input);
     const next = game.step(input);
     setState(next);
     if (active) onTick?.(next,input);
-  }, [game, longRangeRecognition, darknessDetectionSpeed, speeds, aimingPaused, freeMovement, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction, deceptionEnabled, decoyDelay, onInput, onTick]);
+  }, [game, longRangeRecognition, darknessDetectionSpeed, detectionFillSpeed, speeds, aimingPaused, freeMovement, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction, deceptionEnabled, decoyDelay, onInput, onTick]);
   const restart = useCallback(() => {
     setGeneration(value => value + 1);
     pressed.current.clear();
@@ -113,11 +112,11 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
     setMessage('Press Q to aim a distraction. Lure the guard away, then sneak past.');
   }, []);
   useEffect(() => {
-    const next = makeGame(level, seed, personalities, movementPreference.current, personalitiesEnabled);
+    const next = makeGame(level, seed, movementPreference.current);
     onStart?.(next.level, seed, movementPreference.current);
     setGame(next); setState(next.snapshot());
     return () => next.dispose();
-  }, [generation, personalities, personalitiesEnabled, level, seed, onStart]);
+  }, [generation, level, seed, onStart]);
   useEffect(() => {
     if (paused || aimingPaused || state?.status !== 'playing') return;
     if (!freeMovement) {
@@ -219,21 +218,10 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
           <div className="section-title"><h2>Guard {state.id} intelligence</h2><span className="live-dot">{ended ? 'ENDED' : paused ? 'PAUSED' : aiming ? (aimingPaused ? 'AIMING · PAUSED' : `AIMING · ${Math.round(aimRate * 100)}%`) : 'LIVE'}</span></div>
           <div className="debug-section"><label className="label" htmlFor="guard-select">INSPECT GUARD</label>
             <select id="guard-select" value={selectedGuard} onChange={event => setSelectedGuard(event.target.value)}>
-              {state.guards.map(guard => <option key={guard.id} value={guard.id}>{guard.name} · {guard.mode}</option>)}
+              {state.guards.map(guard => <option key={guard.id} value={guard.id}>{guard.name} · {guard.mode.replaceAll('-', ' ')}</option>)}
             </select>
             <p>Heatmap, route, target, search details and log describe this guard. Vision shows both guards. Each guard keeps its own beliefs; enabled radios share delayed reports.</p>
-            <label className="toggle vision"><input type="checkbox" checked={personalitiesEnabled} onChange={event => {
-              setPersonalitiesEnabled(event.target.checked); restart();
-            }} /> Guard personalities</label>
-            <p>{personalitiesEnabled ? 'Guards use their selected personalities.' : 'Off: all guards use Balanced behaviour.'} Switching restarts the mission. Your selections are preserved.</p>
-            <label className="label" htmlFor="personality-select">PERSONALITY</label>
-            <select id="personality-select" disabled={!personalitiesEnabled} value={personalitiesEnabled ? personalities[state.id] : 'balanced'} onChange={event => {
-              setPersonalities(previous => ({...previous,[state.id]:event.target.value as PersonalityId})); restart();
-            }}>
-              {Object.values(PERSONALITIES).map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
-            </select>
-            <p>Changing a personality restarts the mission. Personality selections and the toggle are kept on restart.</p>
-            <p>{state.personality.description}</p>
+            <p>All guards use the same behaviour rules. Their observations and patrol routes determine their actions.</p>
             <p><strong>Belief assumptions:</strong> starting suspicion {Math.round(state.personality.beliefs.initialPresence * 100)}%; assumed missed sight {Math.round(state.personality.beliefs.missedDetection * 100)}%; repeat outage explanation: {state.personality.beliefs.outageExplanation}.</p>
             <p><strong>Action policy:</strong> investigate at {Math.round(state.personality.policy.investigateThreshold * 100)}% suspicion; radio at {Math.round(state.personality.policy.radioThreshold * 100)}%; patrol stops {state.personality.policy.patrolPauseTicks} ticks. Confirmed intruders always trigger pursuit.</p>
             <div className="label">ENVIRONMENT</div>
@@ -250,14 +238,19 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
             <details className="speed-tuning" open>
               <summary>Speed tuning</summary>
               <p>Drag sliders for live changes, or enter a number and press Enter. Values are kept on restart. Overall speed affects movement and all timers; movement values below are per simulation second.</p>
+              <div className="label">Whole simulation · player and guards</div>
               <SpeedControl label="Overall simulation speed" value={simulationRate} min={.25} max={2} step={.05} unit="×" onChange={setSimulationRate}/>
               <SpeedControl label="Aiming slow-motion speed" value={aimRate} min={.05} max={1} step={.05} unit="× overall speed" onChange={setAimRate}/>
               <p>Aiming speed applies when Slow motion while aiming is enabled. Paused aiming remains paused.</p>
-              <fieldset disabled={!freeMovement}><legend>Free movement speeds</legend>
-                {(Object.keys(SPEED_CONTROLS) as (keyof SpeedSettings)[]).map(key=><SpeedControl key={key} {...SPEED_CONTROLS[key]} value={speeds[key]} onChange={value=>setSpeeds(previous=>({...previous,[key]:value}))}/>)}
-              </fieldset>
-              {!freeMovement&&<p>Enable Free movement to adjust individual movement and turning speeds.</p>}
-              <p>Chase speed: <strong>{(speeds.playerSpeed*speeds.chaseMultiplier).toFixed(2)} tiles/s</strong> ({Math.round((speeds.chaseMultiplier-1)*100)}% relative to walking). Default 1.01× is 1% faster.</p>
+              {([
+                {label:'Player movement',keys:['playerSpeed','sneakSpeed']},
+                {label:'Guard patrol and turning',keys:['patrolSpeed','turnMultiplier']},
+              ] as const).map(group=><fieldset key={group.label} disabled={!freeMovement}><legend>{group.label}</legend>
+                {group.keys.map(key=><SpeedControl key={key} {...SPEED_CONTROLS[key]} value={speeds[key]} onChange={value=>setSpeeds(previous=>({...previous,[key]:value}))}/>)}
+              </fieldset>)}
+              <p>Guard patrols: <strong>{speeds.patrolSpeed.toFixed(2)} tiles/s</strong> — independent of player sneaking. Applies while patrolling.</p>
+              <p>Guard investigation, search, chase and theft panic: <strong>{speeds.playerSpeed.toFixed(2)} tiles/s</strong> — matches player walking. Look-around inspections remain stationary.</p>
+              {!freeMovement&&<p>Enable Free movement to use these linked movement speeds. Grid mode retains its original tick-based movement.</p>}
               <button onClick={()=>{setSpeeds(DEFAULT_SPEEDS);setSimulationRate(1);setAimRate(RULES.aimTimeScale);}}>Reset speeds</button>
             </details>
             <label className="toggle vision"><input type="checkbox" checked={radioEnabled} onChange={e => setRadioEnabled(e.target.checked)} /> Guard radio communication</label>
@@ -267,11 +260,14 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
             <p>Teammate search claims: {state.radioClaims.length ? state.radioClaims.map(c => `${c.sourceId}: ${c.area}`).join(' · ') : 'None'}</p>
             <label className="toggle vision"><input type="checkbox" checked={longRangeRecognition} onChange={event=>setLongRangeRecognition(event.target.checked)}/> Long-range light recognition</label>
             <p>A narrow 30° cone reaches 10 tiles and instantly identifies players at 20% illumination or brighter. Walls and closed doors block it. The faint dashed extension appears with vision overlays. Applies live and stays on restart; switching off does not erase confirmed alerts.</p>
+            <SpeedControl label="Vision cone fill speed" value={detectionFillSpeed} min={.25} max={4} step={.05} unit="×" onChange={setDetectionFillSpeed}/>
+            <p>2× is the default. Lower values give you more time before identification. Applies live and stays on restart. Darkness still slows the fill; exposed players are identified instantly.</p>
+            <button onClick={()=>setDetectionFillSpeed(2)}>Reset cone fill speed</button>
             <SpeedControl label="Detection speed in darkness" value={darknessDetectionSpeed} min={5} max={100} step={1} unit="% of normal" onChange={setDarknessDetectionSpeed}/>
             <p>Lower values give you more time before identification. Dim light blends toward normal speed in full light. Applies live in both movement modes and stays on restart. Only affects identification while in shadow before confirmation; exposed players are identified instantly. Vision range stays the same.</p>
             <button onClick={()=>setDarknessDetectionSpeed(25)}>Reset darkness detection</button>
             <label className="toggle vision"><input type="checkbox" checked={gradualDetection} onChange={e => setGradualDetection(e.target.checked)} /> Gradual visual detection</label>
-            <p>{gradualDetection ? 'Dark red wave: identification progress. Break sight before it reaches you. Every glimpse triggers a check of the glimpsed area; personality determines how thoroughly it is inspected. Confirmed guards keep dark red vision and identify you instantly on sight.' : 'Instant visual identification.'} Changing this applies next tick and resets unconfirmed detection waves; confirmed guards stay alert.</p>
+            <p>{gradualDetection ? 'Dark red wave: identification progress. Break sight before it reaches you. Every glimpse triggers a check of the glimpsed area. Confirmed guards keep dark red vision and identify you instantly on sight.' : 'Instant visual identification.'} Changing this applies next tick and resets unconfirmed detection waves; confirmed guards stay alert.</p>
             <label className="label" htmlFor="sneak-mode">SNEAK CONTROL</label>
             <select id="sneak-mode" value={sneakMode} onChange={event => {
               const mode = event.target.value as SneakMode;
@@ -289,7 +285,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
             </label>)}
             <p>{soundRanges.sneakRange > 0 ? `Sneaking makes quiet footsteps within ${soundRanges.sneakRange} tiles.` : 'Sneaking is silent. Its small dashed ripple is visual feedback only.'} Set sneaking sound to 0 for silence. Applies to your next step; kept on restart.</p>
           </div>
-          <div className="debug-section"><div className="label">BEHAVIOUR / XSTATE</div><div className={`mode ${state.mode}`}><span />{state.mode}</div><p>{state.activity}</p><p>{modeDescriptions[state.mode]}</p><div className="state-flow">{(['patrol', 'investigate', 'search', 'chase', 'panic'] as const).map(mode => <span key={mode} className={mode === state.mode ? 'active' : ''}>{mode}</span>)}</div></div>
+          <div className="debug-section"><div className="label">BEHAVIOUR / XSTATE</div><div className={`mode ${state.mode}`}><span />{state.mode.replaceAll('-', ' ')}</div><p>{state.activity}</p><p>{modeDescriptions[state.mode]}</p><div className="state-flow">{(['patrol', 'investigate', 'suspicious', 'search', 'chase', 'panic'] as const).map(mode => <span key={mode} className={mode === state.mode ? 'active' : ''}>{mode.replaceAll('-', ' ')}</span>)}</div></div>
           <div className="debug-section">
             <div className="label">CONFLICTING EVIDENCE</div>
             <label className="toggle vision"><input type="checkbox" checked={deceptionEnabled} onChange={event=>setDeceptionEnabled(event.target.checked)} /> Compare clues and recognise diversions</label>

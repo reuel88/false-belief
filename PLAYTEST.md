@@ -377,3 +377,38 @@ Shared T3 browser, temporary editor scenarios and paused frame stepping.
 - Found a floating-point boundary bug: a mathematical 20% falloff evaluated slightly below 0.2. Stabilized illumination values to twelve decimal places and added a regression test. Rechecked the actual browser scenario: 20% now displays Exposed and triggers immediate chase with no wave.
 - Visually inspected the green player, alert marker and solid red confirmed cone. Final diagnostics showed no console errors or failed requests. All 257 tests and the production build passed after the fix.
 - Campaign progress unchanged; temporary tab and server closed afterward.
+
+## Suspicious patrol browser check — 2026-12-31
+
+Used the T3 preview browser against the existing Vite server. A controlled corridor simulation ran in the browser using the real Game and Environment modules. Reopened a door twice through environment interactions so normal guard perception discovered both revisions; did not force the guard's mode or speed. Then staged the same repeated-door discovery in the live sandbox using a timeline position/route edit, resumed the actual React animation loop, and sampled rendered-game movement for 4.5 seconds.
+
+- Calm travel: 1.136 tiles/s. Suspicious travel: 1.420 tiles/s (25% faster). Investigation: 2.273 tiles/s. Partial final steps at destinations were excluded from cruising-speed comparisons.
+- The live UI showed the amber Suspicious marker, the suspicious patrol activity, and ordinary look-around pauses. Live animation used the same 1.420 tiles/s speed.
+- Grid movement advanced every three ticks while suspicious and every four ticks after returning to calm patrol.
+- Repeated discovery led through investigate → suspicious → patrol after quiet. Suspicious movement followed the authored route.
+- No console errors in the inspected UI snapshot. No gameplay changes made during this check.
+
+The reported missing speed increase was not reproduced. The increase is modest, does not shorten patrol-stop inspections, and is slower than active investigation. Those pauses can obscure the difference in overall patrol pace. This was a controlled browser check, not an unassisted full mission playthrough.
+
+## Repeated-disturbance threshold — 2026-12-31
+
+Controlled browser checks used the real Game/Environment modules and normal perception; modes and counters were not forced. Tested both free and grid movement. Staged a repeated west-office door opening in the live sandbox via a timeline guard placement and environment interactions, then inspected rendered UI state.
+
+- Single discovered opening: ordinary investigation, eventually calm patrol; no Suspicious or Suspicious patrol.
+- Two discovered openings: investigate → suspicious → suspicious-patrol → patrol after quiet in both movement modes.
+- Reopening repeatedly outside view counted as only one discovery when finally observed. Re-observing the same revision did not increment it. Guard-opened doors produced no clue.
+- Light discovery counts advanced from one to two after restoration and another observed outage.
+- Live sandbox showed the Suspicious marker after the second discovery. Guard position remained fixed during its scan while facing changed, then the UI showed Suspicious patrol.
+- No console errors in the inspected snapshot. No gameplay code changed during this check.
+
+Scope: scripted browser scenarios and staged live UI verification, not an unassisted full mission. The threshold currently counts repeated discoveries of the same fixture, not two unrelated events anywhere on the map.
+
+## New 1× baseline browser check — 2027-01-01
+
+Verified live sidebar defaults and Reset speeds: simulation 1×, walking 3, sneaking 2.5, patrol 1.5 tiles/s, turning 1×; cone fill remains 2× and darkness detection 25%.
+
+The live requestAnimationFrame loop advanced 3,120 game ms across 3,102 real ms (78 frames), within one 40 ms frame. Pausing held game time unchanged during a 700 ms check.
+
+Controlled corridor checks in the browser used real Game instances and normal movement inputs. Over 1,000 game ms, walking travelled 3 tiles, sneaking 2.5 and patrol 1.5. A directly observed chase through GuardAgent travelled 3 tiles in one second. With the UI's 2× fill and 25% darkness setting, a stationary target five tiles away was identified after five decision ticks / 2.2 seconds. Radio hold configuration remains six ticks / 2.64 seconds, matching the prior 0.5× real-time duration. Decision ticks are 440 ms.
+
+No console errors in the inspected UI snapshot. No code changes were required. Scope: live UI timing plus scripted browser movement/detection measurements; not a full mission playthrough or a new manual radio interaction test.

@@ -15,7 +15,7 @@ const at=(width:number,x:number,y:number)=>y*width+x;
 const first:Scenario={schemaVersion:1,name:'Quiet entry',seed:42,
   rows:map(13,9,[...[1,2,4,5].map(y=>[6,y] as [number,number]),...[1,2,3,5].map(x=>[x,4] as [number,number])]),
   spawn:at(13,2,6),exit:at(13,2,6),objective:at(13,10,6),fixtures:[],
-  guards:[{id:'A',name:'A · Gallery watch',spawn:at(13,8,5),facing:{x:0,y:1},personality:'methodical',patrol:[[10,5],[10,2],[7,2],[7,5]].map(([x,y])=>at(13,x,y))}]};
+  guards:[{id:'A',name:'A · Gallery watch',spawn:at(13,8,5),facing:{x:0,y:1},personality:'balanced',patrol:[[10,5],[10,2],[7,2],[7,5]].map(([x,y])=>at(13,x,y))}]};
 const second:Scenario={schemaVersion:1,name:'False alarm',seed:72,
   rows:map(17,11,[...[1,2,4,5,6,7,9].map(y=>[6,y] as [number,number]),...[7,8,9,11,12,13,15].map(x=>[x,5] as [number,number])]),
   spawn:at(17,2,8),exit:at(17,2,8),objective:at(17,14,2),
@@ -26,8 +26,8 @@ const third:Scenario={schemaVersion:1,name:'After hours',seed:91,
   spawn:at(19,2,10),exit:at(19,2,10),objective:at(19,16,2),
   fixtures:[{id:'entry-light',name:'entry lamp',kind:'light',cell:at(19,3,10),radius:3},{id:'office-light',name:'office lamp',kind:'light',cell:at(19,10,4),radius:4},{id:'vault-light',name:'vault lamp',kind:'light',cell:at(19,16,3),radius:4},
     {id:'office-door',name:'office door',kind:'door',cell:at(19,7,9)},{id:'vault-door',name:'vault door',kind:'door',cell:at(19,13,3)},{id:'south-door',name:'south door',kind:'door',cell:at(19,13,9)}],
-  guards:[{id:'A',name:'A · Maintenance watch',spawn:at(19,10,3),facing:{x:1,y:0},personality:'methodical',patrol:[[10,3],[10,9],[4,9],[4,3]].map(([x,y])=>at(19,x,y))},
-    {id:'B',name:'B · Vault watch',spawn:at(19,16,9),facing:{x:0,y:-1},personality:'careless',patrol:[[16,9],[16,4],[16,2]].map(([x,y])=>at(19,x,y))}]};
+  guards:[{id:'A',name:'A · Maintenance watch',spawn:at(19,10,3),facing:{x:1,y:0},personality:'balanced',patrol:[[10,3],[10,9],[4,9],[4,3]].map(([x,y])=>at(19,x,y))},
+    {id:'B',name:'B · Vault watch',spawn:at(19,16,9),facing:{x:0,y:-1},personality:'balanced',patrol:[[16,9],[16,4],[16,2]].map(([x,y])=>at(19,x,y))}]};
 
 type RoomDefinition={name:string;contains:(x:number,y:number)=>boolean;entrances:[number,number][];viewpoints:[number,number][]};
 function rooms(s:Scenario,definitions:RoomDefinition[]):void {

@@ -61,7 +61,7 @@ test('audible evidence interrupts the inspection and triggers investigation',()=
   } finally {a.dispose();}
 });
 
-test('investigation inspects its destination before transitioning to search',()=>{
+test('a single disturbance is inspected without escalating into suspicious patrol',()=>{
   const a=agent();
   try {
     a.step({visible:new Set(),seen:null,heard:{source:12,kind:'decoy'},evidence:[{id:'sound',tick:1,sensor:'guard-hearing',type:'sound',source:12,category:'clang'}]},1);
@@ -75,9 +75,9 @@ test('investigation inspects its destination before transitioning to search',()=
         assert.equal(state.mode,'investigate');
         inspected++;
       }
-      if(state.mode==='search')break;
+      if(state.mode==='patrol')break;
     }
     assert.equal(inspected,AI.investigationPauseTicks+2+8);
-    assert.equal(a.snapshot().mode,'search');
+    assert.equal(a.snapshot().mode,'patrol');
   } finally {a.dispose();}
 });

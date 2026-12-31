@@ -35,7 +35,7 @@ test('recognition toggle applies live, preserves confirmation and replays',()=>{
     assert.equal(game.step(inputs[0]).intrusionConfirmed,false);
     assert.equal(game.step(inputs[1]).intrusionConfirmed,true);
     const end=game.step(inputs[2]);assert.equal(end.intrusionConfirmed,true);assert.equal(end.longRangeRecognition,false);
-    const recording=parseRecording({schemaVersion:1,engineVersion:'1.2',scenario:scenarioFromLevel(level),inputs});
+    const recording=parseRecording({schemaVersion:1,engineVersion:'1.3',scenario:scenarioFromLevel(level),inputs});
     assert.deepEqual(replayAt(recording,3),end);
     assert.throws(()=>parseRecording({...recording,inputs:[{longRangeRecognition:1}]}));
   }finally{game.dispose();}

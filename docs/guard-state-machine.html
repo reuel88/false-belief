@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{color:var(--foreground);font-family:var(--font-sans);margin:0}svg{width:100%;height:auto;display:block}text{fill:var(--foreground);font-family:var(--font-sans)}.node{fill:var(--card);stroke:var(--info);stroke-width:2}.alert{stroke:var(--warning)}.danger{stroke:var(--destructive)}.edge{fill:none;stroke:var(--muted-foreground);stroke-width:1.7;marker-end:url(#arrow)}.label{font-size:12px;fill:var(--muted-foreground)}.name{font-size:17px;font-weight:650}.sub{font-size:12px;fill:var(--muted-foreground)}section{background:var(--card);padding:16px;border-radius:var(--radius);margin-top:12px}p{line-height:1.5;margin:6px 0}h3{font-size:15px;margin:0 0 8px}ul{padding-left:20px;line-height:1.6;font-size:14px} .scroll{overflow-x:auto}.scroll svg{min-width:620px}small{color:var(--muted-foreground)}
+</style></head><body>
+<div class="scroll"><svg viewBox="0 0 720 620" role="img" aria-label="Guard state machine: patrol, investigate, suspicious, search, chase and theft panic">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="var(--muted-foreground)"/></marker></defs>
+<text x="100" y="22" class="sub">UNCONFIRMED DISTURBANCES</text><text x="455" y="22" class="sub">CONFIRMED INTRUSION</text>
+<circle cx="200" cy="40" r="5" fill="var(--foreground)"/><path class="edge" d="M200 45V63"/>
+<rect class="node" x="100" y="65" width="200" height="70" rx="14"/><text class="name" x="200" y="94" text-anchor="middle">Patrol</text><text class="sub" x="200" y="116" text-anchor="middle">Guard patrol speed · default 1.5</text>
+<path class="edge" d="M200 135V195"/><text class="label" x="212" y="161">Actionable sound, glimpse,</text><text class="label" x="212" y="178">clue or radio report</text>
+<rect class="node alert" x="100" y="195" width="200" height="70" rx="14"/><text class="name" x="200" y="224" text-anchor="middle">Investigate</text><text class="sub" x="200" y="246" text-anchor="middle">Approach and inspect the clue</text>
+<path class="edge" d="M200 265V335"/><text class="label" x="212" y="291">Repeat threshold met</text><text class="label" x="212" y="308">+ reached target / lead expired</text>
+<rect class="node alert" x="100" y="335" width="200" height="70" rx="14"/><text class="name" x="200" y="364" text-anchor="middle">Suspicious</text><text class="sub" x="200" y="386" text-anchor="middle">Stationary, quick look-around</text>
+<path class="edge" d="M200 405V475"/><text class="label" x="212" y="441">Scan completed; nothing found</text>
+<rect class="node alert" x="100" y="475" width="200" height="70" rx="14"/><text class="name" x="200" y="504" text-anchor="middle">Patrol</text><text class="sub" x="200" y="526" text-anchor="middle">Resume the normal route</text>
+<path class="edge" d="M100 510H35V100H100"/><text class="label" transform="translate(23 430) rotate(-90)">Return to the regular patrol route</text>
+<path class="edge" d="M100 230H65V116H100"/><text class="label" x="72" y="182" transform="rotate(-90 72 182)">Checked / expired</text>
+<path class="edge" d="M300 230H455"/><text class="label" x="377" y="209" text-anchor="middle">Confirmed + checked</text>
+<rect class="node" x="455" y="195" width="200" height="70" rx="14"/><text class="name" x="555" y="224" text-anchor="middle">Search</text><text class="sub" x="555" y="246" text-anchor="middle">Confirmed intruder · room search</text>
+<path class="edge" d="M510 265V335"/><text class="label" x="520" y="296">Identified player</text>
+<path class="edge" d="M655 370H685V230H655"/><text class="label" transform="translate(704 327) rotate(-90)">Lost sight · no known theft</text>
+<rect class="node danger" x="455" y="335" width="200" height="70" rx="14"/><text class="name" x="555" y="364" text-anchor="middle">Chase</text><text class="sub" x="555" y="386" text-anchor="middle">Match player walking speed</text>
+<path class="edge" d="M510 405V475"/><text class="label" x="520" y="434">Lost sight</text><text class="label" x="520" y="451">+ known theft</text>
+<path class="edge" d="M655 510H685V380H655"/>
+<rect class="node danger" x="455" y="475" width="200" height="70" rx="14"/><text class="name" x="555" y="504" text-anchor="middle">Theft panic</text><text class="sub" x="555" y="526" text-anchor="middle">Urgent sweep · walking speed</text>
+<text class="label" x="100" y="582">No confirmation: investigated clue → Patrol, or Suspicious if the repeat threshold is met.</text>
+<text class="label" x="100" y="602">Search requires confirmed intrusion. Confirmed guards never return to calm patrol.</text>
+</svg></div>
+<section><h3>Interruptions and shared transitions</h3><ul>
+<li><strong>Identified player → Chase</strong> from every other state. Sight has highest priority, including during theft panic.</li>
+<li><strong>Discovered theft → Theft panic</strong> from every other state when the player is not currently identified.</li>
+<li><strong>New actionable evidence → Investigate</strong> from patrol, search and suspicious; also from chase after sight is lost if theft is not known. During theft panic, sounds redirect the sweep without changing state.</li>
+</ul></section>
+<section><h3>What counts as repeated?</h3><p>Two discovered disturbances of the <strong>same door or light</strong> within its memory window. Guard-opened doors and unseen changes do not count. The same unchanged clue is not counted twice.</p><p>After the Suspicious scan completes without finding an intruder, the guard returns directly to Patrol. New evidence can interrupt the scan.</p></section>
+<section><h3>Current free-movement speeds</h3><p><strong>Patrol:</strong> guard patrol slider, default 1.5 tiles/s.<br><strong>Investigate + Search + Chase + Theft panic:</strong> player walking speed, default 3 tiles/s.<br><strong>Suspicious inspection:</strong> stationary. Default overall simulation speed is 1×.</p><small>Movement speeds apply while travelling; inspections, door handling and radio calls can pause travel. Grid comparison mode retains its tick-based timing. Diagram reflects guard-machine.ts; self-transitions are omitted.</small></section>
+</body></html>

@@ -1,5 +1,5 @@
 export const RULES = {
-  tickMs: 220,
+  tickMs: 440,
   aimTimeScale: 0.25,
   visionRange: 6,
   recognitionRange: 10,

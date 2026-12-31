@@ -23,17 +23,23 @@ Success criterion: players can explain when and why they chose to sneak or throw
 
 Implemented in v0.2: stronger footstep hearing, separate suspicion, valid-throw feedback, objective-room patrol, and persistent theft-triggered panic. Broader ability balancing and human playtesting remain open.
 
-## Future: fear and personality responses to ambiguous sightings
+## Future: clearly signposted guard types
+
+- [ ] Explore guard types with distinct uniforms/icons and explicit behaviour rules, so players can learn differences before taking a risk.
+- [ ] Keep one shared behaviour profile for now; avoid hidden personality differences.
+- [ ] Introduce types only after testing that their reactions are predictable and readable.
+
+## Future: fear responses to ambiguous sightings
 
 - [ ] Preserve a history of unconfirmed glimpses and their provenance without repeatedly counting one continuous sighting as independent evidence.
 - [ ] Add fear as a separate state from suspicion, location belief, recognition progress, and confirmed intrusion.
-- [ ] Introduce personality-dependent interpretation: repeated unexplained glimpses could frighten a superstitious guard without proving an intruder exists.
+- [ ] Explore clearly identified guard-type interpretation: repeated unexplained glimpses could frighten a superstitious guard without proving an intruder exists.
 - [ ] Explore fleeing, hiding, calling for help, and erratic searches as readable fear responses.
 - [ ] Explore extreme panic or mistaken identity leading to attacks on friendly guards, with clear telegraphing and appropriate friendly-unit mechanics.
 - [ ] Let players deliberately create frightening glimpses and test whether those tactics are understandable and fun.
 - [ ] Test fear decay, recovery, guard independence, and correlated-evidence handling alongside communication; fear-specific report semantics remain future work.
 
-The gradual-detection experiment supplies uncertain glimpse observations as a foundation. v0.6 adds basic guard personalities. Fear, superstition, fleeing, and friendly-fire behaviours are not implemented yet.
+The gradual-detection experiment supplies uncertain glimpse observations as a foundation. The v0.6 personality experiment is retired from gameplay in favour of shared guard behaviour. Fear, superstition, fleeing, and friendly-fire behaviours are not implemented yet.
 
 
 ## v0.4 — Communication and trust
@@ -77,8 +83,8 @@ Radio defaults to on. Trust is configurable but fixed; v0.6 adds personality def
 - [x] Vary investigation/radio thresholds, patrol stops, room inspection pacing, and maintenance.
 - [x] Extra stationary bulb replacement after repeated noticed outages for practical personalities.
 - [x] Regression coverage for inference versus decisions, maintenance, confirmation, and independent guards.
-- [ ] Human playtest: distinguish personalities through behaviour and compare sneak/distraction opportunities.
-- [ ] Tune personality thresholds and stop durations for readable, fair difficulty.
+- [ ] Human playtest: verify shared guard behaviour is predictable and compare sneak/distraction opportunities.
+- [ ] Tune shared guard thresholds and stop durations for readable, fair difficulty.
 
 
 ## v0.7 — Player behaviour prediction

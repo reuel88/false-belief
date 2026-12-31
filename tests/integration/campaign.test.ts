@@ -42,7 +42,7 @@ test('campaign has four distinct valid missions with complete authored search ar
   }
 });
 
-const solutions=[{wait:14,sneak:true,ticks:46},{wait:48,sneak:true,ticks:120},{wait:37,sneak:false,ticks:84},{wait:46,sneak:false,ticks:107}];
+const solutions=[{wait:14,sneak:true,ticks:46},{wait:48,sneak:true,ticks:120},{wait:77,sneak:false,ticks:122},{wait:2,sneak:false,ticks:63}];
 for(let i=0;i<MISSIONS.length;i++)test(`${MISSIONS[i].title}: extract, earn its challenge, and replay the completed mission`,()=>{
   const {wait,sneak,ticks}=solutions[i],result=play(i,wait,sneak);
   assert.equal(result.state.status,'won');assert.equal(result.state.tick,ticks);assert.equal(result.state.hasObjective,true);

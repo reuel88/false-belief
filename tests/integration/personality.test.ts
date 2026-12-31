@@ -96,11 +96,11 @@ test('methodical guard replaces a repeatedly failing bulb after a longer station
   } finally {guard.dispose();}
 });
 
-test('default personalities are applied independently and guard iteration order does not change the world', () => {
+test('default guards share balanced behaviour and iteration order does not change the world', () => {
   const a=new Game([createGuardController(),createGuardController()],PERSONALITY_LEVEL);
   const b=new Game([createGuardController(),createGuardController()],{...PERSONALITY_LEVEL,guards:[...PERSONALITY_LEVEL.guards!].reverse()});
   try {
-    assert.deepEqual(a.snapshot().guards.map(g=>g.personality.id),['methodical','impulsive']);
+    assert.deepEqual(a.snapshot().guards.map(g=>g.personality.id),['balanced','balanced']);
     for(let tick=0;tick<100;tick++){
       const state=a.step(),other=b.step();
       assert.deepEqual(state.fixtures,other.fixtures);
@@ -109,14 +109,14 @@ test('default personalities are applied independently and guard iteration order 
   } finally {a.dispose();b.dispose();}
 });
 
-test('default personality mission supports full extraction with doors and radio enabled', () => {
+test('shared-behaviour mission supports full extraction with doors and radio enabled', () => {
   const game=new Game([createGuardController(),createGuardController()],PERSONALITY_LEVEL);
   const grid=PERSONALITY_LEVEL.grid;
   try {
     let state=game.snapshot();
     for(let tick=0;tick<180&&state.status==='playing';tick++){
       let input={};
-      if(tick>=7){
+      if(tick>=1){
         const next=grid.nextStep(state.player,state.hasObjective?PERSONALITY_LEVEL.exit:PERSONALITY_LEVEL.objective);
         const door=state.fixtures.find(f=>f.kind==='door'&&f.cell===next&&!f.changed);
         if(door)input={interact:door.id};

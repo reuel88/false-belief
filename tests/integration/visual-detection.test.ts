@@ -17,10 +17,10 @@ const raw=(player:number,tick:number)=>perceive(grid,guard,{x:1,y:0},player,[],s
 test('distance controls identification delay and close contact confirms earlier',()=>{
   for(const distance of [1,3,6]) {
     const detector=new VisualDetection(),player=at(1+distance,1);
-    for(let tick=1;tick<=distance;tick++) {
+    for(let tick=1;tick<=Math.ceil(distance/2);tick++) {
       const observation=detector.update(grid,guard,raw(player,tick),tick,true);
-      assert.equal(observation.seen,tick===distance?player:null);
-      assert.equal(detector.snapshot().radius,tick);
+      assert.equal(observation.seen,tick===Math.ceil(distance/2)?player:null);
+      assert.equal(detector.snapshot().radius,Math.min(6,tick*2));
     }
   }
 });
@@ -45,7 +45,7 @@ test('breaking sight fades progress, a new crossing produces a fresh glimpse, an
   detector.update(grid,guard,raw(player,1),1,true);
   detector.update(grid,guard,raw(player,2),2,true);
   const hidden=detector.update(grid,guard,raw(at(1,3),3),3,true);
-  assert.equal(detector.snapshot().radius,0);
+  assert.equal(detector.snapshot().radius,2);
   assert.equal(hidden.seen,null);
   assert.ok(!hidden.evidence.some(e=>e.type==='glimpse'));
   const again=detector.update(grid,guard,raw(player,4),4,true);
@@ -83,7 +83,7 @@ test('guards have independent wave progress and capture by contact is still imme
   ]});
   const contact=new Game(createGuardController(),{...level,spawn:at(2,1)});
   try {
-    const state=game.step();assert.equal(state.guards[0].detection.radius,.25);assert.equal(state.guards[1].detection.radius,0);
+    const state=game.step();assert.equal(state.guards[0].detection.radius,.5);assert.equal(state.guards[1].detection.radius,0);
     assert.equal(state.guards[1].mode,'patrol');
     assert.equal(contact.step({move:{x:-1,y:0}}).status,'caught');
   } finally {game.dispose();contact.dispose();}
@@ -167,22 +167,22 @@ test('dim illumination slows acquisition while confirmed guards instantly reacqu
 test('complete darkness still identifies a distant player after sufficient exposure',()=>{
   const detector=new VisualDetection();
   let observation=raw(at(6,1),1);
-  for(let tick=1;tick<=20;tick++) {
+  for(let tick=1;tick<=10;tick++) {
     observation=detector.update(grid,guard,raw(at(6,1),tick),tick,true,false,0);
-    assert.equal(observation.seen,tick===20?at(6,1):null);
+    assert.equal(observation.seen,tick===10?at(6,1):null);
   }
 });
 
 test('darkness tuning applies live, blends in dim light and leaves full light unchanged',()=>{
   const detector=new VisualDetection();
   detector.update(grid,guard,raw(at(6,1),1),1,true,false,0,.05);
-  assert.equal(detector.snapshot().radius,.05);
+  assert.equal(detector.snapshot().radius,.1);
   detector.update(grid,guard,raw(at(6,1),2),2,true,false,0,1);
-  assert.equal(detector.snapshot().radius,1.05);
+  assert.equal(detector.snapshot().radius,2.1);
   const dim=new VisualDetection(),bright=new VisualDetection();
   dim.update(grid,guard,raw(at(6,1),1),1,true,false,.5,.2);
-  assert.ok(Math.abs(dim.snapshot().radius-.6)<1e-10);
+  assert.ok(Math.abs(dim.snapshot().radius-1.2)<1e-10);
   bright.update(grid,guard,raw(at(6,1),1),1,true,false,1,.05);
-  assert.equal(bright.snapshot().radius,1);
+  assert.equal(bright.snapshot().radius,2);
   assert.equal(detector.update(grid,guard,raw(at(6,1),3),3,true,true,0,.05).seen,at(6,1));
 });

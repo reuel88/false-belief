@@ -13,7 +13,7 @@ test('actual XState actor moves from patrol to investigate, search, chase and pe
   try {
     assert.equal(guard.mode, 'patrol');
     assert.equal(guard.evaluate(assessment({ heardNoise: true })), 'investigate');
-    assert.equal(guard.evaluate(assessment({ reachedTarget: true })), 'search');
+    assert.equal(guard.evaluate(assessment({ reachedTarget: true })), 'patrol');
     assert.equal(guard.evaluate(assessment({ seesPlayer: true })), 'chase');
     assert.equal(guard.evaluate(assessment()), 'search');
     assert.equal(guard.evaluate(assessment({ evidenceExpired: true })), 'search');
@@ -122,4 +122,16 @@ test('confirmed sighting never expires to patrol, including sound interruptions;
     fresh.evaluate(assessment({heardNoise:true}));
     assert.equal(fresh.evaluate(assessment({evidenceExpired:true})),'patrol');
   } finally {guard.dispose();fresh.dispose();}
+});
+
+
+test('completed investigations search only after direct or reported confirmation',()=>{
+  for(const confirmation of ['none','sight','report'] as const){
+    const guard=createGuardController();
+    try {
+      if(confirmation==='sight')guard.evaluate(assessment({seesPlayer:true}));
+      guard.evaluate(assessment({heardNoise:true,intrusionConfirmed:confirmation==='report'}));
+      assert.equal(guard.evaluate(assessment({reachedTarget:true,intrusionConfirmed:confirmation==='report'})),confirmation==='none'?'patrol':'search');
+    } finally {guard.dispose();}
+  }
 });

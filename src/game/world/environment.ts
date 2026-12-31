@@ -30,7 +30,7 @@ export function lightCoverage(grid: Grid, light: Extract<Fixture, {kind: 'light'
 /** Persistent physical state. Guard discovery is tracked separately from player actions. */
 export class Environment {
   private fixtures: FixtureState[];
-  private outages = new Map<string, {tick: number; count: number}>();
+  private disturbanceHistory = new Map<string, {tick: number; count: number}>();
   private discovered = new Map<string, Set<string>>();
   private readonly grid: Grid;
   constructor(grid: Grid, fixtures: readonly Fixture[] = []) {
@@ -122,10 +122,10 @@ export class Environment {
       if (!f.changed || (f.kind === 'door' && f.changedBy !== 'player') || !visible.has(f.position) || known.has(id)) continue;
       known.add(id);
       let occurrences: number | undefined;
-      if (f.kind === 'light') {
-        const key = `${guardId}:${f.id}`, previous = this.outages.get(key);
-        occurrences = previous && tick-previous.tick <= AI.lightOutageMemoryTicks ? previous.count+1 : 1;
-        this.outages.set(key,{tick,count:occurrences});
+      if (f.kind === 'light'||f.kind==='door') {
+        const key = `${guardId}:${f.id}`, previous = this.disturbanceHistory.get(key);
+        occurrences = previous && tick-previous.tick <= (f.kind==='door'?AI.disturbanceMemoryTicks:AI.lightOutageMemoryTicks) ? previous.count+1 : 1;
+        this.disturbanceHistory.set(key,{tick,count:occurrences});
       }
       clues.push({id,fixtureId:f.id,cell:f.position,kind:f.kind === 'light' ? 'disabled-light' : f.kind === 'door' ? 'opened-door' : 'moved-object',name:f.name,occurrences});
     }

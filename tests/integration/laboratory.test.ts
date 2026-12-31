@@ -49,7 +49,7 @@ test('recorded inputs replay exactly through sight, radio, doors, theft and extr
     let state=game.snapshot();
     for(let tick=0;tick<160&&state.status==='playing';tick++){
       let input:GameInput={deceptionEnabled:true,playerPrediction:true,soundThroughWalls:true,audibleSneaking:true,footstepRange:3,sneakRange:1,decoyRange:9,decoyDelay:0,gradualDetection:true,radioEnabled:true,sneak:false};
-      if(tick>=46){
+      if(tick>=2){
         const next=grid.nextStep(state.player,state.hasObjective?game.level.exit:game.level.objective);
         const door=state.fixtures.find(f=>f.kind==='door'&&f.cell===next&&!f.changed);
         if(door)input={...input,interact:door.id};
@@ -57,12 +57,12 @@ test('recorded inputs replay exactly through sight, radio, doors, theft and extr
       }
       recording.inputs.push(input);state=game.step(input);snapshots.push(state);
     }
-    assert.equal(state.status,'won');assert.equal(state.tick,107);
+    assert.equal(state.status,'won');assert.equal(state.tick,63);
     const imported=parseRecording(JSON.parse(JSON.stringify(recording)));
     const replay=new ReplaySession(imported);
-    try{for(const tick of [0,64,70,107,10,78,107,0])assert.deepEqual(replay.seek(tick),snapshots[tick]);}finally{replay.dispose();}
-    assert.deepEqual(replayAt(imported,107),state);
-    assert.equal(game.snapshot().tick,107);
+    try{for(const tick of [0,32,40,63,10,50,63,0])assert.deepEqual(replay.seek(tick),snapshots[tick]);}finally{replay.dispose();}
+    assert.deepEqual(replayAt(imported,63),state);
+    assert.equal(game.snapshot().tick,63);
   }finally{game.dispose();}
 });
 
@@ -80,8 +80,8 @@ test('matched experiments are deterministic, preserve recordings, and support ca
   const original=structuredClone(recording), progress:number[]=[];
   const a=await runExperiments(recording,[42,43],undefined,done=>progress.push(done));
   const b=await runExperiments(recording,[42,43]);
-  assert.deepEqual(a,b);assert.deepEqual(recording,original);assert.equal(a.length,6);assert.deepEqual(progress,[1,2,3,4,5,6]);
-  assert.deepEqual([...new Set(a.map(r=>r.variant))],['recorded','prediction-off','balanced-guards']);
+  assert.deepEqual(a,b);assert.deepEqual(recording,original);assert.equal(a.length,4);assert.deepEqual(progress,[1,2,3,4]);
+  assert.deepEqual([...new Set(a.map(r=>r.variant))],['recorded','prediction-off']);
   assert.ok(a.every(r=>r.status==='playing'&&r.ticks===18&&r.firstConfirmation===null));
   const controller=new AbortController();controller.abort();await assert.rejects(runExperiments(recording,[42],controller.signal),/cancelled/);
   await assert.rejects(runExperiments(recording,[NaN]),/seeds/);

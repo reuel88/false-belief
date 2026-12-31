@@ -35,7 +35,7 @@ test('continuous perception distinguishes positions inside the same tile',()=>{
   const see=(p:typeof from)=>perceive(grid,grid.cell(1,1),facing,player,[],()=>.1,1,undefined,new Set(),new Set(),false,{guard:from,player:p});
   const raw=see(visible);assert.equal(raw.seen,player);assert.deepEqual(raw.seenPosition,visible);near(raw.seenDistance!,distance(from,visible));
   assert.equal(see(hidden).seen,null);assert.equal(see(hidden).seenPosition,undefined);
-  const glimpse=new VisualDetection().update(grid,grid.cell(1,1),raw,1,true);
+  const glimpse=new VisualDetection().update(grid,grid.cell(1,1),raw,1,true,false,0);
   assert.equal(glimpse.seen,null);assert.equal(glimpse.seenPosition,undefined);
 });
 

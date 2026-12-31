@@ -55,6 +55,7 @@ export class GuardAgent {
   private readonly roomSearch: RoomSearch;
   private readonly deception: Deception;
   private readonly playerPrediction: PlayerPrediction;
+  private suspiciousUntil = 0;
   private suspicion = initialSuspicion();
   private lastConfirmed: Cell | null = null;
   private lastVisualTick = -Infinity;
@@ -171,10 +172,7 @@ export class GuardAgent {
   }
   private movementSpeed():number {
     const mode=this.controller.mode;
-    if(mode==='chase')return this.speeds.playerSpeed*this.speeds.chaseMultiplier;
-    if(mode==='panic')return this.speeds.panicSpeed;
-    const calm=mode==='patrol'&&!this.suspicion.intrusionConfirmed&&this.suspicion.presence<AI.calmThreshold&&!this.environmentActivity;
-    return calm?this.speeds.patrolSpeed:this.speeds.searchSpeed;
+    return mode === 'patrol' ? this.speeds.patrolSpeed : this.speeds.playerSpeed;
   }
   setFreeMovement(enabled:boolean):void {
     if(enabled===this.freeMovement)return;
@@ -208,7 +206,7 @@ export class GuardAgent {
     this.closeTask = null; this.crossingDoor = null; this.doorTask = null;
     this.environmentActivity = null;
     this.urgentTurning = true;
-    this.motionSpeed = this.speeds.playerSpeed * this.speeds.chaseMultiplier;
+    this.motionSpeed = this.speeds.playerSpeed;
     this.activity = this.tick < this.radioPauseUntil ? 'Pursuing visible player while radioing' : 'Pursuing visible player';
     this.facePursuit();
     if (previousMode !== 'chase') this.addLog('intel', `Guard reacquired visual contact at ${this.describe(observation.seen)}.`);
@@ -266,6 +264,13 @@ export class GuardAgent {
     for (const evidence of observation.evidence) if (evidence.type === 'environment' && evidence.kind === 'disabled-light' && evidence.fixtureId) {
       if (this.lightTasks.get(evidence.fixtureId)?.evidenceId !== evidence.id) this.lightTasks.set(evidence.fixtureId,{cell:evidence.cell,name:evidence.name,evidenceId:evidence.id,progress:0,occurrences:evidence.occurrences ?? 1});
       this.noticedOutages.set(evidence.fixtureId,{name:evidence.name,count:evidence.occurrences ?? 1});
+    }
+    const repeated = observation.evidence.find(e => e.type === 'environment' && (e.occurrences ?? 0) > 1);
+    if (!this.suspicion.intrusionConfirmed && repeated?.type === 'environment') {
+      if (tick >= this.suspiciousUntil) this.addLog('intel','Repeated disturbance noticed — staying suspicious after inspection.');
+      this.suspiciousUntil = tick + AI.suspiciousQuietTicks;
+    } else if (tick < this.suspiciousUntil && (observation.heard || glimpse || clue)) {
+      this.suspiciousUntil = tick + AI.suspiciousQuietTicks;
     }
     // Bayesian prediction -> correction. Ground truth enters only via perception.
     this.belief = this.playerPrediction.predict(this.belief,tick);
@@ -412,20 +417,22 @@ export class GuardAgent {
     if (freshEvidence) this.lookAround.cancel();
     else if (!this.lookAround.active) {
       const stagger = [...this.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % AI.pauseStaggerTicks;
-      if (previousMode === 'patrol' && this.guard === this.level.patrol[this.patrolIndex]) {
+      if ((previousMode === 'patrol') && this.guard === this.level.patrol[this.patrolIndex]) {
         const stop = this.level.patrolSettings?.[this.patrolIndex];
         this.lookAround.start(stop?.behavior === 'face' ? 'Watching chosen patrol direction' : 'Looking around at patrol stop',
           stop?.behavior === 'face' ? stop.facing! : this.facing,
           stop?.waitTicks ?? this.personality.policy.patrolPauseTicks + stagger, stop?.behavior === 'face');
-      } else if (previousMode === 'investigate' && reached) {
-        this.lookAround.start(this.glimpseTarget !== null ? 'Inspecting the glimpsed area' : 'Inspecting the suspected sound location', this.facing, this.personality.policy.investigationPauseTicks + stagger);
+      } else if (previousMode === 'suspicious' || (previousMode === 'investigate' && reached && (this.suspicion.intrusionConfirmed || this.tick >= this.suspiciousUntil))) {
+        this.lookAround.start(this.glimpseTarget !== null ? 'Inspecting the glimpsed area' : 'Inspecting the suspected sound location', this.facing, previousMode === 'suspicious' ? AI.suspiciousInspectionTicks : this.personality.policy.investigationPauseTicks + stagger);
       } else if (previousMode === 'chase') {
         this.lookAround.start('Lost contact — checking escape directions', this.facing, this.suspicion.theftKnown ? AI.panicLookTicks * 2 : AI.lostSightPauseTicks + stagger);
       }
     }
     const look = this.lookAround.step(this.facing);
-    if (this.glimpseTarget !== null && reached && !look.hold && !glimpse && !observation.acquiring) this.glimpseTarget = null;
+    if ((previousMode === 'suspicious' || this.suspicion.intrusionConfirmed) && this.glimpseTarget !== null && reached && !look.hold && !glimpse && !observation.acquiring) this.glimpseTarget = null;
     const mode = this.controller.evaluate({
+      suspicious: this.tick<this.suspiciousUntil,
+      inspectionComplete: previousMode === 'suspicious' && !look.hold,
       theftKnown: this.suspicion.theftKnown,
       intrusionConfirmed: this.suspicion.intrusionConfirmed, reported: reported && actOnSuspicion,
       seesPlayer: observation.seen !== null,
@@ -435,6 +442,15 @@ export class GuardAgent {
       evidenceExpired: this.glimpseTarget === null && this.tick - this.lastEvidence > RULES.evidenceTimeout && this.suspicion.presence < AI.calmThreshold,
     });
     if (mode !== previousMode) {
+      if (mode === 'suspicious') {
+        this.target = this.guard;
+        this.motionTarget = null;
+        this.suspiciousUntil = this.tick + AI.suspiciousQuietTicks;
+      }
+      if (previousMode === 'suspicious' && mode === 'patrol') {
+        this.suspiciousUntil = 0;
+        this.addLog('intel', 'No intruder found during inspection — returning to patrol.');
+      }
       this.addLog('state', `Guard: ${previousMode} → ${mode}.`);
       if (previousMode === 'investigate' && mode === 'search') this.addLog('intel', 'Investigated the suspected area; no visual confirmation.');
     }
@@ -442,6 +458,8 @@ export class GuardAgent {
     let inspection: ReturnType<RoomSearch['plan']> | undefined;
     if (look.hold && mode !== 'chase') {
       inspection = { target: this.guard, hold: true, facing: look.facing };
+    } else if (mode === 'suspicious') {
+      inspection = { target: this.guard, hold: true };
     } else if (mode === 'patrol') {
       if (this.guard === this.level.patrol[this.patrolIndex]) this.patrolIndex = (this.patrolIndex + 1) % this.level.patrol.length;
       this.target = this.level.patrol[this.patrolIndex] ?? this.guard;
@@ -509,7 +527,7 @@ export class GuardAgent {
 
     if (observation.acquiring && observation.seen === null) inspection = { target: this.guard, hold: true };
     this.looking = !!inspection?.hold;
-    this.activity = observation.acquiring ? 'Focusing on unidentified movement' : look.hold ? look.label! : this.glimpseTarget !== null ? 'Investigating glimpsed movement' : inspection ? this.roomSearch.intent : mode === 'patrol' ? 'Moving to next patrol stop' : mode === 'chase' ? 'Pursuing visible player' : 'Moving toward suspected location';
+    this.activity = observation.acquiring ? 'Focusing on unidentified movement' : look.hold ? look.label! : mode === 'suspicious' ? 'Suspicious — preparing to check the area' : this.glimpseTarget !== null ? 'Investigating glimpsed movement' : inspection ? this.roomSearch.intent : mode === 'patrol' ? 'Moving to next patrol stop' : mode === 'chase' ? 'Pursuing visible player' : 'Moving toward suspected location';
     if (radioHolding) {
       this.activity = this.radioActivity?.kind === 'sending' ? 'Standing still — sending radio report' : this.radioActivity?.kind === 'both' ? 'Standing still — exchanging radio reports' : 'Standing still — receiving radio report';
     }
@@ -563,7 +581,7 @@ export class GuardAgent {
         }
         if(this.freeMovement){this.motionTarget=next;this.motionSpeed=this.movementSpeed();}else{this.guard=next;this.position=cellCenter(grid,next);}
       } else if(this.freeMovement&&mode==='chase'&&this.pursuitPosition){
-        this.motionSpeed=this.speeds.playerSpeed*this.speeds.chaseMultiplier;
+        this.motionSpeed=this.speeds.playerSpeed;
         const dx=this.pursuitPosition.x-this.position.x,dy=this.pursuitPosition.y-this.position.y,length=Math.hypot(dx,dy);
         if(length)this.desiredFacing={x:dx/length,y:dy/length};
       } else if (mode === 'search' || mode === 'panic' || mode === 'investigate') {

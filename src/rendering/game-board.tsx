@@ -120,7 +120,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
         {overlays.destination && !(overlays.investigationGhosts && state.mode === 'investigate') && <g opacity=".75"><circle cx={target.x} cy={target.y} r="10" stroke="#ffbd7a" strokeDasharray="3 3" strokeWidth="1.5" fill="none" /><path d={`M ${target.x - 4} ${target.y} h 8 M ${target.x} ${target.y - 4} v 8`} stroke="#ffbd7a" strokeWidth="1.3" /></g>}
         {overlays.sounds && [...state.steps.map(step => ({...step,id:`step-${step.elapsedMs??step.tick}`})), ...state.decoyRipples.map(ripple=>({...ripple,silent:false,id:ripple.id}))].map(step => {
           const origin = 'position' in step&&step.position?{x:step.position.x*tile,y:step.position.y*tile}:center(step.cell);
-          const progress = 'elapsedMs' in step&&step.elapsedMs!==undefined?Math.min(1,(state.elapsedMs-step.elapsedMs+20)/(STEP_RIPPLE_TICKS*RULES.tickMs)):(state.tick-step.tick+1)/STEP_RIPPLE_TICKS;
+          const progress = 'elapsedMs' in step&&step.elapsedMs!==undefined?Math.min(1,(state.elapsedMs-step.elapsedMs+40)/(STEP_RIPPLE_TICKS*RULES.tickMs)):(state.tick-step.tick+1)/STEP_RIPPLE_TICKS;
           const radius = step.silent ? 8 + progress * 6 : progress * step.range * tile;
           const clipId = `sound-reach-${step.id}`;
           return <g key={step.id}>

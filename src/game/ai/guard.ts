@@ -2,8 +2,10 @@ import { AI } from '../config/ai-config.ts';
 import type { Belief } from './belief.ts';
 import type { Cell, Grid } from '../world/grid.ts';
 
-export type GuardMode = 'patrol' | 'investigate' | 'search' | 'chase' | 'panic';
+export type GuardMode = 'patrol' | 'suspicious' | 'investigate' | 'search' | 'chase' | 'panic';
 export type Assessment = Readonly<{
+  suspicious?: boolean;
+  inspectionComplete?: boolean;
   theftKnown?: boolean;
   intrusionConfirmed?: boolean;
   reported?: boolean;

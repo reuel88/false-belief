@@ -124,7 +124,7 @@ test('complete mission with predictions, through-wall hearing, gradual detection
     let state=game.snapshot();
     for(let tick=0;tick<180&&state.status==='playing';tick++){
       let input:Parameters<Game['step']>[0]={playerPrediction:true,soundThroughWalls:true,audibleSneaking:true};
-      if(tick>=46){
+      if(tick>=2){
         const next=grid.nextStep(state.player,state.hasObjective?PERSONALITY_LEVEL.exit:PERSONALITY_LEVEL.objective);
         const door=state.fixtures.find(f=>f.kind==='door'&&f.cell===next&&!f.changed);
         if(door)input={...input,interact:door.id};

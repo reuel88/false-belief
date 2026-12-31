@@ -70,5 +70,5 @@ export const PERSONALITY_LEVEL: Level = {
     {id:'office-switch',name:'office entrance switch',kind:'switch',cell:at(11,5),lightIds:['office-light']},
     {id:'data-switch',name:'data-room entrance switch',kind:'switch',cell:at(16,4),lightIds:['data-light']},
   ],
-  guards: INTERACTIVE_LEVEL.guards!.map(g => ({...g,personality:g.id === 'A' ? 'methodical' : 'impulsive'})),
+  guards: INTERACTIVE_LEVEL.guards!.map(g => ({...g,personality:'balanced'})),
 };

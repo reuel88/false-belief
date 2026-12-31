@@ -27,14 +27,14 @@ function fixture(door=false){
 }
 function advance(game:Game,frames:number,input:GameInput={}){let state=game.snapshot();for(let i=0;i<frames&&state.status==='playing';i++)state=game.step({freeMovement:true,radioEnabled:false,...input});return state;}
 
-test('free movement is fractional, normalizes diagonals and keeps sneaking at half speed',()=>{
+test('free movement is fractional, normalizes diagonals and uses the configured default sneak speed',()=>{
   for(const [move,sneak] of [[{x:1,y:0},false],[{x:1,y:1},false],[{x:1,y:0},true]] as const){
     const {game,level}=fixture();
     try{
       const start=cellCenter(level.grid,level.spawn),first=advance(game,1,{move,sneak});
-      near(distance(start,first.playerPosition),MOVEMENT.playerWalkSpeed*.02*(sneak?.5:1));
+      near(distance(start,first.playerPosition),(sneak?2.5:MOVEMENT.playerWalkSpeed)*.04);
       assert.equal(first.frame,1);assert.equal(first.tick,0);
-      const state=advance(game,10,{move,sneak});near(distance(start,state.playerPosition),MOVEMENT.playerWalkSpeed*.22*(sneak?.5:1));
+      const state=advance(game,10,{move,sneak});near(distance(start,state.playerPosition),(sneak?2.5:MOVEMENT.playerWalkSpeed)*.44);
       assert.equal(state.tick,1);assert.equal(state.elapsedMs,RULES.tickMs);
     }finally{game.dispose();}
   }
@@ -45,7 +45,7 @@ test('footsteps follow distance travelled, including silent sneaking, and stop a
   try{
     let state=advance(game,8,{move:{x:1,y:0}});assert.equal(state.steps.length,0);
     state=advance(game,1,{move:{x:1,y:0}});assert.equal(state.steps.length,1);assert.equal(state.steps[0].range,3);assert.deepEqual(state.steps[0].position,state.playerPosition);
-    state=advance(game,22,{move:{x:0,y:1},sneak:true,sneakRange:0});assert.equal(state.steps.length,2);assert.equal(state.steps[1].silent,true);
+    state=advance(game,22,{move:{x:0,y:1},sneak:true,sneakRange:0});assert.equal(state.steps.length,3);assert.ok(state.steps.slice(1).every(step=>step.silent));
     game.applyTimelineEdit({player:at(1,5)});
     advance(game,10,{move:{x:-1,y:0}});
     state=advance(game,80,{move:{x:-1,y:0}});assert.equal(state.steps.length,0);assert.ok(state.playerPosition.x>=1+MOVEMENT.radius);
@@ -116,7 +116,7 @@ test('free guards keep pursuing a visible player during radio calls',()=>{
 
 test('free recordings replay fractional frames and mode changes, including edits between AI ticks',()=>{
   const {game,level}=fixture();
-  const tape:Recording={schemaVersion:1,engineVersion:'1.2',initialFreeMovement:true,scenario:scenarioFromLevel(level,'Movement test',42),inputs:[]};
+  const tape:Recording={schemaVersion:1,engineVersion:'1.3',initialFreeMovement:true,scenario:scenarioFromLevel(level,'Movement test',42),inputs:[]};
   try{
     for(let frame=0;frame<40;frame++){
       const input:GameInput={freeMovement:frame!==20,move:frame===20?{x:0,y:1}:{x:1,y:1},sneak:true};tape.inputs.push(input);game.step(input);
@@ -194,7 +194,7 @@ test('confirmed guards reacquire on a movement frame, but do not track players b
   } finally {game.dispose();}
 });
 
-test('free chase closes the gap on a walking player, including visual reacquisition',()=>{
+test('free chase matches player walking speed, including visual reacquisition',()=>{
   const grid=new Grid(['############','#..........#','#..........#','############']),at=(x:number,y:number)=>grid.cell(x,y);
   const guard=new GuardAgent(createGuardController(),{grid,spawn:at(7,1),exit:at(1,2),objective:at(10,2),guardSpawn:at(2,1),guardFacing:{x:1,y:0},patrol:[at(2,1)]},42,'A','A');
   guard.setFreeMovement(true);
@@ -203,13 +203,13 @@ test('free chase closes the gap on a walking player, including visual reacquisit
     guard.step(contact,1);
     const start=guard.snapshot().position;
     guard.advanceMotion(.02,new Set(),()=>undefined);
-    near(distance(start,guard.snapshot().position),.1212);
-    assert.ok(distance(start,guard.snapshot().position)>MOVEMENT.playerWalkSpeed*.02);
+    near(distance(start,guard.snapshot().position),.06);
+    near(distance(start,guard.snapshot().position),MOVEMENT.playerWalkSpeed*.02);
     guard.step({seen:null,heard:null,visible:new Set(),evidence:[]},2);
     guard.trackConfirmedSight(contact);
     const reacquired=guard.snapshot().position;
     guard.advanceMotion(.02,new Set(),()=>undefined);
-    near(distance(reacquired,guard.snapshot().position),.1212);
+    near(distance(reacquired,guard.snapshot().position),.06);
   } finally {guard.dispose();}
 });
 

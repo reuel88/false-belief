@@ -13,7 +13,7 @@ export function frameScenario(source:Scenario,level:Level,state:Snapshot):Scenar
 }
 export function framePatch(before:Scenario,after:Scenario):TimelineEdit {
   const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
-  if(!same(before.rows,after.rows)||before.seed!==after.seed||!same(before.guards.map(g=>[g.id,g.personality]),after.guards.map(g=>[g.id,g.personality]))||!same(before.fixtures.map(f=>[f.id,f.kind]),after.fixtures.map(f=>[f.id,f.kind])))throw new Error('Edit terrain, personalities and object counts in the base layout.');
+  if(!same(before.rows,after.rows)||before.seed!==after.seed||!same(before.guards.map(g=>g.id),after.guards.map(g=>g.id))||!same(before.fixtures.map(f=>[f.id,f.kind]),after.fixtures.map(f=>[f.id,f.kind])))throw new Error('Edit terrain and object counts in the base layout.');
   const patch:TimelineEdit={};
   if(before.spawn!==after.spawn)patch.player=after.spawn;
   if(before.exit!==after.exit)patch.exit=after.exit;
@@ -32,7 +32,7 @@ export function framePatch(before:Scenario,after:Scenario):TimelineEdit {
 }
 export function forkRecording(source:Recording,tick:number,patch:TimelineEdit,label:string):Recording {
   if(!Number.isInteger(tick)||tick<0||tick>source.inputs.length)throw new Error('Invalid edit time.');
-  return parseRecording({...structuredClone(source),engineVersion:source.engineVersion==='1.2'?'1.2':'1.1',edits:[...(source.edits??[]).filter(e=>e.tick<=tick),{tick,patch,label}]});
+  return parseRecording({...structuredClone(source),engineVersion:source.engineVersion==='1.3'?'1.3':'1.1',edits:[...(source.edits??[]).filter(e=>e.tick<=tick),{tick,patch,label}]});
 }
 /** Extend time with waiting, preserving experiment settings but never repeating actions. */
 export function extendRecording(source:Recording):Recording {

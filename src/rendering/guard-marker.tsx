@@ -13,6 +13,7 @@ export function GuardMarker({ state, selected, grid }: { state: GuardSnapshot; s
         <g transform={`translate(${guard.x} ${guard.y}) rotate(${rotation})`}>
           <circle r="15" fill="#ed7977" fillOpacity=".12" /><path d="M 12 0 L -9 -10 L -9 10 Z" fill="#ed7977" stroke="#ffd0cc" strokeWidth="1.3" />
         </g>
+    {state.mode==='suspicious'&&<g role="img" aria-label="Suspicious guard"><circle cx={guard.x} cy={guard.y} r="19" fill="none" stroke="#f9d48c" strokeWidth="2" strokeDasharray="3 3"/><text x={guard.x} y={guard.y+32} textAnchor="middle" fill="#f9d48c" stroke="#111719" strokeWidth="3" paintOrder="stroke" fontSize="10">Suspicious</text></g>}
     {state.looking && !state.reaction && !state.radioActivity && !state.environmentActivity && <text x={guard.x} y={guard.y - 23} textAnchor="middle" fill="#f9d48c" fontSize="11">Looking…</text>}
     {state.radioActivity && (state.radioHolding || !state.environmentActivity) && <g role="img" aria-label={state.radioActivity.kind === 'sending' ? 'Guard sending radio report' : state.radioActivity.kind === 'receiving' ? 'Guard receiving radio report' : 'Guard sending and receiving radio reports'}>
       <rect x={guard.x - 42} y={Math.max(2, guard.y - 64)} width="84" height="18" rx="4" fill="#111719" stroke="#79b9f7" />

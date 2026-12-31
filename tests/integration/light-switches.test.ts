@@ -34,7 +34,7 @@ test('switch links validate and switch interactions round-trip through replay',(
  const game=new Game(createGuardController(),level,42);
  const inputs=[{interact:'switch'},{}];
  try {for(const input of inputs)game.step(input);
- const recording=parseRecording({schemaVersion:1,engineVersion:'1.2',scenario,inputs});
+ const recording=parseRecording({schemaVersion:1,engineVersion:'1.3',scenario,inputs});
  assert.deepEqual(replayAt(recording,2),game.snapshot());
  }finally{game.dispose();}
 });
