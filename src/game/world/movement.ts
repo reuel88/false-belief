@@ -40,9 +40,9 @@ export function lineClearPoints(grid:Grid,a:Vector,b:Vector,blocked:ReadonlySet<
   }
   return true;
 }
-export function seesPoint(grid:Grid,from:Vector,facing:Vector,to:Vector,range:number,blocked:ReadonlySet<Cell>):boolean {
+export function seesPoint(grid:Grid,from:Vector,facing:Vector,to:Vector,range:number,blocked:ReadonlySet<Cell>,angle:number=AI.visionAngle):boolean {
   const dx=to.x-from.x,dy=to.y-from.y,length=Math.hypot(dx,dy);
-  return length<=range && (length<1e-9||dx*facing.x+dy*facing.y>=length*Math.cos(AI.visionAngle*Math.PI/360)-1e-9) && lineClearPoints(grid,from,to,blocked);
+  return length<=range && (length<1e-9||dx*facing.x+dy*facing.y>=length*Math.cos(angle*Math.PI/360)-1e-9) && lineClearPoints(grid,from,to,blocked);
 }
 export function visibleFromPoint(grid:Grid,from:Vector,facing:Vector,range:number,blocked:ReadonlySet<Cell>,_dark:ReadonlySet<Cell>=new Set()):Set<Cell> {
   return new Set(grid.walkable.filter(c=>{const to=cellCenter(grid,c);return seesPoint(grid,from,facing,to,range,blocked);}));

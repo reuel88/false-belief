@@ -4,8 +4,8 @@ import { lineClearPoints } from '../game/world/movement.ts';
 import { tile } from './board-geometry.ts';
 
 /** Sample the cone against the same solid geometry used by continuous perception. */
-export function visionShape(grid: Grid, origin: Vector, facing: Vector, range: number, blocked: ReadonlySet<Cell>): string {
-  const heading = Math.atan2(facing.y, facing.x), angle = AI.visionAngle * Math.PI / 180;
+export function visionShape(grid: Grid, origin: Vector, facing: Vector, range: number, blocked: ReadonlySet<Cell>, degrees:number=AI.visionAngle): string {
+  const heading = Math.atan2(facing.y, facing.x), angle = degrees * Math.PI / 180;
   const points = [origin];
   for (let ray = 0; ray <= 60; ray++) {
     const direction = heading - angle / 2 + angle * ray / 60;

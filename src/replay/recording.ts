@@ -15,7 +15,7 @@ export function parseRecording(value: unknown): Recording {
   if(r.initialFreeMovement!==undefined&&(r.engineVersion!=='1.2'||typeof r.initialFreeMovement!=='boolean'))throw new Error('Invalid initial movement mode.');
   const scenario=parseScenario(r.scenario), grid=levelFromScenario(scenario).grid;
   if(!Array.isArray(r.inputs)||r.inputs.length>recordingLimit(r))throw new Error(`Recordings support up to ${recordingLimit(r)} frames.`);
-  const booleans=[...(r.engineVersion==='1.2'?['freeMovement']:[]),'deceptionEnabled','playerPrediction','soundThroughWalls','sneak','audibleSneaking','gradualDetection','radioEnabled'];
+  const booleans=[...(r.engineVersion==='1.2'?['freeMovement','longRangeRecognition']:[]),'deceptionEnabled','playerPrediction','soundThroughWalls','sneak','audibleSneaking','gradualDetection','radioEnabled'];
   let freeMovement=r.initialFreeMovement??false;
   for(const input of r.inputs) {
     if(!input || typeof input!=='object' || Array.isArray(input))throw new Error('Invalid tick input.');

@@ -30,6 +30,7 @@ export class Game {
   private readonly decoyDevices = new DecoyDevices();
   private readonly radio = new RadioNetwork();
   private tick = 0;
+  private longRangeRecognition = false;
   private speeds = DEFAULT_SPEEDS;
   private darknessDetectionSpeed = 25;
   private frame = 0;
@@ -93,7 +94,7 @@ export class Game {
       const guard = agent.snapshot();
       return { ...guard, visible: this.freeMovement ? visibleFromPoint(this.level.grid,guard.position,guard.facing,RULES.visionRange,closedDoors,darkCells) : visibleInLight(this.level.grid,guard.guard,guard.facing,RULES.visionRange,darkCells,closedDoors), detection: this.detection.get(agent.id)!.snapshot() };
     });
-    return { ...guards[0], guards, decoyRipples:this.decoyRipples.map(r=>({...r})), decoyDevices:this.decoyDevices.snapshot(), fixtures: this.environment.snapshot(), interactions: this.environment.interactions(this.player), illumination:this.environment.illumination(), darkCells, closedDoors, radioPending: this.radio.pending, tick: this.tick, frame:this.frame,elapsedMs:this.elapsedMs,freeMovement:this.freeMovement,playerPosition:{...this.playerPosition}, status: this.status, player: this.player,
+    return { ...guards[0], guards, decoyRipples:this.decoyRipples.map(r=>({...r})), decoyDevices:this.decoyDevices.snapshot(), fixtures: this.environment.snapshot(), interactions: this.environment.interactions(this.player), illumination:this.environment.illumination(), darkCells, closedDoors, longRangeRecognition:this.longRangeRecognition, radioPending: this.radio.pending, tick: this.tick, frame:this.frame,elapsedMs:this.elapsedMs,freeMovement:this.freeMovement,playerPosition:{...this.playerPosition}, status: this.status, player: this.player,
       sneaking: this.sneaking, hasObjective: this.hasObjective, decoys: this.decoys,
       throwTargets: this.level.grid.walkable.filter(cell => this.canThrow(cell) === null),
       steps: this.steps.map(step => ({...step})), lastNoise: this.lastNoise ? {...this.lastNoise} : null,
@@ -127,6 +128,7 @@ export class Game {
   step(input: GameInput = {}): Snapshot {
     if(this.disposed||this.status!=='playing')return this.snapshot();
     if(input.freeMovement!==undefined)this.setFreeMovement(input.freeMovement);
+    if(input.longRangeRecognition!==undefined)this.longRangeRecognition=input.longRangeRecognition;
     if(input.darknessDetectionSpeed!==undefined&&Number.isFinite(input.darknessDetectionSpeed))this.darknessDetectionSpeed=Math.max(5,Math.min(100,input.darknessDetectionSpeed));
     if(input.speeds){this.speeds=resolveSpeeds(input.speeds,this.speeds);this.agents.forEach(agent=>agent.setSpeeds(this.speeds));}
     this.frame++;
@@ -160,7 +162,7 @@ export class Game {
           const guard = agent.sensorState();
           if (!guard.intrusionConfirmed) continue;
           const observation = perceive(this.level.grid,guard.guard,guard.facing,this.player,[],agent.random,this.tick,
-            undefined,dark,blocked,false,{guard:guard.position,player:this.playerPosition});
+            undefined,dark,blocked,false,{guard:guard.position,player:this.playerPosition},{enabled:this.longRangeRecognition,brightness:this.environment.illumination()[this.player]});
           agent.trackConfirmedSight(observation);
         }
         for(const agent of this.agents)agent.advanceMotion(MOVEMENT.frameMs/1000,this.environment.closedDoors(),cell=>this.environment.doorState(cell));
@@ -227,7 +229,7 @@ export class Game {
     const observations = this.agents.map(agent => {
       const guard = agent.sensorState();
       const raw = perceive(grid, guard.guard, guard.facing, this.player, sounds, agent.random, this.tick,
-        { cell: this.level.objective, missing: this.hasObjective, discovered: guard.theftKnown }, darkCells, closedDoors, input.soundThroughWalls ?? false, this.freeMovement?{guard:guard.position,player:this.playerPosition}:undefined);
+        { cell: this.level.objective, missing: this.hasObjective, discovered: guard.theftKnown }, darkCells, closedDoors, input.soundThroughWalls ?? false, this.freeMovement?{guard:guard.position,player:this.playerPosition}:undefined,{enabled:this.longRangeRecognition,brightness:this.environment.illumination()[this.player]});
       const clues = [...this.environment.discover(agent.id,this.freeMovement?visibleFromPoint(grid,guard.position,guard.facing,RULES.visionRange,closedDoors):grid.visibleFrom(guard.guard,guard.facing,RULES.visionRange,closedDoors),this.tick), ...(input.deceptionEnabled ? this.decoyDevices.discover(agent.id,grid,guard.guard,raw.visible) : [])];
       const observed = { ...raw, evidence: [...raw.evidence,...clues.map(clue => ({...clue,type:'environment' as const,tick:this.tick,sensor:'guard-vision' as const}))] };
       return this.detection.get(agent.id)!.update(grid, guard.guard, observed, this.tick, input.gradualDetection ?? true, guard.intrusionConfirmed, this.environment.illumination()[this.player], this.darknessDetectionSpeed/100);

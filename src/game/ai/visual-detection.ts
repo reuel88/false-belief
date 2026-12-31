@@ -23,7 +23,7 @@ export class VisualDetection {
     this.acquiring = false;
     // Confirmation belongs to the guard and survives lost sight and experiment toggles.
     // Pass through only actual perception: confirmation never reveals a hidden player.
-    if (intrusionConfirmed || !enabled) { this.radius = 0; return raw; }
+    if (intrusionConfirmed || raw.instantRecognition || !enabled) { this.radius = 0; return raw; }
     if (raw.seen === null) {
       this.radius = Math.max(0, this.radius - AI.detectionFadePerTick);
       this.contact = false; this.identified = false;

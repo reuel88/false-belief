@@ -15,6 +15,7 @@ export type Evidence = Readonly<{ id: string; tick: number; sensor: 'guard-visio
   | Readonly<{ type: 'empty'; cells: ReadonlySet<Cell> }>
 );
 export type Observation = Readonly<{
+  instantRecognition?: boolean;
   acquiring?: boolean;
   seenDistance?: number;
   seenPosition?: Vector;
@@ -25,9 +26,10 @@ export type Observation = Readonly<{
 }>;
 
 /** The only layer that reads ground truth to produce guard observations. */
-export function perceive(grid: Grid, guard: Cell, facing: Vector, player: Cell, sounds: readonly Sound[], random: () => number, tick = 0, objective?: Readonly<{ cell: Cell; missing: boolean; discovered: boolean }>, dark: ReadonlySet<Cell> = new Set(), blocked: ReadonlySet<Cell> = new Set(), throughWalls = false, positions?: {guard:Vector;player:Vector}): Observation {
+export function perceive(grid: Grid, guard: Cell, facing: Vector, player: Cell, sounds: readonly Sound[], random: () => number, tick = 0, objective?: Readonly<{ cell: Cell; missing: boolean; discovered: boolean }>, dark: ReadonlySet<Cell> = new Set(), blocked: ReadonlySet<Cell> = new Set(), throughWalls = false, positions?: {guard:Vector;player:Vector}, recognition?: {enabled:boolean;brightness:number}): Observation {
   const visible = positions?visibleFromPoint(grid,positions.guard,facing,RULES.visionRange,blocked,dark):visibleInLight(grid, guard, facing, RULES.visionRange, dark, blocked);
-  const seen=positions?seesPoint(grid,positions.guard,facing,positions.player,RULES.visionRange,blocked):visible.has(player);
+  const instantRecognition=!!recognition?.enabled && recognition.brightness>=RULES.recognitionBrightness && seesPoint(grid,positions?.guard??cellCenter(grid,guard),facing,positions?.player??cellCenter(grid,player),RULES.recognitionRange,blocked,RULES.recognitionAngle);
+  const seen=instantRecognition || (positions?seesPoint(grid,positions.guard,facing,positions.player,RULES.visionRange,blocked):visible.has(player));
   const distance = soundDistances(grid, guard, throughWalls);
   // Prefer the loudest audible event this tick; don't treat simultaneous noise as independent.
   const hearingDistance=(sound:Sound)=>positions&&throughWalls?pointDistance(positions.guard,sound.position??cellCenter(grid,sound.source)):distance[sound.source];
@@ -51,7 +53,7 @@ export function perceive(grid: Grid, guard: Cell, facing: Vector, player: Cell, 
   if (objective?.missing && !objective.discovered && grid.visibleFrom(guard, facing, RULES.visionRange, blocked).has(objective.cell)) {
     evidence.push({ id: 'objective:missing', tick, sensor: 'guard-vision', type: 'theft', cell: objective.cell });
   }
-  return { evidence, visible, seen: seen ? player : null, heard: report, ...(seen&&positions?{seenDistance:pointDistance(positions.guard,positions.player),seenPosition:{...positions.player}}:{}) };
+  return { ...(instantRecognition?{instantRecognition:true}:{}), evidence, visible, seen: seen ? player : null, heard: report, ...(seen&&positions?{seenDistance:pointDistance(positions.guard,positions.player),seenPosition:{...positions.player}}:{}) };
 }
 
 export function seededRandom(seed: number): () => number {

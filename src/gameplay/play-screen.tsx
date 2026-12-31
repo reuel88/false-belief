@@ -69,6 +69,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
   const [decoyDelay, setDecoyDelay] = useState(0);
   const [playerPrediction, setPlayerPrediction] = useState(true);
   const [radioEnabled, setRadioEnabled] = useState(true);
+  const [longRangeRecognition,setLongRangeRecognition]=useState(false);
   const [darknessDetectionSpeed,setDarknessDetectionSpeed]=useState(25);
   const [gradualDetection, setGradualDetection] = useState(true);
   const sneakControl = useRef(new SneakControl());
@@ -94,13 +95,13 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
     const decoy = pendingDecoy.current;
     const interact = pendingInteraction.current; pendingInteraction.current = undefined;
     pendingDecoy.current = undefined;
-    const input: GameInput = { darknessDetectionSpeed, speeds, freeMovement, deceptionEnabled, decoyDelay, playerPrediction, soundThroughWalls, ...soundRanges, ...(move ? {move} : {}), sneak: sneakControl.current.active, audibleSneaking: true, gradualDetection, radioEnabled, ...(decoy !== undefined ? {decoy} : {}), ...(interact ? {interact} : {}) };
+    const input: GameInput = { longRangeRecognition, darknessDetectionSpeed, speeds, freeMovement, deceptionEnabled, decoyDelay, playerPrediction, soundThroughWalls, ...soundRanges, ...(move ? {move} : {}), sneak: sneakControl.current.active, audibleSneaking: true, gradualDetection, radioEnabled, ...(decoy !== undefined ? {decoy} : {}), ...(interact ? {interact} : {}) };
     const active = game.snapshot().status === 'playing';
     if (active) onInput?.(input);
     const next = game.step(input);
     setState(next);
     if (active) onTick?.(next,input);
-  }, [game, darknessDetectionSpeed, speeds, aimingPaused, freeMovement, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction, deceptionEnabled, decoyDelay, onInput, onTick]);
+  }, [game, longRangeRecognition, darknessDetectionSpeed, speeds, aimingPaused, freeMovement, gradualDetection, radioEnabled, soundThroughWalls, soundRanges, playerPrediction, deceptionEnabled, decoyDelay, onInput, onTick]);
   const restart = useCallback(() => {
     setGeneration(value => value + 1);
     pressed.current.clear();
@@ -264,6 +265,8 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
             <p aria-live="polite">{state.radioMessage}{state.radioTick !== null ? ` · received tick ${state.radioTick}` : ''}</p>
             <p>Reports in transit: {state.radioPending} · Default trust {Math.round(state.personality.beliefs.radioTrust * 100)}% × report reliability 90%</p>
             <p>Teammate search claims: {state.radioClaims.length ? state.radioClaims.map(c => `${c.sourceId}: ${c.area}`).join(' · ') : 'None'}</p>
+            <label className="toggle vision"><input type="checkbox" checked={longRangeRecognition} onChange={event=>setLongRangeRecognition(event.target.checked)}/> Long-range light recognition</label>
+            <p>A narrow 30° cone reaches 10 tiles and instantly identifies players at 70% illumination or brighter. Walls and closed doors block it. The faint dashed extension appears with vision overlays. Applies live and stays on restart; switching off does not erase confirmed alerts.</p>
             <SpeedControl label="Detection speed in darkness" value={darknessDetectionSpeed} min={5} max={100} step={1} unit="% of normal" onChange={setDarknessDetectionSpeed}/>
             <p>Lower values give you more time before identification. Dim light blends toward normal speed in full light. Applies live in both movement modes and stays on restart. Only affects gradual detection before confirmation; vision range stays the same.</p>
             <button onClick={()=>setDarknessDetectionSpeed(25)}>Reset darkness detection</button>

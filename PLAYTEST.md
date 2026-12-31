@@ -334,3 +334,14 @@ Shared T3 browser with a temporary editor scenario, normal lamp interaction butt
 - Walking outward reached Dimly lit / 43%, with an intermediate green body (42,107,87). Moving beyond lamp coverage returned the silhouette and 0% indicator. The light-warning text remained visible in the indicator.
 - Scrubbing the recorded run in the editor to frames 0, 11, 39 and 57 reproduced the bright, switched-off, dim and beyond-range marker states respectively, including their accessible labels. Visually checked the replay marker against the floor lighting.
 - Final inspected diagnostics showed no console errors or failed requests. No implementation fixes were needed. Campaign progress unchanged; temporary tab and server closed afterward.
+
+## 2026-12-31 — long-range light recognition toggle
+
+Shared T3 browser, temporary editor scenarios, normal toggle controls and paused frame stepping. No simulation internals modified.
+
+- Default was unchecked with no extended overlay. A fully lit player eight tiles ahead remained unseen with it off; enabling it live caused chase on the next AI tick.
+- Disabling removed the overlay while retaining the last confirmed position. Restart retained the enabled setting. Hiding guard field of view also hid the extended cone.
+- Visually inspected the faint dashed narrow extension reaching beyond the normal cone.
+- With recognition enabled, distant players at 0% and 43% illumination remained undetected. A fully lit player outside the narrow angle also remained undetected beyond normal range. A closed door in a dividing wall blocked recognition of a fully lit player beyond it.
+- Grid mode identified the fully lit distant player on the first tick. A lit player within the normal cone but outside the narrow angle entered investigation rather than instant chase, preserving gradual detection there.
+- Final inspected diagnostics showed no console errors or failed requests. No fixes needed. Campaign progress unchanged; temporary tab and server closed afterward.
