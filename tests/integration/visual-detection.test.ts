@@ -172,3 +172,17 @@ test('complete darkness still identifies a distant player after sufficient expos
     assert.equal(observation.seen,tick===20?at(6,1):null);
   }
 });
+
+test('darkness tuning applies live, blends in dim light and leaves full light unchanged',()=>{
+  const detector=new VisualDetection();
+  detector.update(grid,guard,raw(at(6,1),1),1,true,false,0,.05);
+  assert.equal(detector.snapshot().radius,.05);
+  detector.update(grid,guard,raw(at(6,1),2),2,true,false,0,1);
+  assert.equal(detector.snapshot().radius,1.05);
+  const dim=new VisualDetection(),bright=new VisualDetection();
+  dim.update(grid,guard,raw(at(6,1),1),1,true,false,.5,.2);
+  assert.ok(Math.abs(dim.snapshot().radius-.6)<1e-10);
+  bright.update(grid,guard,raw(at(6,1),1),1,true,false,1,.05);
+  assert.equal(bright.snapshot().radius,1);
+  assert.equal(detector.update(grid,guard,raw(at(6,1),3),3,true,true,0,.05).seen,at(6,1));
+});

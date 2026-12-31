@@ -31,6 +31,7 @@ export class Game {
   private readonly radio = new RadioNetwork();
   private tick = 0;
   private speeds = DEFAULT_SPEEDS;
+  private darknessDetectionSpeed = 25;
   private frame = 0;
   private elapsedMs = 0;
   private freeMovement = false;
@@ -126,6 +127,7 @@ export class Game {
   step(input: GameInput = {}): Snapshot {
     if(this.disposed||this.status!=='playing')return this.snapshot();
     if(input.freeMovement!==undefined)this.setFreeMovement(input.freeMovement);
+    if(input.darknessDetectionSpeed!==undefined&&Number.isFinite(input.darknessDetectionSpeed))this.darknessDetectionSpeed=Math.max(5,Math.min(100,input.darknessDetectionSpeed));
     if(input.speeds){this.speeds=resolveSpeeds(input.speeds,this.speeds);this.agents.forEach(agent=>agent.setSpeeds(this.speeds));}
     this.frame++;
     this.elapsedMs+=this.freeMovement?MOVEMENT.frameMs:RULES.tickMs;
@@ -228,7 +230,7 @@ export class Game {
         { cell: this.level.objective, missing: this.hasObjective, discovered: guard.theftKnown }, darkCells, closedDoors, input.soundThroughWalls ?? false, this.freeMovement?{guard:guard.position,player:this.playerPosition}:undefined);
       const clues = [...this.environment.discover(agent.id,this.freeMovement?visibleFromPoint(grid,guard.position,guard.facing,RULES.visionRange,closedDoors):grid.visibleFrom(guard.guard,guard.facing,RULES.visionRange,closedDoors),this.tick), ...(input.deceptionEnabled ? this.decoyDevices.discover(agent.id,grid,guard.guard,raw.visible) : [])];
       const observed = { ...raw, evidence: [...raw.evidence,...clues.map(clue => ({...clue,type:'environment' as const,tick:this.tick,sensor:'guard-vision' as const}))] };
-      return this.detection.get(agent.id)!.update(grid, guard.guard, observed, this.tick, input.gradualDetection ?? true, guard.intrusionConfirmed, this.environment.illumination()[this.player]);
+      return this.detection.get(agent.id)!.update(grid, guard.guard, observed, this.tick, input.gradualDetection ?? true, guard.intrusionConfirmed, this.environment.illumination()[this.player], this.darknessDetectionSpeed/100);
     });
     const radioEnabled = input.radioEnabled ?? true;
     if (!radioEnabled) { this.radio.clear(); this.agents.forEach(agent => agent.clearRadio()); }

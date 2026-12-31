@@ -57,3 +57,19 @@ test('speed tuning is validated, recorded and deterministic when replayed or ext
     assert.equal(resolveSpeeds({playerSpeed:Infinity}).playerSpeed,DEFAULT_SPEEDS.playerSpeed);
   } finally {game.dispose();}
 });
+
+test('darkness speed persists across omitted inputs and recording round trips',()=>{
+  const darkLevel={...level,spawn:at(6,2),guards:undefined,guardSpawn:at(2,2),guardFacing:{x:1,y:0},patrol:[at(2,2)],fixtures:[]};
+  const game=new Game(createGuardController(),darkLevel,42,false);
+  const inputs=[{darknessDetectionSpeed:5},{},{darknessDetectionSpeed:100}];
+  try {
+    game.step(inputs[0]);near(game.snapshot().guards[0].detection.radius,.05);
+    game.step(inputs[1]);near(game.snapshot().guards[0].detection.radius,.1);
+    game.step(inputs[2]);near(game.snapshot().guards[0].detection.radius,1.1);
+    const recording:Recording={schemaVersion:1,engineVersion:'1.2',initialFreeMovement:false,scenario:scenarioFromLevel(darkLevel),inputs};
+    const parsed=parseRecording(JSON.parse(JSON.stringify(recording)));
+    assert.deepEqual(replayAt(parsed,inputs.length),game.snapshot());
+    assert.equal(extendRecording(parsed).inputs.at(-1)?.darknessDetectionSpeed,100);
+    for(const invalid of [0,101,NaN,Infinity,'25'])assert.throws(()=>parseRecording({...recording,inputs:[{darknessDetectionSpeed:invalid}]}));
+  }finally{game.dispose();}
+});

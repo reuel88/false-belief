@@ -312,3 +312,15 @@ Shared T3 browser with temporary scenarios imported through the editor, real lig
 - After confirmation, switching off the lamp preserved pursuit. Moving behind a dividing wall changed chase to investigation; returning resumed chase on the first movement frame. Continued pursuit captured the player. The confirmed cone remained solid dark red in the unlit room.
 - A closed door across the only opening prevented detection through sixteen ticks; the guard remained on patrol.
 - Final inspected browser diagnostics showed no console errors or failed requests. No implementation fixes were needed. Campaign progress was unchanged. Temporary browser tab and development server closed afterward.
+
+## 2026-12-31 — darkness detection control
+
+Shared T3 browser, temporary unlit scenario imported through the editor, guard/player four tiles apart, normal sidebar controls and paused frame stepping.
+
+- Default slider and numeric input both showed 25%.
+- At 5%, four AI ticks advanced the wave 0.2 tiles. Changing live to 100% added one tile on the next tick without resetting progress, and subsequently confirmed the player.
+- Numeric entry of 50% on blur updated both inputs. At four ticks the wave had travelled two tiles; at eight ticks the guard chased. Changing back to 5% after confirmation kept the chase active.
+- Restart retained the selected value. Reset restored both inputs to 25%. Numeric 500 clamped to 100%, zero clamped to 5%, and clearing the number restored the current value on blur.
+- Grid mode kept the control enabled and produced the same two-tile progress over four ticks at 50%.
+- Turning gradual detection off bypassed even the 5% setting and immediately confirmed on the next tick.
+- Visually inspected the control and help text. Final inspected diagnostics showed no console errors or failed requests. No fixes needed. Campaign progress unchanged; temporary tab and server closed afterward. Recording validation and round trips remain covered by the automated tests from implementation.

@@ -17,7 +17,7 @@ export class VisualDetection {
   snapshot(): DetectionSnapshot {
     return { radius: this.radius, origin: this.origin, visible: [...this.visible], acquiring: this.acquiring };
   }
-  update(grid: Grid, guard: Cell, raw: Observation, tick: number, enabled: boolean, intrusionConfirmed = false, brightness = 1): Observation {
+  update(grid: Grid, guard: Cell, raw: Observation, tick: number, enabled: boolean, intrusionConfirmed = false, brightness = 1, darknessSpeed = .25): Observation {
     if (enabled !== this.enabled) { this.radius = 0; this.contact = false; this.identified = false; }
     this.enabled = enabled;
     this.acquiring = false;
@@ -30,7 +30,8 @@ export class VisualDetection {
       return raw;
     }
     this.origin = guard; this.visible = [...raw.visible];
-    this.radius = Math.min(RULES.visionRange, this.radius + AI.detectionTilesPerTick * (.25 + .75 * Math.max(0,Math.min(1,brightness))));
+    const minimum=Number.isFinite(darknessSpeed)?Math.max(.05,Math.min(1,darknessSpeed)):.25;
+    this.radius = Math.min(RULES.visionRange, this.radius + AI.detectionTilesPerTick * (minimum + (1-minimum) * Math.max(0,Math.min(1,brightness))));
     const a = grid.point(guard), b = grid.point(raw.seen);
     if (this.identified || this.radius >= (raw.seenDistance??Math.hypot(a.x-b.x,a.y-b.y))) {
       this.identified = true; this.contact = true;
