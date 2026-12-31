@@ -83,7 +83,7 @@ test('guard opens, crosses and closes the edge door in continuous and grid modes
 test('boundary metadata validates and cannot be silently exported as a tile-only level',()=>{
   assert.throws(()=>new Grid(['..','..'],[{id:'a',axis:'x',x:3,y:0,kind:'wall'}]));
   assert.throws(()=>new Grid(['..','..'],[{id:'a',axis:'x',x:1,y:0,kind:'wall'},{id:'b',axis:'x',x:1,y:0,kind:'door'}]));
-  const level=createEdgeTestLevel();assert.throws(()=>new Environment(level.grid,[]));assert.throws(()=>scenarioFromLevel(level),/experimental/);
+  const level=createEdgeTestLevel();assert.throws(()=>new Environment(level.grid,[]));assert.equal(scenarioFromLevel(level).schemaVersion,2);
   const a=new Environment(level.grid,level.fixtures),b=new Environment(level.grid,level.fixtures);
   a.interact('door',level.grid.cell(5,3));assert.equal(b.snapshot().find(f=>f.id==='door')?.changed,false);
   assert.ok(b.closedDoors().has(level.grid.edgeToken('shared-door')));

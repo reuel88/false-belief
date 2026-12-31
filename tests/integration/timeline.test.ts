@@ -6,7 +6,7 @@ import { parseRecording } from '../../src/replay/recording.ts';
 import { createScenarioGame } from '../../src/scenarios/create-scenario-game.ts';
 import type { Recording } from '../../src/replay/recording.ts';
 import { forkRecording, extendRecording, frameScenario, framePatch } from '../../src/replay/timeline.ts';
-const tape=():Recording=>({schemaVersion:1,engineVersion:'1.0',scenario:structuredClone(DEFAULT_SCENARIO),inputs:Array.from({length:30},()=>({gradualDetection:true}))});
+const tape=():Recording=>({schemaVersion:2,engineVersion:'1.0',scenario:structuredClone(DEFAULT_SCENARIO),inputs:Array.from({length:30},()=>({gradualDetection:true}))});
 
 test('editing a frame preserves past history, the source tape, and guard memories',()=>{
   const original=tape(),before=structuredClone(original),old=replayAt(original,5);
@@ -61,7 +61,7 @@ test('extending playback does not repeat movement, throws or interactions',()=>{
 
 test('invalid timeline edits and malformed markers are rejected',()=>{
   const original=tape();
-  for(const patch of [{player:0},{guards:[{id:'missing',cell:original.scenario.spawn}]},{guards:[{id:'A',facing:{x:3,y:0}}]},{guards:[{id:'A',patrol:[]}]},{fixtures:[{id:'missing',position:original.scenario.spawn}]},{unexpected:1}])assert.throws(()=>parseRecording({...original,engineVersion:'1.1',edits:[{tick:2,label:'Bad',patch}]}));
+  for(const patch of [{player:-1},{guards:[{id:'missing',cell:original.scenario.spawn}]},{guards:[{id:'A',facing:{x:3,y:0}}]},{guards:[{id:'A',patrol:[]}]},{fixtures:[{id:'missing',position:original.scenario.spawn}]},{unexpected:1}])assert.throws(()=>parseRecording({...original,engineVersion:'1.1',edits:[{tick:2,label:'Bad',patch}]}));
   for(const tick of [-1,1.5,31])assert.throws(()=>forkRecording(original,tick,{},'Bad'));
   assert.throws(()=>parseRecording({...original,edits:[{tick:2,label:'Wrong version',patch:{}}]}));
 });

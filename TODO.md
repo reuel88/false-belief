@@ -182,7 +182,7 @@ Radio defaults to on. Trust is configurable but fixed; v0.6 adds personality def
 
 ## Boundary wall / door prototype
 
-**Direction agreed:** adopt edge-based walls and doors for the game. Next: versioned boundary serialization and editor tools, then migrate the campaign while keeping old levels/recordings compatible.
+**Direction agreed:** adopt edge-based walls and doors for the game. Versioned boundary serialization and basic editor tools are implemented. The sandbox and campaign have been migrated. Next: direct canvas edge painting; old recordings retain their original geometry.
 
 - [x] Separate Edge walls test with two rooms, thin perimeter/shared walls and one edge door.
 - [x] Preserve usable floor on both sides; retain solid tiles for filled spaces.
@@ -192,5 +192,9 @@ Radio defaults to on. Trust is configurable but fixed; v0.6 adds personality def
 - [x] Test both movement modes, blocked/open rays, lighting, occupied-door safety and independent game states; inspect rendered prototype.
 - [x] Browser playtest (2027-01-01): shared wall and closed-door collision from both sides, perimeter containment, doorway corner clearance, opening/closing via E, occupied-threshold refusal, light/throw blocking, and guard open/cross/close behaviour in free and grid movement. Confirmed guards pursued through the open door and left it open. Both render views and interaction prompts checked; no console errors or failed requests observed.
 - [ ] Human playtest the two-room prototype for doorway feel and wall/camera readability.
-- [ ] Add versioned boundary scenario/replay serialization and edge-placement editor tools.
+- [x] Add version 2 boundary scenarios/recordings, compatible version 1 reading, deterministic rewind, and Base layout coordinate/list edge authoring.
+- [x] Browser playtest boundary replacement/removal/undo, scenario import/export, recorded takes, replay edits, door rewind, legacy files and invalid door validation.
+- [ ] Add direct canvas edge painting.
 - [ ] Migrate campaign levels after the prototype and authoring workflow are validated.
+
+- [x] Migrate the sandbox and four campaign maps to edge walls and linked doors, including mission previews and complete room-search coverage.

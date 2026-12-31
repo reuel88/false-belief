@@ -18,7 +18,7 @@ export function EditorCanvas({draft,moveMode,selectedKey,guardId,stopIndex,onSel
   const {level,state}=useMemo(()=>{
     if(frame)return frame;
     const first=draft.guards[0];
-    const level={grid:new Grid(draft.rows),spawn:draft.spawn,exit:draft.exit,objective:draft.objective,guards:draft.guards,fixtures:draft.fixtures,guardSpawn:first.spawn,guardFacing:first.facing,patrol:first.patrol,searchAreas:draft.searchAreas};
+    const level={grid:new Grid(draft.rows,draft.boundaries),spawn:draft.spawn,exit:draft.exit,objective:draft.objective,guards:draft.guards,fixtures:draft.fixtures,guardSpawn:first.spawn,guardFacing:first.facing,patrol:first.patrol,searchAreas:draft.searchAreas};
     const game=new Game(draft.guards.map(()=>createGuardController()),level,draft.seed);
     try{return {level,state:game.snapshot()};}finally{game.dispose();}
   },[draft,frame]);

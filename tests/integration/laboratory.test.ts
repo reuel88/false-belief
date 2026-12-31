@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_SCENARIO, levelFromScenario, parseScenario, scenarioFromLevel } from '../../src/scenarios/scenario.ts';
+import { levelFromScenario, parseScenario, scenarioFromLevel } from '../../src/scenarios/scenario.ts';
 import { MAX_RECORDING_TICKS, parseRecording } from '../../src/replay/recording.ts';
 import { ReplaySession, replayAt } from '../../src/replay/replay-session.ts';
 import { createScenarioGame } from '../../src/scenarios/create-scenario-game.ts';
@@ -9,6 +9,7 @@ import type { Recording } from '../../src/replay/recording.ts';
 import type { GameInput } from '../../src/game/simulation/snapshot.ts';
 import { PERSONALITY_LEVEL } from '../../src/scenarios/sandbox-levels.ts';
 
+const DEFAULT_SCENARIO=scenarioFromLevel(PERSONALITY_LEVEL);
 const tape=():Recording=>({schemaVersion:1,engineVersion:'0.9',scenario:structuredClone(DEFAULT_SCENARIO),inputs:[]});
 
 test('default scenario round-trips authored rooms, fixtures, personalities, and deterministic initial state',()=>{

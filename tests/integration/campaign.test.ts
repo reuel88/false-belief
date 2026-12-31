@@ -1,3 +1,4 @@
+import { PERSONALITY_LEVEL } from '../../src/scenarios/sandbox-levels.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MISSIONS } from '../../src/campaign/missions.ts';
@@ -7,7 +8,7 @@ import { createScenarioGame } from '../../src/scenarios/create-scenario-game.ts'
 import { parseRecording } from '../../src/replay/recording.ts';
 import { replayAt } from '../../src/replay/replay-session.ts';
 import type { Recording } from '../../src/replay/recording.ts';
-import { parseScenario, levelFromScenario } from '../../src/scenarios/scenario.ts';
+import { parseScenario, levelFromScenario, scenarioFromLevel } from '../../src/scenarios/scenario.ts';
 import type { GameInput } from '../../src/game/simulation/snapshot.ts';
 
 const defaults:GameInput={deceptionEnabled:true,playerPrediction:true,soundThroughWalls:true,audibleSneaking:true,footstepRange:3,sneakRange:1,decoyRange:9,gradualDetection:true,radioEnabled:true};
@@ -22,7 +23,7 @@ function play(index:number,wait:number,sneak:boolean) {
       if(index===1&&tick===wait+4)input={...input,decoy:grid.cell(5,7)};
       if(tick>=wait) {
         const next=grid.nextStep(state.player,state.hasObjective?game.level.exit:game.level.objective);
-        const door=state.fixtures.find(f=>f.kind==='door'&&f.cell===next&&!f.changed);
+        const door=state.fixtures.find(f=>f.kind==='door'&&!f.changed&&(f.edgeId?grid.boundaries.find(e=>e.id===f.edgeId)===grid.edgeBetween(state.player,next):f.cell===next));
         if(door)input={...input,interact:door.id};
         else {const a=grid.point(state.player),b=grid.point(next);input={...input,move:{x:b.x-a.x,y:b.y-a.y}};}
       }
@@ -42,7 +43,7 @@ test('campaign has four distinct valid missions with complete authored search ar
   }
 });
 
-const solutions=[{wait:14,sneak:true,ticks:46},{wait:48,sneak:true,ticks:120},{wait:77,sneak:false,ticks:122},{wait:2,sneak:false,ticks:63}];
+const solutions=[{wait:14,sneak:true,ticks:46},{wait:48,sneak:true,ticks:120},{wait:50,sneak:false,ticks:97},{wait:2,sneak:false,ticks:63}];
 for(let i=0;i<MISSIONS.length;i++)test(`${MISSIONS[i].title}: extract, earn its challenge, and replay the completed mission`,()=>{
   const {wait,sneak,ticks}=solutions[i],result=play(i,wait,sneak);
   assert.equal(result.state.status,'won');assert.equal(result.state.tick,ticks);assert.equal(result.state.hasObjective,true);
@@ -51,7 +52,7 @@ for(let i=0;i<MISSIONS.length;i++)test(`${MISSIONS[i].title}: extract, earn its 
   if(i===1){assert.equal(result.summary.decoysUsed,1);assert.equal(result.summary.distractionHeard,true);}
   if(i===2)assert.equal(result.summary.environmentDiscovered,true);
   if(i===3)assert.equal(result.summary.theftKnown,true);
-  const recording:Recording={schemaVersion:1,engineVersion:'1.0',scenario:MISSIONS[i].scenario,inputs:result.inputs};
+  const recording:Recording={schemaVersion:2,engineVersion:'1.3',scenario:MISSIONS[i].scenario,inputs:result.inputs};
   assert.deepEqual(replayAt(parseRecording(JSON.parse(JSON.stringify(recording))),result.inputs.length),result.state);
 });
 
@@ -95,6 +96,6 @@ test('optional challenges need legitimate evidence and a successful extraction',
 });
 
 test('1.0 retains compatibility with 0.9 recordings without changing simulation results',()=>{
-  const recording:Recording={schemaVersion:1,engineVersion:'0.9',scenario:MISSIONS[0].scenario,inputs:Array.from({length:12},()=>defaults)};
+  const recording:Recording={schemaVersion:1,engineVersion:'0.9',scenario:scenarioFromLevel(PERSONALITY_LEVEL),inputs:Array.from({length:12},()=>defaults)};
   assert.deepEqual(replayAt(parseRecording(recording),12),replayAt(parseRecording({...recording,engineVersion:'1.0'}),12));
 });

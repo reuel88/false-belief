@@ -7,7 +7,7 @@ import { parseRecording } from '../../src/replay/recording.ts';
 import type { Recording } from '../../src/replay/recording.ts';
 import { ReplaySession } from '../../src/replay/replay-session.ts';
 
-function tape(): Recording { return {schemaVersion:1,engineVersion:'1.3',initialFreeMovement:true,scenario:DEFAULT_SCENARIO,inputs:[]}; }
+function tape(): Recording { return {schemaVersion:2,engineVersion:'1.3',initialFreeMovement:true,scenario:DEFAULT_SCENARIO,inputs:[]}; }
 
 test('isometric screen inputs survive export, import and backward replay seeking', () => {
   const recording=tape(),game=createScenarioGame(recording.scenario,true);

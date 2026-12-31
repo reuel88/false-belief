@@ -32,6 +32,7 @@ export function moveEditorObject(s:Scenario,object:EditorObject,cell:number):Sce
   else if(object.kind==='patrol')next.guards=next.guards.map(g=>g.id===object.id?{...g,patrol:g.patrol.map((c,i)=>i===object.index?cell:c)}:g);
   else if(object.kind==='fixture')next.fixtures=next.fixtures.map(f=>{
     if(f.id!==object.id)return f;
+    if(f.kind==='door'&&f.edgeId)throw new Error('Move boundary doors with the edge controls in Base layout.');
     if(f.kind!=='case')return {...f,cell};
     const dx=f.movedCell%width-f.cell%width,dy=Math.floor(f.movedCell/width)-Math.floor(f.cell/width);
     const x=cell%width+dx,y=Math.floor(cell/width)+dy;

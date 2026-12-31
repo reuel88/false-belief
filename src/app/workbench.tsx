@@ -43,7 +43,7 @@ export function Workbench() {
   const level=useMemo(()=>levelFromScenario(scenario),[scenario]);
   useEffect(()=>{try{localStorage.setItem(PROGRESS_KEY,JSON.stringify(progress));}catch{setStorageWarning('Progress is available for this session, but this browser could not save it.');}},[progress]);
   const start=useCallback((level:Level,seed:number,freeMovement:boolean)=>{
-    current.current={schemaVersion:1,engineVersion:'1.3',initialFreeMovement:freeMovement,scenario:scenarioFromLevel(level,scenario.name,seed),inputs:[]};
+    current.current={schemaVersion:level.grid.boundaries.length?2:1,engineVersion:'1.3',initialFreeMovement:freeMovement,scenario:scenarioFromLevel(level,scenario.name,seed),inputs:[]};
     tracker.current=new RunTracker(level.spawn);finished.current=false;setSummary(null);
   },[scenario.name]);
   const record=useCallback((input:GameInput)=>{if(current.current && current.current.inputs.length<recordingLimit(current.current))current.current.inputs.push(structuredClone(input));},[]);
@@ -80,7 +80,7 @@ export function Workbench() {
   {tab==='play'&&editorRun&&<div className="editor-test-bar"><strong>Testing editor draft</strong><button onClick={()=>navigate('editor')}>Return to editor</button><span>The editor keeps your layout and recorded takes.</span></div>}
   {error&&<p role="alert" className="lab-error workspace-error">{error}</p>}
   {tab==='missions'?<MissionSelect progress={progress} onLaunch={launch} onSandbox={()=>sandbox()} storageWarning={storageWarning}/>:tab==='play'?<PlayScreen key={playKey} level={level} seed={scenario.seed} onStart={start} onInput={record} onTick={observe} mission={mission} summary={summary} onNextMission={nextMission&&progress.completed[missionId!]?()=>launch(nextMission):undefined} onMissions={()=>navigate('missions')} onReview={()=>{navigate('editor');}}/>:null}
-  {tab==='edge-test'&&<><div className="editor-test-bar"><strong>Walls on tile edges</strong><span>Both sides of the partition are usable floor. Use E at the shared door; watch the guard open and close it. Take the data and return. Campaign maps and the editor are unchanged.</span></div><PlayScreen level={edgeLevel}/></>}
+  {tab==='edge-test'&&<><div className="editor-test-bar"><strong>Walls on tile edges</strong><span>Both sides of the partition are usable floor. Use E at the shared door; watch the guard open and close it. Take the data and return. Campaign maps and the editor also support edge walls.</span></div><PlayScreen level={edgeLevel}/></>}
   <div hidden={tab!=='editor'}><TimelineEditor active={tab==='editor'} saved={saved} draft={draft} setDraft={setDraft} onUndo={()=>setHistory(undoHistory)} onRedo={()=>setHistory(redoHistory)} canUndo={history.past.length>0} canRedo={history.future.length>0} onPlay={s=>sandbox(s,true)} onExport={()=>download('false-belief-scenario.json',parseScenario(draft))} onImport={file=>{void importFile(file,'scenario');}} onImportRecording={file=>{void importFile(file,'recording');}} onExportRecording={r=>download('false-belief-take.json',r)}/></div>
   </>;
 }

@@ -13,7 +13,7 @@ export function frameScenario(source:Scenario,level:Level,state:Snapshot):Scenar
 }
 export function framePatch(before:Scenario,after:Scenario):TimelineEdit {
   const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
-  if(!same(before.rows,after.rows)||before.seed!==after.seed||!same(before.guards.map(g=>g.id),after.guards.map(g=>g.id))||!same(before.fixtures.map(f=>[f.id,f.kind]),after.fixtures.map(f=>[f.id,f.kind])))throw new Error('Edit terrain and object counts in the base layout.');
+  if(!same(before.boundaries,after.boundaries)||!same(before.rows,after.rows)||before.seed!==after.seed||!same(before.guards.map(g=>g.id),after.guards.map(g=>g.id))||!same(before.fixtures.map(f=>[f.id,f.kind]),after.fixtures.map(f=>[f.id,f.kind])))throw new Error('Edit terrain and object counts in the base layout.');
   const patch:TimelineEdit={};
   if(before.spawn!==after.spawn)patch.player=after.spawn;
   if(before.exit!==after.exit)patch.exit=after.exit;

@@ -6,17 +6,18 @@ import { levelFromScenario, parseScenario } from '../scenarios/scenario.ts';
 import type { Scenario } from '../scenarios/scenario.ts';
 
 export const MAX_RECORDING_TICKS=1000;
-export type Recording = {schemaVersion:1; engineVersion:'0.9'|'1.0'|'1.1'|'1.2'|'1.3'; initialFreeMovement?:boolean; scenario:Scenario; inputs:GameInput[]; edits?:{tick:number;patch:TimelineEdit;label:string}[]};
+export type Recording = {schemaVersion:1|2; engineVersion:'0.9'|'1.0'|'1.1'|'1.2'|'1.3'; initialFreeMovement?:boolean; scenario:Scenario; inputs:GameInput[]; edits?:{tick:number;patch:TimelineEdit;label:string}[]};
 export const recordingLimit=(recording:Recording)=>recording.engineVersion==='1.3'?11000:MAX_RECORDING_TICKS;
 export function parseRecording(value: unknown): Recording {
   if(!value || typeof value!=='object')throw new Error('Invalid recording.');
   const r=structuredClone(value) as Recording;
   const legacySpeedUnits = r.engineVersion === '1.2';
   if (legacySpeedUnits) r.engineVersion = '1.3';
-  if(r.schemaVersion!==1 || !['0.9','1.0','1.1','1.3'].includes(r.engineVersion))throw new Error('This recording needs a compatible simulation version (0.9, 1.0, 1.1, 1.2 or 1.3).');
+  if(![1,2].includes(r.schemaVersion) || !['0.9','1.0','1.1','1.3'].includes(r.engineVersion))throw new Error('This recording needs a compatible simulation version (0.9, 1.0, 1.1, 1.2 or 1.3).');
   if(r.initialFreeMovement!==undefined&&(r.engineVersion!=='1.3'||typeof r.initialFreeMovement!=='boolean'))throw new Error('Invalid initial movement mode.');
   const scenario=parseScenario(r.scenario), grid=levelFromScenario(scenario).grid;
   if(!Array.isArray(r.inputs)||r.inputs.length>recordingLimit(r))throw new Error(`Recordings support up to ${recordingLimit(r)} frames.`);
+  if(scenario.schemaVersion===2&&r.schemaVersion!==2)throw new Error('Boundary recordings require recording version 2.');
   const booleans=[...(r.engineVersion==='1.3'?['freeMovement','longRangeRecognition']:[]),'deceptionEnabled','playerPrediction','soundThroughWalls','sneak','audibleSneaking','gradualDetection','radioEnabled'];
   let freeMovement=r.initialFreeMovement??false;
   for(const input of r.inputs) {

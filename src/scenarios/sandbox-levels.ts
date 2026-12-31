@@ -1,3 +1,4 @@
+import { boundaryLayout } from './boundary-layout.ts';
 import { Grid } from '../game/world/grid.ts';
 import type { Level } from '../game/world/level.ts';
 
@@ -71,4 +72,29 @@ export const PERSONALITY_LEVEL: Level = {
     {id:'data-switch',name:'data-room entrance switch',kind:'switch',cell:at(16,4),lightIds:['data-light']},
   ],
   guards: INTERACTIVE_LEVEL.guards!.map(g => ({...g,personality:'balanced'})),
+};
+
+/** The playable sandbox uses thin partitions; legacy levels above remain replay fixtures. */
+const edgeGrid=new Grid(Array.from({length:height},()=>'.'.repeat(width)),boundaryLayout(width,height,[
+  {axis:'x',line:8,start:0,end:10,openings:[3,7],doors:{7:'west-door'}},
+  {axis:'x',line:16,start:0,end:height,openings:[4,10],doors:{4:'data-door'}},
+  {axis:'y',line:7,start:8,end:16,openings:[11],doors:{11:'office-door'}},
+  {axis:'y',line:10,start:0,end:8,openings:[3,6]},
+  {axis:'y',line:12,start:16,end:width,openings:[19],doors:{19:'storage-door'}},
+  {axis:'x',line:11,start:10,end:height,openings:[12]},
+]));
+const roomContains=[
+  (x:number,y:number)=>x<=7&&y<=9,
+  (x:number,y:number)=>x<=10&&y>9,
+  (x:number,y:number)=>x>7&&x<=15&&y<=6,
+  (x:number,y:number)=>x>7&&x<=15&&y>6&&(x>10||y<=9),
+  (x:number,y:number)=>x>15&&y<=11,
+  (x:number,y:number)=>x>15&&y>11,
+];
+export const EDGE_SANDBOX_LEVEL:Level={
+  ...PERSONALITY_LEVEL,grid:edgeGrid,
+  fixtures:PERSONALITY_LEVEL.fixtures!.map(f=>f.kind==='door'?{...f,edgeId:f.id}:f),
+  searchAreas:PERSONALITY_LEVEL.searchAreas!.map((area,i)=>({...area,cells:edgeGrid.walkable.filter(c=>{
+    const p=edgeGrid.point(c);return roomContains[i](p.x,p.y);
+  })})),
 };

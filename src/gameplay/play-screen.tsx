@@ -22,7 +22,7 @@ import type { GameInput } from '../game/simulation/snapshot.ts';
 import type { Snapshot } from '../game/simulation/snapshot.ts';
 import { createGuardController } from '../game/ai/guard-machine.ts';
 import { topCells } from '../game/ai/belief.ts';
-import { PERSONALITY_LEVEL as LEVEL } from '../scenarios/sandbox-levels.ts';
+import { EDGE_SANDBOX_LEVEL as LEVEL } from '../scenarios/sandbox-levels.ts';
 import { MOVEMENT } from '../game/world/movement.ts';
 import { RULES } from '../game/config/game-config.ts';
 import type { Cell, Vector } from '../game/world/grid.ts';

@@ -11,7 +11,8 @@ function MapPreview({mission}:{mission:Mission}) {
   return <svg className="mission-map" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${mission.title} map preview: ${s.guards.length} ${s.guards.length===1?'guard':'guards'}`}>
     <rect width={width} height={height} fill="#172126"/>
     {s.rows.flatMap((row,y)=>[...row].flatMap((c,x)=>c==='#'?[<rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="#35454b"/>]:[]))}
-    {s.fixtures.map(f=>{const p=point(f.cell);return <rect key={f.id} x={p.x-.3} y={p.y-.3} width=".6" height=".6" fill={f.kind==='light'?'#f9d48c':'#b28a61'}/>;})}
+    {s.boundaries?.map(e=><line key={e.id} x1={e.x} y1={e.y} x2={e.x+(e.axis==='y'?1:0)} y2={e.y+(e.axis==='x'?1:0)} stroke={e.kind==='door'?'#d5b58b':'#8b9a9c'} strokeWidth=".13"/>)}
+    {s.fixtures.filter(f=>f.kind!=='door'||!f.edgeId).map(f=>{const p=point(f.cell);return <rect key={f.id} x={p.x-.3} y={p.y-.3} width=".6" height=".6" fill={f.kind==='light'?'#f9d48c':'#b28a61'}/>;})}
     <circle cx={player.x} cy={player.y} r=".35" fill="#52e0aa"/>
     <rect x={goal.x-.3} y={goal.y-.3} width=".6" height=".6" fill="#79b9f7"/>
     {s.guards.map(g=>{const p=point(g.spawn);return <circle key={g.id} cx={p.x} cy={p.y} r=".35" fill="#ed7977"/>;})}

@@ -1,3 +1,4 @@
+import { boundaryLayout } from '../scenarios/boundary-layout.ts';
 import type { Scenario } from '../scenarios/scenario.ts';
 import { DEFAULT_SCENARIO, parseScenario } from '../scenarios/scenario.ts';
 
@@ -6,28 +7,42 @@ export type Mission = Readonly<{
   challenge:'unseen'|'diversion'|'environment'|'escape-search'; challengeLabel:string;
   scenario:Scenario;
 }>;
-function map(width:number,height:number,walls:readonly [number,number][]):string[] {
-  const rows=Array.from({length:height},(_,y)=>Array.from({length:width},(_,x)=>x===0||y===0||x===width-1||y===height-1?'#':'.'));
-  for(const [x,y] of walls)rows[y][x]='#';
-  return rows.map(row=>row.join(''));
-}
+const floor=(width:number,height:number)=>Array.from({length:height},()=>'.'.repeat(width));
 const at=(width:number,x:number,y:number)=>y*width+x;
-const first:Scenario={schemaVersion:1,name:'Quiet entry',seed:42,
-  rows:map(13,9,[...[1,2,4,5].map(y=>[6,y] as [number,number]),...[1,2,3,5].map(x=>[x,4] as [number,number])]),
+const first:Scenario={schemaVersion:2,name:'Quiet entry',seed:42,
+  rows:floor(13,9),
   spawn:at(13,2,6),exit:at(13,2,6),objective:at(13,10,6),fixtures:[],
   guards:[{id:'A',name:'A · Gallery watch',spawn:at(13,8,5),facing:{x:0,y:1},personality:'balanced',patrol:[[10,5],[10,2],[7,2],[7,5]].map(([x,y])=>at(13,x,y))}]};
-const second:Scenario={schemaVersion:1,name:'False alarm',seed:72,
-  rows:map(17,11,[...[1,2,4,5,6,7,9].map(y=>[6,y] as [number,number]),...[7,8,9,11,12,13,15].map(x=>[x,5] as [number,number])]),
+const second:Scenario={schemaVersion:2,name:'False alarm',seed:72,
+  rows:floor(17,11),
   spawn:at(17,2,8),exit:at(17,2,8),objective:at(17,14,2),
   fixtures:[{id:'service-door',name:'service door',kind:'door',cell:at(17,6,8)},{id:'supply-case',name:'supply case',kind:'case',cell:at(17,8,8),movedCell:at(17,8,9)}],
   guards:[{id:'A',name:'A · Loading-bay watch',spawn:at(17,9,3),facing:{x:1,y:0},personality:'balanced',patrol:[[12,3],[12,7],[8,7],[8,3]].map(([x,y])=>at(17,x,y))}]};
-const third:Scenario={schemaVersion:1,name:'After hours',seed:91,
-  rows:map(19,13,[...[1,2,3,5,6,7,8,10,11].map(y=>[7,y] as [number,number]),...[1,2,4,5,6,7,8,10,11].map(y=>[13,y] as [number,number]),...[8,9,11,12].map(x=>[x,6] as [number,number])]),
+const third:Scenario={schemaVersion:2,name:'After hours',seed:91,
+  rows:floor(19,13),
   spawn:at(19,2,10),exit:at(19,2,10),objective:at(19,16,2),
   fixtures:[{id:'entry-light',name:'entry lamp',kind:'light',cell:at(19,3,10),radius:3},{id:'office-light',name:'office lamp',kind:'light',cell:at(19,10,4),radius:4},{id:'vault-light',name:'vault lamp',kind:'light',cell:at(19,16,3),radius:4},
     {id:'office-door',name:'office door',kind:'door',cell:at(19,7,9)},{id:'vault-door',name:'vault door',kind:'door',cell:at(19,13,3)},{id:'south-door',name:'south door',kind:'door',cell:at(19,13,9)}],
   guards:[{id:'A',name:'A · Maintenance watch',spawn:at(19,10,3),facing:{x:1,y:0},personality:'balanced',patrol:[[10,3],[10,9],[4,9],[4,3]].map(([x,y])=>at(19,x,y))},
     {id:'B',name:'B · Vault watch',spawn:at(19,16,9),facing:{x:0,y:-1},personality:'balanced',patrol:[[16,9],[16,4],[16,2]].map(([x,y])=>at(19,x,y))}]};
+
+// Keep actor coordinates and mission IDs stable while reclaiming former wall tiles.
+first.boundaries=boundaryLayout(13,9,[
+  {axis:'x',line:7,start:0,end:6,openings:[3]},
+  {axis:'y',line:5,start:0,end:7,openings:[4]},
+]);
+second.boundaries=boundaryLayout(17,11,[
+  {axis:'x',line:7,start:0,end:11,openings:[3,8],doors:{8:'service-door'}},
+  {axis:'y',line:6,start:7,end:17,openings:[10,14]},
+]);
+third.boundaries=boundaryLayout(19,13,[
+  {axis:'x',line:8,start:0,end:13,openings:[4,9],doors:{9:'office-door'}},
+  {axis:'x',line:14,start:0,end:13,openings:[3,9],doors:{3:'vault-door',9:'south-door'}},
+  {axis:'y',line:7,start:8,end:14,openings:[10]},
+]);
+for(const scenario of [first,second,third]) {
+  scenario.fixtures=scenario.fixtures.map(f=>f.kind==='door'?{...f,edgeId:f.id}:f);
+}
 
 type RoomDefinition={name:string;contains:(x:number,y:number)=>boolean;entrances:[number,number][];viewpoints:[number,number][]};
 function rooms(s:Scenario,definitions:RoomDefinition[]):void {

@@ -1,3 +1,4 @@
+import { BoundaryEditor } from './boundary-editor.tsx';
 import type { Snapshot } from '../game/simulation/snapshot.ts';
 import type { Level } from '../game/world/level.ts';
 import type { ReactNode } from 'react';
@@ -71,6 +72,7 @@ export function Editor({draft,setDraft,onPlay,onExport,onImport,onUndo,onRedo,ca
       else if(tool==='light')next.fixtures.push({id,name:'lamp',kind:'light',cell,radius:3});
       else next.fixtures.push({id,name:'door',kind:'door',cell});
     }
+    if(next.boundaries)next.boundaries=next.boundaries.filter(e=>e.kind!=='door'||next.fixtures.some(f=>f.kind==='door'&&f.edgeId===e.id));
     const lightIds=new Set(next.fixtures.filter(f=>f.kind==='light').map(f=>f.id));
     next.fixtures=next.fixtures.map(f=>f.kind==='switch'?{...f,lightIds:f.lightIds.filter(id=>lightIds.has(id))}:f);
     setDraft(next);
@@ -98,6 +100,7 @@ export function Editor({draft,setDraft,onPlay,onExport,onImport,onUndo,onRedo,ca
     </>}
     <div className="lab-actions"><button disabled={!canUndo} onClick={()=>{setError('');onUndo();}}>Undo</button><button disabled={!canRedo} onClick={()=>{setError('');onRedo();}}>Redo</button></div>
     <div className="editor-layout"><div><div className="editor-tools" aria-label="Painting tools">{((frame?['move','patrol']:['move','wall','floor','player','exit','data','guard','patrol','door','light','switch','case','erase-fixture']) as Tool[]).map(t=><button key={t} aria-pressed={tool===t} onClick={()=>setTool(t)}>{t==='move'?'Select / move':t==='guard'?`Guard ${selected.id}`:t==='patrol'?`${selected.id} patrol`:t.replace('-',' ')}</button>)}</div>
+    {!frame&&<BoundaryEditor draft={draft} onChange={setDraft}/>}
     <EditorCanvas draft={draft} frame={frame} onPause={onPause} moveMode={tool==='move'||!!frame&&tool!=='patrol'} selectedKey={selectedKey} guardId={selected.id} stopIndex={activeStop} onSelect={selectObject} onMove={setDraft} onPaint={paint} onError={setError}/>
     {timeline}
     <p>Drag symbols to move objects. Numbered handles move the selected guard’s patrol stops. Click a guard or stop to edit its settings. Green previews are valid; red previews cannot be placed. Focus an object and use arrow keys to move it, or Escape to cancel a drag.</p></div>

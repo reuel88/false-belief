@@ -1,11 +1,13 @@
+import { Environment } from '../game/world/environment.ts';
+import type { Boundary } from '../game/world/edge-geometry.ts';
 import { Grid } from '../game/world/grid.ts';
 import type { Level } from '../game/world/level.ts';
-import { PERSONALITY_LEVEL } from './sandbox-levels.ts';
+import { EDGE_SANDBOX_LEVEL } from './sandbox-levels.ts';
 import { PERSONALITIES } from '../game/ai/personality.ts';
 import { AI } from '../game/config/ai-config.ts';
 
 export type Scenario = {
-  schemaVersion: 1; name: string; seed: number; rows: string[];
+  schemaVersion: 1 | 2; boundaries?: Boundary[]; name: string; seed: number; rows: string[];
   spawn: number; exit: number; objective: number;
   guards: NonNullable<Level['guards']>[number][];
   fixtures: NonNullable<Level['fixtures']>[number][];
@@ -13,14 +15,14 @@ export type Scenario = {
 };
 export function scenarioFromLevel(level: Level, name = 'Stealth laboratory', seed: number = AI.seed): Scenario {
   const { grid } = level;
-  if(grid.boundaries.length)throw new Error('Boundary levels are experimental and cannot be exported to the tile-only scenario format.');
-  return structuredClone({schemaVersion:1, name, seed,
+
+  return structuredClone({schemaVersion:grid.boundaries.length?2:1, ...(grid.boundaries.length?{boundaries:[...grid.boundaries]}:{}), name, seed,
     rows:Array.from({length:grid.height},(_,y)=>Array.from({length:grid.width},(_,x)=>grid.walls.has(grid.cell(x,y))?'#':'.').join('')),
     spawn:level.spawn,exit:level.exit,objective:level.objective,
     guards:[...(level.guards ?? [{id:'A',name:'Guard A',spawn:level.guardSpawn,facing:level.guardFacing,patrol:level.patrol,patrolSettings:level.patrolSettings,personality:'balanced'}])],
     fixtures:[...(level.fixtures ?? [])],searchAreas:level.searchAreas});
 }
-export const DEFAULT_SCENARIO = scenarioFromLevel(PERSONALITY_LEVEL);
+export const DEFAULT_SCENARIO = scenarioFromLevel(EDGE_SANDBOX_LEVEL);
 const requireValid: (condition: unknown, message: string) => asserts condition = (condition,message) => { if(!condition) throw new Error(message); };
 const object = (value: unknown): Record<string,unknown> => {
   requireValid(value && typeof value === 'object' && !Array.isArray(value),'Expected an object.');
@@ -31,14 +33,16 @@ const shortText = (value: unknown) => typeof value==='string' && value.trim().le
 /** Validate imported data before constructing a grid, actor, or editable scenario. */
 export function parseScenario(value: unknown): Scenario {
   const s=object(value);
-  requireValid(s.schemaVersion===1,'Unsupported scenario version.');
+  requireValid(s.schemaVersion===1||s.schemaVersion===2,'Unsupported scenario version.');
+  requireValid(s.schemaVersion===2||s.boundaries===undefined,'Boundary geometry requires scenario version 2.');
+  if(s.schemaVersion===2)requireValid(Array.isArray(s.boundaries)&&s.boundaries.length<=2048,'Version 2 needs a boundary list (at most 2048).');
   requireValid(shortText(s.name),'Give the scenario a name (1–100 characters).');
   requireValid(Number.isInteger(s.seed) && Number(s.seed)>=0 && Number(s.seed)<=0xffffffff,'Seed must be an integer from 0 to 4294967295.');
   requireValid(Array.isArray(s.rows) && s.rows.length>=5 && s.rows.length<=24,'Use 5–24 map rows.');
   const rows=s.rows;
   requireValid(typeof rows[0]==='string' && rows[0].length>=5 && rows[0].length<=32,'Map width must be 5–32 tiles.');
   requireValid(rows.every(r=>typeof r==='string' && r.length===rows[0].length && /^[.#]+$/.test(r)),'Map rows must have equal width and contain only . and #.');
-  const grid=new Grid(rows as string[]);
+  const grid=new Grid(rows as string[],(s.boundaries??[]) as Boundary[]);
   const cell=(v:unknown,label:string) => requireValid(Number.isInteger(v) && grid.isWalkable(Number(v)),`${label} must be on a floor tile.`);
   cell(s.spawn,'Player');cell(s.exit,'Exit');cell(s.objective,'Data');
   requireValid(s.spawn!==s.objective,'Place the data away from the player spawn.');
@@ -74,7 +78,7 @@ export function parseScenario(value: unknown): Scenario {
   requireValid(Array.isArray(s.fixtures) && s.fixtures.length<=100,'Use at most 100 fixtures.');
   const fixtureIds=new Set<string>(), fixtureCells=new Set<number>();
   for(const entry of s.fixtures) {
-    const f=object(entry);requireValid(f.edgeId===undefined,'Boundary doors need the experimental boundary level format.');cell(f.cell,'Fixture');
+    const f=object(entry);requireValid(f.edgeId===undefined||(s.schemaVersion===2&&f.kind==='door'&&typeof f.edgeId==='string'),'Invalid boundary door.');cell(f.cell,'Fixture');
     requireValid(shortText(f.id) && !fixtureIds.has(String(f.id)) && shortText(f.name),'Fixtures need unique IDs and names.');fixtureIds.add(String(f.id));
     requireValid(!fixtureCells.has(Number(f.cell)),'Place fixtures on separate tiles.');fixtureCells.add(Number(f.cell));
     requireValid(['door','light','case','switch'].includes(String(f.kind)),'Unknown fixture type.');
@@ -97,10 +101,11 @@ export function parseScenario(value: unknown): Scenario {
     }
     requireValid(covered.size===grid.walkable.length,'Search areas must cover every floor tile.');
   }
+  new Environment(grid,s.fixtures as unknown as NonNullable<Level['fixtures']>);
   return structuredClone(s) as unknown as Scenario;
 }
 export function levelFromScenario(value: Scenario): Level {
   const s=parseScenario(value), first=s.guards[0];
-  return {grid:new Grid(s.rows),spawn:s.spawn,exit:s.exit,objective:s.objective,guards:s.guards,fixtures:s.fixtures,searchAreas:s.searchAreas,
+  return {grid:new Grid(s.rows,s.boundaries),spawn:s.spawn,exit:s.exit,objective:s.objective,guards:s.guards,fixtures:s.fixtures,searchAreas:s.searchAreas,
     guardSpawn:first.spawn,guardFacing:first.facing,patrol:first.patrol,patrolSettings:first.patrolSettings};
 }
