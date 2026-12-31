@@ -69,7 +69,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
   const [decoyDelay, setDecoyDelay] = useState(0);
   const [playerPrediction, setPlayerPrediction] = useState(true);
   const [radioEnabled, setRadioEnabled] = useState(true);
-  const [longRangeRecognition,setLongRangeRecognition]=useState(false);
+  const [longRangeRecognition,setLongRangeRecognition]=useState(true);
   const [darknessDetectionSpeed,setDarknessDetectionSpeed]=useState(25);
   const [gradualDetection, setGradualDetection] = useState(true);
   const sneakControl = useRef(new SneakControl());
