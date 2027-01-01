@@ -81,7 +81,7 @@ export class Game {
       guards:this.level.guards?.map(g=>{const e=edit.guards?.find(e=>e.id===g.id);return e?{...g,...(e.patrol?{patrol:e.patrol,patrolSettings:e.patrolSettings}:{})}:g;})};
     for(const agent of this.agents){
       const e=edit.guards?.find(g=>g.id===agent.id);
-      agent.editTimeline(e??{id:agent.id},this.level.objective,this.level.exit);
+      agent.editTimeline(e??{id:agent.id},this.level.objective,this.level.exit,edit.fixtures?.length?this.environment.snapshot().map(f=>({...f,cell:f.position})):undefined);
       if(e?.cell!==undefined||e?.facing||edit.player!==undefined)this.detection.set(agent.id,new VisualDetection());
     }
     this.status='playing';

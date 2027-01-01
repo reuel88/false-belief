@@ -1,11 +1,10 @@
+import { AI } from '../config/ai-config.ts';
+import type { Cell, Grid, Vector } from '../world/grid.ts';
+import { DIRECTIONS } from '../world/grid.ts';
 import type { Belief } from './belief.ts';
 import { facingMatches } from './turning.ts';
-import { DIRECTIONS } from '../world/grid.ts';
-import { AI } from '../config/ai-config.ts';
-import type { Vector } from '../world/grid.ts';
-import type { Cell, Grid } from '../world/grid.ts';
 
-export type SearchArea = Readonly<{ name: string; cells: readonly Cell[]; entrances?: readonly Cell[]; viewpoints?: readonly Cell[] }>;
+export type SearchArea = Readonly<{ name: string; cells: readonly Cell[]; entrances?: readonly Cell[]; viewpoints?: readonly Cell[]; }>;
 
 /** Sequential area coverage; only actual empty visual observations mark tiles checked. */
 export class RoomSearch {
@@ -34,12 +33,17 @@ export class RoomSearch {
   }
   get area(): string | null { return this.active?.name ?? null; }
   observe(cells: ReadonlySet<Cell>): void { for (const cell of cells) this.checked.add(cell); }
+  reset(origin: Cell): void {
+    const distances = this.grid.distances(origin);
+    this.reachable = new Set(this.grid.walkable.filter(cell => distances[cell] >= 0));
+    this.checked.clear(); this.avoided.clear(); this.interrupt();
+  }
   interrupt(): void {
     this.active = undefined; this.plannedArea = undefined; this.destination = null;
     this.route = []; this.looking = 0; this.description = 'Following new evidence';
   }
   /** Called once per simulation tick. Movement and actual perception remain external. */
-  plan(belief: Belief, from: Cell, panic: boolean, currentFacing: Vector, searchLookTicks: number = AI.searchLookTicks): { target: Cell; hold: boolean; facing?: Vector } {
+  plan(belief: Belief, from: Cell, panic: boolean, currentFacing: Vector, searchLookTicks: number = AI.searchLookTicks): { target: Cell; hold: boolean; facing?: Vector; } {
     const dwell = panic ? AI.panicLookTicks : searchLookTicks;
     if (this.destination !== null && from === this.destination) {
       if (this.looking < 4 * dwell) {
@@ -58,7 +62,7 @@ export class RoomSearch {
         if (this.active && !this.active.cells.includes(from)) {
           const distance = this.grid.distances(from);
           const entrance = [...(this.active.entrances ?? [])].filter(c => distance[c] >= 0)
-            .sort((a,b) => distance[a] - distance[b])[0];
+            .sort((a, b) => distance[a] - distance[b])[0];
           if (entrance !== undefined) { this.route.unshift(entrance); this.entering = true; }
         }
       }
@@ -81,10 +85,10 @@ export class RoomSearch {
         const cells = unchecked(area);
         const mass = cells.reduce((sum, cell) => sum + belief[cell], 0);
         return { area, score: (mass + .001 * cells.length) / (1 + Math.min(...cells.map(c => distance[c]))) };
-      }).sort((a,b) => b.score-a.score)[0]?.area;
+      }).sort((a, b) => b.score - a.score)[0]?.area;
     }
     if (!this.active) return from;
-    return unchecked(this.active).sort((a,b) =>
+    return unchecked(this.active).sort((a, b) =>
       (belief[b] + .001) / (1 + distance[b]) - (belief[a] + .001) / (1 + distance[a]))[0] ?? from;
   }
 }
