@@ -1,10 +1,11 @@
+import type { DetectionSnapshot } from '../ai/visual-detection.ts';
 import type { Cell, Grid, Vector } from '../world/grid.ts';
 export type CivilianRole = 'janitor' | 'office-worker';
 export type RoutineActivity = 'clean' | 'work' | 'snack' | 'wait';
 export type RoutineStop = Readonly<{cell:Cell;activity:RoutineActivity;duration:number;facing:Vector}>;
 export type CivilianDefinition = Readonly<{id:string;name:string;role:CivilianRole;spawn:Cell;facing:Vector;routine:readonly RoutineStop[];reportPost:Cell;safeCell:Cell}>;
 export type CivilianMode = 'routine' | 'checking' | 'reacting' | 'seeking-help' | 'reporting' | 'sheltering';
-export type CivilianSnapshot = Readonly<{id:string;name:string;role:CivilianRole;cell:Cell;position:Vector;facing:Vector;mode:CivilianMode;activity:string;routineIndex:number;target:Cell;listenerId?:string;confirmed:boolean;lastSeen:Cell|null}>;
+export type CivilianSnapshot = Readonly<{id:string;name:string;role:CivilianRole;cell:Cell;position:Vector;facing:Vector;mode:CivilianMode;activity:string;routineIndex:number;target:Cell;detection?:DetectionSnapshot;listenerId?:string;confirmed:boolean;lastSeen:Cell|null}>;
 export function validateCivilians(value:unknown,grid:Grid,occupied:ReadonlySet<Cell>=new Set()):asserts value is readonly CivilianDefinition[] {
  if(value===undefined)return;
  if(!Array.isArray(value)||value.length>12)throw new Error('Use at most 12 civilians.');

@@ -60,7 +60,7 @@ export class Game {
   constructor(controller: GuardController | readonly GuardController[], level: Level, seed: number = AI.seed, freeMovement = false) {
     this.level = level; this.player = level.spawn; this.playerPosition=cellCenter(level.grid,level.spawn);
     this.environment = new Environment(level.grid, level.fixtures);
-    this.civilians = new CivilianSystem(level.grid,level.civilians);
+    this.civilians = new CivilianSystem(level.grid,level.civilians,seed);
     const definitions = level.guards ?? [{ id: 'A', name: 'Guard A', spawn: level.guardSpawn, facing: level.guardFacing, patrol: level.patrol, patrolSettings: level.patrolSettings }];
     const controllers = Array.isArray(controller) ? controller : [controller as GuardController];
     if (!definitions.length || new Set(controllers).size !== controllers.length || controllers.length !== definitions.length || new Set(definitions.map(g => g.id)).size !== definitions.length) {
@@ -260,7 +260,7 @@ export class Game {
       const observed = { ...raw, evidence: [...raw.evidence,...clues.map(clue => ({...clue,type:'environment' as const,tick:this.tick,sensor:'guard-vision' as const}))] };
       return this.detection.get(agent.id)!.update(grid, guard.guard, observed, this.tick, input.gradualDetection ?? true, guard.intrusionConfirmed, this.environment.illumination(this.sneaking?HEIGHTS.crouching:HEIGHTS.standing)[this.player], this.darknessDetectionSpeed/100, this.detectionFillSpeed);
     });
-    const witnesses=this.civilians.step(this.tick,this.player,this.playerPosition,this.sneaking,sounds,input.soundThroughWalls??false,this.agents.map(a=>{const g=a.sensorState();return {id:a.id,cell:g.guard,position:g.position};}),this.environment,(id,e)=>this.civilianEffect(id,e));
+    const witnesses=this.civilians.step(this.tick,this.player,this.playerPosition,this.sneaking,sounds,input.soundThroughWalls??false,this.agents.map(a=>{const g=a.sensorState();return {id:a.id,cell:g.guard,position:g.position};}),this.environment,(id,e)=>this.civilianEffect(id,e),{gradual:input.gradualDetection??true,longRange:this.longRangeRecognition,darknessSpeed:this.darknessDetectionSpeed/100,fillSpeed:this.detectionFillSpeed});
     const radioEnabled = input.radioEnabled ?? true;
     if(radioEnabled&&this.agents.length>1)for(const witness of witnesses)this.radio.relayWitness(witness.guardId,witness.report,this.tick);
     if (!radioEnabled) { this.radio.clear(); this.agents.forEach(agent => agent.clearRadio()); }

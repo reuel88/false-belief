@@ -7,9 +7,12 @@ The sandbox supplies one janitor and one office worker; campaign maps are unchan
 
 `CivilianSystem` is the perception boundary. It samples visible player locations,
 sounds and visible guards. Walls, closed doors, furniture cover, and player posture
-use the existing geometry. A civilian sees five tiles in a 90-degree cone. Exposed
-players are recognized immediately; shadow sightings require six consecutive AI
-ticks. A near guard is also noticed outside the cone if the line between them is clear.
+use the existing geometry. Civilian player detection uses the same `perceive` and `VisualDetection` pipeline
+as guards: normal and narrow long-range cones, exposed instant recognition,
+distance-based buildup in shadow, and instant reacquisition after confirmation.
+The shared gradual detection, fill speed, darkness and long-range settings apply
+to both. Cones show the same red buildup and low-cover waves, using job colors
+until confirmation. A near guard is also noticed outside the cone if the line between them is clear.
 
 `CivilianAgent` owns routine progress and reactions:
 

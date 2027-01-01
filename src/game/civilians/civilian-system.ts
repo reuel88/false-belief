@@ -1,28 +1,27 @@
-import { CIVILIAN_VISION } from './civilian-vision.ts';
+import { perceive, seededRandom } from '../ai/perception.ts';
 import { CivilianAgent, visibleCivilianGuards } from './civilian-agent.ts';
 import type { WitnessDelivery, CivilianEffect } from './civilian-agent.ts';
 import type { CivilianDefinition } from './civilian-types.ts';
-import { seesPoint, cellCenter, distance } from '../world/movement.ts';
 import { coverBlockers } from '../world/cover.ts';
 import { HEIGHTS } from '../world/elevation.ts';
-import { soundDistances } from '../world/sound.ts';
 import type { Sound } from '../ai/perception.ts';
 import type { Environment } from '../world/environment.ts';
 import type { Grid, Cell, Vector } from '../world/grid.ts';
 export class CivilianSystem {
+ private readonly random:()=>number;
  readonly agents:CivilianAgent[];enabled=true;
  private readonly grid:Grid;
- constructor(grid:Grid,definitions:readonly CivilianDefinition[]=[]){this.grid=grid;this.agents=definitions.map(c=>new CivilianAgent(grid,c));}
+ constructor(grid:Grid,definitions:readonly CivilianDefinition[]=[],seed=73){this.random=seededRandom(seed);this.grid=grid;this.agents=definitions.map(c=>new CivilianAgent(grid,c));}
  snapshot(){return this.enabled?this.agents.map(c=>c.snapshot()):[];}
- step(tick:number,player:Cell,position:Vector,sneaking:boolean,sounds:readonly Sound[],throughWalls:boolean,guards:readonly {id:string;cell:Cell;position:Vector}[],environment:Environment,apply:(actor:string,e:CivilianEffect)=>void):WitnessDelivery[]{
+ step(tick:number,player:Cell,position:Vector,sneaking:boolean,sounds:readonly Sound[],throughWalls:boolean,guards:readonly {id:string;cell:Cell;position:Vector}[],environment:Environment,apply:(actor:string,e:CivilianEffect)=>void,settings:{gradual?:boolean;longRange?:boolean;darknessSpeed?:number;fillSpeed?:number}={}):WitnessDelivery[]{
   if(!this.enabled||!this.agents.length)return [];
   const blocked=environment.closedDoors(),cover=coverBlockers(blocked,environment.snapshot(),sneaking);
-  const exposed=environment.illumination(sneaking?HEIGHTS.crouching:HEIGHTS.standing)[player]>=.2;
+  const brightness=environment.illumination(sneaking?HEIGHTS.crouching:HEIGHTS.standing)[player];
   const outcomes=this.agents.map(agent=>{
-   const visible=seesPoint(this.grid,agent.position,agent.facing,position,CIVILIAN_VISION.range,cover,CIVILIAN_VISION.angle);
-   const distances=throughWalls?null:soundDistances(this.grid,agent.cell,false);
-   const heard=sounds.find(s=>{const d=throughWalls?distance(agent.position,s.position??cellCenter(this.grid,s.source)):distances![s.source];return d>=0&&d<=(s.range??3);});
-   return {agent,result:agent.step({seen:visible?player:null,exposed,heard:heard?.source??null,guards:visibleCivilianGuards(this.grid,agent.position,agent.facing,guards,blocked)},tick,environment)};
+   const raw=perceive(this.grid,agent.cell,agent.facing,player,sounds,this.random,tick,undefined,environment.darkCells(),cover,throughWalls,{guard:agent.position,player:position},{enabled:settings.longRange??false,brightness});
+   const observed=agent.detection.update(this.grid,agent.cell,raw,tick,settings.gradual??true,agent.snapshot().confirmed,brightness,settings.darknessSpeed??.25,settings.fillSpeed??1);
+   const glimpse=observed.evidence.find(e=>e.type==='glimpse');
+   return {agent,result:agent.step({seen:observed.seen,exposed:!!observed.instantRecognition,glimpse:glimpse?.type==='glimpse'?glimpse.cells[0]:undefined,acquiring:observed.acquiring,heard:observed.heard?.source??null,guards:visibleCivilianGuards(this.grid,agent.position,agent.facing,guards,blocked)},tick,environment)};
   });
   for(const {agent,result} of outcomes)for(const effect of result.effects)apply(agent.definition.id,effect);
   return outcomes.flatMap(o=>o.result.delivery?[o.result.delivery]:[]);

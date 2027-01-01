@@ -72,7 +72,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
           fill="#f59d52" fillOpacity={heatmap ? 0.65 * Math.pow(relative, 0.85) : 0}
           stroke={(aiming && state.throwTargets.includes(cell)) ? "#52e0aa" : "none"} strokeOpacity=".4" onClick={() => onThrow(cell)}><title>{`${(aiming && state.throwTargets.includes(cell)) ? "Click to throw a distraction here (uses 1 decoy)" : (aiming ? "Cannot throw here" : "Press Q to aim a distraction")} · Tile (${x}, ${y}) · Light ${Math.round(state.illumination[cell]*100)}% · Belief ${percent(state.belief[cell])}`}</title></rect>;
       })}
-      {showVision && <CivilianVision grid={grid} civilians={state.civilians??[]} blocked={state.sneaking?crouchingBlockers:standingBlockers}/>}
+      {showVision && <CivilianVision grid={grid} civilians={state.civilians??[]} blocked={standingBlockers} crouchingBlocked={crouchingBlockers} longRange={state.longRangeRecognition}/>}
       {showVision && state.longRangeRecognition && <g pointerEvents="none" aria-label="Long-range light recognition cones">
         {state.guards.map(agent=><polygon key={agent.id} points={visionShape(grid,agent.position,agent.facing,RULES.recognitionRange,coverBlockers(state.closedDoors,state.fixtures,false),RULES.recognitionAngle)} fill="#ed7977" fillOpacity=".05" stroke="#ed7977" strokeOpacity=".4" strokeDasharray="3 4" strokeWidth=".8"><title>Long-range recognition: instant identification at 20% illumination or brighter</title></polygon>)}
       </g>}

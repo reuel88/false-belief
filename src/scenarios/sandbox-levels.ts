@@ -94,8 +94,8 @@ const roomContains=[
 export const EDGE_SANDBOX_LEVEL:Level={
   ...PERSONALITY_LEVEL,grid:edgeGrid,
   civilians:[
-    {id:'c-janitor',name:'Janitor',role:'janitor',spawn:at(4,4),facing:{x:0,y:1},reportPost:at(11,3),safeCell:at(1,1),routine:[
-      {cell:at(4,4),activity:'clean',duration:8,facing:{x:0,y:1}},
+    {id:'c-janitor',name:'Janitor',role:'janitor',spawn:at(10,4),facing:{x:0,y:1},reportPost:at(11,3),safeCell:at(1,1),routine:[
+      {cell:at(10,4),activity:'clean',duration:8,facing:{x:0,y:1}},
       {cell:at(10,6),activity:'clean',duration:10,facing:{x:0,y:-1}},
       {cell:at(6,12),activity:'clean',duration:8,facing:{x:1,y:0}}]},
     {id:'c-worker',name:'Overtime worker',role:'office-worker',spawn:at(13,3),facing:{x:-1,y:0},reportPost:at(11,3),safeCell:at(14,1),routine:[

@@ -28,10 +28,21 @@ test('a single disturbance checks then resumes; three spaced events seek help',(
  for(let t=2;t<12;t++)c.step(empty,t,env);assert.equal(c.snapshot().mode,'routine');
  c.step({...empty,heard:at(5,2)},12,env);c.step({...empty,heard:at(5,2)},22,env);assert.equal(c.snapshot().mode,'seeking-help');
 });
-test('shadow glimpses take time; exposed sight confirms immediately',()=>{
- const shadow=new CivilianAgent(grid,definition),env=environment();shadow.step({...empty,seen:at(5,2)},1,env);assert.equal(shadow.snapshot().confirmed,false);
- for(let t=2;t<=6;t++)shadow.step({...empty,seen:at(5,2)},t,env);assert.equal(shadow.snapshot().confirmed,true);
- const lit=new CivilianAgent(grid,definition);lit.step({...empty,seen:at(5,2),exposed:true},1,env);assert.equal(lit.snapshot().mode,'reacting');
+test('civilian shadow detection matches the guard detector and tuning',async()=>{
+ const {VisualDetection}=await import('../../src/game/ai/visual-detection.ts');
+ const {perceive}=await import('../../src/game/ai/perception.ts');
+ for(const settings of [{gradual:true,fillSpeed:1,darknessSpeed:.25},{gradual:true,fillSpeed:2,darknessSpeed:.5},{gradual:false,fillSpeed:1,darknessSpeed:.25}]){
+  const civ=new CivilianSystem(grid,[definition]),detector=new VisualDetection(),env=environment();let recognized=false;
+  for(let tick=1;tick<=40;tick++){
+   const raw=perceive(grid,definition.spawn,definition.facing,at(5,2),[],()=>.5,tick,undefined,new Set(),new Set(),false,{guard:{x:3.5,y:2.5},player:{x:5.5,y:2.5}},{enabled:false,brightness:0});
+   const observed=detector.update(grid,definition.spawn,raw,tick,settings.gradual,false,0,settings.darknessSpeed,settings.fillSpeed);
+   civ.step(tick,at(5,2),{x:5.5,y:2.5},false,[],false,[],env,()=>{},settings);
+   assert.equal(civ.snapshot()[0].confirmed,observed.seen!==null);
+   assert.deepEqual(civ.snapshot()[0].detection,detector.snapshot());
+   if(observed.seen!==null){recognized=true;break;}
+  }
+  assert.equal(recognized,true);
+ }
 });
 test('witness reports only after in-person delay and preserves original location and time',()=>{
  const c=new CivilianAgent(grid,definition),env=environment();c.step({...empty,seen:at(5,2),exposed:true},1,env);
@@ -122,4 +133,14 @@ test('guards stop to hear witnesses and direct sight interrupts listening',()=>{
  assert.equal(g.snapshot().activity,'Listening to civilian');const before=g.snapshot().position;g.advanceMotion(.4,new Set(),undefined);assert.deepEqual(g.snapshot().position,before);
  g.step({seen:at(4,2),seenPosition:{x:4.5,y:2.5},heard:null,visible:new Set([at(4,2)]),evidence:[]},2,undefined,false,undefined,false,false,true);assert.equal(g.snapshot().mode,'chase');assert.notEqual(g.snapshot().activity,'Listening to civilian');
  }finally{g.dispose();}
+});
+
+test('civilian long-range recognition uses the guard toggle and exposed threshold',()=>{
+ const wide=new Grid(['...............','...............','...............','...............','...............']);
+ const def={...definition,spawn:wide.cell(2,2),reportPost:wide.cell(1,2),safeCell:wide.cell(1,1),routine:[{cell:wide.cell(2,2),activity:'work' as const,duration:120,facing:{x:1,y:0}}]};
+ const player=wide.cell(10,2),env=new Environment(wide,[{id:'light',name:'light',kind:'light',mounting:'ceiling',cell:player,radius:3}]);
+ for(const longRange of [false,true]){
+  const civ=new CivilianSystem(wide,[def]);civ.step(1,player,{x:10.5,y:2.5},false,[],false,[],env,()=>{},{longRange});
+  assert.equal(civ.snapshot()[0].confirmed,longRange);
+ }
 });

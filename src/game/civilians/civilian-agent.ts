@@ -1,3 +1,4 @@
+import { VisualDetection } from '../ai/visual-detection.ts';
 import { RULES } from '../config/game-config.ts';
 import { cellCenter, distance, moveBody, positionCell, seesPoint, lineClearPoints } from '../world/movement.ts';
 import { turnToward } from '../ai/turning.ts';
@@ -5,16 +6,17 @@ import type { Cell, Grid, Vector } from '../world/grid.ts';
 import type { CivilianDefinition, CivilianMode, CivilianSnapshot } from './civilian-types.ts';
 import type { Environment } from '../world/environment.ts';
 import type { RadioReport } from '../ai/radio.ts';
-export type CivilianObservation={seen:Cell|null;exposed:boolean;heard:Cell|null;guards:readonly {id:string;cell:Cell;position:Vector}[]};
+export type CivilianObservation={seen:Cell|null;exposed:boolean;glimpse?:Cell;acquiring?:boolean;heard:Cell|null;guards:readonly {id:string;cell:Cell;position:Vector}[]};
 export type CivilianEffect={id:string;from:Cell;kind:'restore-light'|'open-door'|'close-door'};
 export type WitnessDelivery={guardId:string;report:RadioReport};
 const activities={clean:'Cleaning',work:'Working at desk',snack:'Making a snack',wait:'Taking a break'};
 /** Civilians know their authored building routine, but actors enter memory only through observations. */
 export class CivilianAgent {
+ detection=new VisualDetection();
  definition:CivilianDefinition;
  position:Vector;facing:Vector;
  private mode:CivilianMode='routine';private index=0;private target:Cell;
- private wait=0;private taskTime=0;private acquisition=0;private disturbances=0;private lastDisturbance=-100;
+ private wait=0;private taskTime=0;private disturbances=0;private lastDisturbance=-100;
  private clue:Cell|null=null;private lastDirection:Vector|undefined;private observedAt=0;private confirmed=false;private reported=false;
  private receiver:string|null=null;private reportTime=0;private stalled=0;
  private opened:{id:string;from:Cell;crossTo:Cell}|null=null;private doorWait=0;
@@ -22,19 +24,21 @@ export class CivilianAgent {
  private readonly grid:Grid;
  constructor(grid:Grid,definition:CivilianDefinition){this.grid=grid;this.definition=definition;this.position=cellCenter(grid,definition.spawn);this.facing={...definition.facing};this.target=definition.routine[0].cell;}
  get cell(){return positionCell(this.grid,this.position);}
- snapshot():CivilianSnapshot{return {id:this.definition.id,name:this.definition.name,role:this.definition.role,cell:this.cell,position:{...this.position},facing:{...this.facing},mode:this.mode,activity:this.activity,routineIndex:this.index,target:this.target,...(this.mode==='reporting'&&this.receiver?{listenerId:this.receiver}:{}),confirmed:this.confirmed,lastSeen:this.clue};}
- edit(definition:CivilianDefinition,relocated=false){this.definition=definition;if(relocated){this.position=cellCenter(this.grid,definition.spawn);this.facing={...definition.facing};}this.index=0;this.taskTime=0;this.wait=0;this.opened=null;this.moving=false;this.target=this.confirmed?(this.reported?definition.safeCell:definition.reportPost):definition.routine[0].cell;this.mode=this.confirmed?(this.reported?'sheltering':'seeking-help'):'routine';}
+ snapshot():CivilianSnapshot{return {id:this.definition.id,name:this.definition.name,role:this.definition.role,cell:this.cell,position:{...this.position},facing:{...this.facing},mode:this.mode,activity:this.activity,routineIndex:this.index,target:this.target,detection:this.detection.snapshot(),...(this.mode==='reporting'&&this.receiver?{listenerId:this.receiver}:{}),confirmed:this.confirmed,lastSeen:this.clue};}
+ edit(definition:CivilianDefinition,relocated=false){this.detection=new VisualDetection();this.definition=definition;if(relocated){this.position=cellCenter(this.grid,definition.spawn);this.facing={...definition.facing};}this.index=0;this.taskTime=0;this.wait=0;this.opened=null;this.moving=false;this.target=this.confirmed?(this.reported?definition.safeCell:definition.reportPost):definition.routine[0].cell;this.mode=this.confirmed?(this.reported?'sheltering':'seeking-help'):'routine';}
  step(observation:CivilianObservation,tick:number,environment:Environment):{effects:CivilianEffect[];delivery?:WitnessDelivery}{
   const effects:CivilianEffect[]=[];this.moving=false;
   const dt=RULES.tickMs/1000,stop=this.definition.routine[this.index];
   if(this.opened&&this.cell===this.opened.crossTo&&distance(this.position,cellCenter(this.grid,this.cell))<.1){effects.push({id:this.opened.id,from:this.cell,kind:'close-door'});this.opened=null;}
   if(observation.seen!==null&&!this.reported){
    if(this.clue!==null&&this.clue!==observation.seen){const a=this.grid.point(this.clue),b=this.grid.point(observation.seen),length=Math.hypot(b.x-a.x,b.y-a.y);this.lastDirection={x:(b.x-a.x)/length,y:(b.y-a.y)/length};}
-   this.clue=observation.seen;this.observedAt=tick;this.acquisition++;
-   if(!this.confirmed&&(observation.exposed||this.acquisition>=6)){
+   this.clue=observation.seen;this.observedAt=tick;
+   if(!this.confirmed){
     this.confirmed=true;this.mode='reacting';this.wait=3;this.taskTime=0;
-   }else if(!this.confirmed&&this.mode==='routine'){if(tick-this.lastDisturbance>=8){this.disturbances++;this.lastDisturbance=tick;}this.mode=this.disturbances>=3?'seeking-help':'checking';this.wait=8;}
-  }else this.acquisition=0;
+   }
+  }
+  if(!this.confirmed&&observation.glimpse!==undefined){this.clue=observation.glimpse;this.observedAt=tick;if(tick-this.lastDisturbance>=8){this.disturbances++;this.lastDisturbance=tick;}this.mode=this.disturbances>=3?'seeking-help':'checking';this.wait=8;}
+
   if(!this.confirmed&&observation.heard!==null&&tick-this.lastDisturbance>=8&&this.mode!=='seeking-help'&&this.mode!=='reporting'){
    this.clue=observation.heard;this.observedAt=tick;this.lastDisturbance=tick;this.disturbances++;this.taskTime=0;
    this.mode=this.disturbances>=3?'seeking-help':'checking';this.wait=8;
@@ -43,7 +47,7 @@ export class CivilianAgent {
   if(this.mode==='reacting'){this.activity='! Intruder — backing away';if(--this.wait<=0)this.mode='seeking-help';else if(this.clue!==null){const source=cellCenter(this.grid,this.clue);this.target=[this.cell,...this.grid.neighbours[this.cell]].sort((a,b)=>distance(cellCenter(this.grid,b),source)-distance(cellCenter(this.grid,a),source))[0];this.moving=true;}}
   else if(this.mode==='checking'){
    this.activity='? Checking a disturbance';if(this.clue!==null){const p=cellCenter(this.grid,this.clue);this.facing=turnToward(this.facing,{x:p.x-this.position.x,y:p.y-this.position.y},35);}
-   if(--this.wait<=0&&observation.seen===null){this.mode='routine';this.target=stop.cell;}
+   if(--this.wait<=0&&observation.seen===null&&!observation.acquiring){this.mode='routine';this.target=stop.cell;}
   }else if(this.mode==='seeking-help'||this.mode==='reporting'){
    const visible=[...observation.guards].sort((a,b)=>distance(this.position,a.position)-distance(this.position,b.position));
    const guard=visible.find(g=>g.id===this.receiver)??visible[0];

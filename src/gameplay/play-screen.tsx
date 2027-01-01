@@ -261,7 +261,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
             <p>{freeMovement?'Smooth movement with diagonal controls and wall sliding.':'Original tile-by-tile movement.'} Applies on the next step. Switching snaps actors to tile centres; the mission continues. Your choice is kept on restart.</p>
             <label className="toggle"><input type="checkbox" checked={civiliansEnabled} onChange={e=>setCiviliansEnabled(e.target.checked)}/> Civilian routines and witnesses</label>
             <p>Applies on the next step. Disabled civilians are hidden and paused; enabling resumes their routines. Your choice is kept on restart.</p>
-            <p>Blue cones: janitors · Purple cones: office workers. Civilian cones follow your current standing/crouching visibility and use the vision overlay toggle.</p>
+            <p>Blue cones: janitors · Purple cones: office workers. Civilians use the same detection settings as guards. Gold waves indicate low cover; red fill indicates identification.</p>
             {(state.civilians??[]).map(c=><p key={c.id}>{c.name}: {c.activity}</p>)}
             <details className="speed-tuning" open>
               <summary>Speed tuning</summary>
