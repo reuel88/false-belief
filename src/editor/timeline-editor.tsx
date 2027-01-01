@@ -1,3 +1,5 @@
+import { ReplayTracks } from './replay-tracks.tsx';
+import type { EditorMode } from './editor-mode.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Snapshot } from '../game/simulation/snapshot.ts';
 import type { Level } from '../game/world/level.ts';
@@ -19,6 +21,7 @@ export function TimelineEditor({active,saved,draft,setDraft,onPlay,onExport,onIm
   onExport:()=>void;onImport:(file:File)=>void;onImportRecording:(file:File)=>void;onExportRecording:(r:Recording)=>void;
   onUndo:()=>void;onRedo:()=>void;canUndo:boolean;canRedo:boolean;
 }) {
+  const [mode,setMode]=useState<EditorMode>('layout');
   const [takes,setTakes]=useState<Take[]>([]),[position,setPosition]=useState<Position>({take:0,cursor:0});
   const [past,setPast]=useState<Position[]>([]),[future,setFuture]=useState<Position[]>([]);
   const [playing,setPlaying]=useState(false),[error,setError]=useState('');
@@ -30,7 +33,7 @@ export function TimelineEditor({active,saved,draft,setDraft,onPlay,onExport,onIm
   useEffect(()=>{
     if(!saved)return;
     const id=++sequence.current;setTakes(t=>[...t,{id,name:`Recorded run ${id} · ${saved.scenario.name}`,recording:structuredClone(saved)}]);
-    setPosition({take:id,cursor:0});setPlaying(false);setError('');setPast([]);setFuture([]);
+    setPosition({take:id,cursor:0});setMode('test');setPlaying(false);setError('');setPast([]);setFuture([]);
   },[saved]);
   useEffect(()=>{if(!active){setPlaying(false);comparisons.current?.abort();}},[active]);
   useLayoutEffect(()=>{
@@ -54,7 +57,7 @@ export function TimelineEditor({active,saved,draft,setDraft,onPlay,onExport,onIm
   }
   function edit(next:Scenario) {
     setPlaying(false);
-    if(!recording||!visibleFrame){setDraft(next);return;}
+    if(mode!=='test'||!recording||!visibleFrame){setDraft(next);return;}
     try{
       const patch=framePatch(view,next);if(!Object.keys(patch).length)return;
       const tick=visibleFrame.state.frame;
@@ -75,7 +78,7 @@ export function TimelineEditor({active,saved,draft,setDraft,onPlay,onExport,onIm
     try{const extended=extendRecording(recording);if(take?.extendable){setTakes(t=>t.map(item=>item.id===take.id?{...item,recording:extended}:item));setPosition(p=>({...p,cursor:p.cursor+1}));}else addTake(extended,position.cursor+1,'Extended playback');}catch(e){setError((e as Error).message);setPlaying(false);}
   }
   useEffect(()=>{
-    if(!active||!playing)return;
+    if(!active||!playing||mode!=='test')return;
     const timer=setTimeout(advance,(recording?.inputs[position.cursor]?.freeMovement??visibleFrame?.state.freeMovement??true)?MOVEMENT.frameMs:RULES.tickMs);return ()=>clearTimeout(timer);
   });
   function seek(cursor:number){setPlaying(false);setPosition(p=>({...p,cursor}));}
@@ -90,6 +93,7 @@ export function TimelineEditor({active,saved,draft,setDraft,onPlay,onExport,onIm
     </div>
     <div className="lab-actions"><button disabled={!recording||position.cursor===0} onClick={()=>seek(0)}>Rewind</button><button disabled={!recording||position.cursor===0} onClick={()=>seek(position.cursor-1)}>Previous frame</button><button onClick={()=>setPlaying(p=>!p)}>{playing?'Pause':'Play'}</button><button disabled={recording&&position.cursor>=recordingLimit(recording)} onClick={()=>{setPlaying(false);advance();}}>Next frame</button><strong>Frame {visibleFrame?.state.frame??0} / {recording?.inputs.length??0} · {((visibleFrame?.state.elapsedMs??0)/1000).toFixed(2)} s</strong></div>
     <input className="timeline-slider" aria-label="Replay timeline" type="range" min="0" max={recording?.inputs.length??0} value={position.cursor} onChange={e=>seek(Number(e.target.value))}/>
+    {recording&&<ReplayTracks recording={recording} scenario={view} cursor={position.cursor} onSeek={seek}/>}
     <div className="timeline-markers" aria-label="Timeline edits">{recording?.edits?.map((e,i)=><button key={i} title={e.label} onClick={()=>seek(e.tick)}>◆ {e.tick} · {e.label}</button>)}</div>
     <p>{recording?'Edits create a new take at this moment. Future player commands are replayed against the changed world; after the recording ends, playback adds waiting time.':'Play to preview this layout, or Test from start to record your own movements.'} {visibleFrame&&visibleFrame.state.status!=='playing'?`Run ${visibleFrame.state.status} at tick ${visibleFrame.state.tick}. Scrub earlier or edit this frame to continue a new take.`:''}</p>
     {visibleFrame&&<p>Guard states: {visibleFrame.state.guards.map(g=>`${g.id}: ${g.mode} · ${g.activity}`).join(' | ')}</p>}
@@ -100,5 +104,5 @@ export function TimelineEditor({active,saved,draft,setDraft,onPlay,onExport,onIm
     }}>{busy?'Comparing…':'Run comparisons'}</button>{busy&&<button onClick={()=>comparisons.current?.abort()}>Cancel</button>}
     {!!results.length&&<table><thead><tr><th>Configuration</th><th>Outcome</th><th>Ticks</th><th>First confirmation</th></tr></thead><tbody>{results.map(r=><tr key={r.variant}><td>{r.variant}</td><td>{r.status}</td><td>{r.ticks}</td><td>{r.firstConfirmation??'Never'}</td></tr>)}</tbody></table>}</details>}
   </div>;
-  return <Editor draft={view} setDraft={edit} frame={visibleFrame} onPause={()=>setPlaying(false)} timeline={timeline} onPlay={onPlay} onExport={onExport} onImport={onImport} onUndo={undo} onRedo={redo} canUndo={recording?past.length>0:canUndo} canRedo={future.length>0||!recording&&canRedo}/>;
+  return <Editor mode={mode} onModeChange={next=>{setPlaying(false);setMode(next);}} draft={mode==='test'?view:draft} setDraft={edit} frame={mode==='test'?visibleFrame:undefined} onPause={()=>setPlaying(false)} timeline={timeline} onPlay={onPlay} onExport={onExport} onImport={onImport} onUndo={mode==='test'?undo:onUndo} onRedo={mode==='test'?redo:onRedo} canUndo={mode==='test'&&recording?past.length>0:canUndo} canRedo={mode==='test'&&recording?future.length>0:canRedo}/>;
 }

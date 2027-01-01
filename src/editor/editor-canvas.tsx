@@ -1,8 +1,10 @@
+import { OBJECT_DRAG_TYPE } from './object-palette.tsx';
+import { isObjectTool, type ObjectTool } from './object-catalog.ts';
 import { EdgeCanvasTools } from './edge-canvas-tools.tsx';
 import type { Snapshot } from '../game/simulation/snapshot.ts';
 import type { Level } from '../game/world/level.ts';
-import { useMemo, useState } from 'react';
-import type { PointerEvent } from 'react';
+import { useMemo, useState, useRef, useLayoutEffect } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
 import { GameBoard } from '../rendering/game-board.tsx';
 import { Grid } from '../game/world/grid.ts';
 import { Game } from '../game/simulation/game.ts';
@@ -11,10 +13,18 @@ import type { Scenario } from '../scenarios/scenario.ts';
 import { editorObjects, moveEditorObject, objectKey } from './editor-model.ts';
 import type { EditorObject } from './editor-model.ts';
 
-export function EditorCanvas({edgeTool,draft,moveMode,selectedKey,guardId,stopIndex,onSelect,onMove,onPaint,onError,frame,onPause}: {edgeTool?:'edge-wall'|'edge-door'|'erase-edge';frame?:{level:Level;state:Snapshot};onPause?:()=>void;
+export function EditorCanvas({view='top-down',context,onPlace,edgeTool,draft,moveMode,selectedKey,guardId,stopIndex,onSelect,onMove,onPaint,onError,frame,onPause}: {view?:'top-down'|'isometric';context?:ReactNode;onPlace?:(tool:ObjectTool,cell:number)=>void;edgeTool?:'edge-wall'|'edge-door'|'erase-edge';frame?:{level:Level;state:Snapshot};onPause?:()=>void;
   draft:Scenario;moveMode:boolean;selectedKey:string;guardId:string;stopIndex:number;
   onSelect:(o:EditorObject)=>void;onMove:(s:Scenario)=>void;onPaint:(cell:number)=>void;onError:(message:string)=>void;
 }) {
+  const wrapper=useRef<HTMLDivElement>(null);
+  const [zoom,setZoom]=useState(1),[cameraReset,setCameraReset]=useState(0);
+  const [anchor,setAnchor]=useState({left:12,top:12});
+  useLayoutEffect(()=>{
+    const host=wrapper.current;if(!host||!context)return;
+    const position=()=>{const handle=host.querySelector(`[data-object-key="${CSS.escape(selectedKey)}"]`);if(!handle)return;const a=handle.getBoundingClientRect(),b=host.getBoundingClientRect();setAnchor({left:Math.max(12,Math.min(a.right-b.left+12,b.width-280)),top:Math.max(12,Math.min(a.top-b.top,b.height-300))});};
+    position();const observer=new ResizeObserver(position);observer.observe(host);const camera=host.querySelector('svg.board');const mutations=new MutationObserver(position);if(camera)mutations.observe(camera,{attributes:true,attributeFilter:['viewBox']});return ()=>{observer.disconnect();mutations.disconnect();};
+  },[selectedKey,context,view,draft,frame]);
   const [drag,setDrag]=useState<{object:EditorObject;cell:number;pointer:number}|null>(null);
   const {level,state}=useMemo(()=>{
     if(frame)return frame;
@@ -29,7 +39,7 @@ export function EditorCanvas({edgeTool,draft,moveMode,selectedKey,guardId,stopIn
   const point=(cell:number)=>({x:(cell%width+.5)*32,y:(Math.floor(cell/width)+.5)*32});
   function pointerCell(e:PointerEvent<SVGElement>):number {
     const svg=e.currentTarget.ownerSVGElement!;
-    const matrix=svg.getScreenCTM();if(!matrix)return -1;
+    const matrix=svg.querySelector<SVGGElement>('.editor-surface')?.getScreenCTM();if(!matrix)return -1;
     const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
     const x=Math.floor(p.x/32),y=Math.floor(p.y/32);
     return x<0||y<0||x>=width||y>=level.grid.height?-1:y*width+x;
@@ -48,8 +58,13 @@ export function EditorCanvas({edgeTool,draft,moveMode,selectedKey,guardId,stopIn
   }
   let valid=true;
   if(drag)try{moveEditorObject(draft,drag.object,drag.cell);}catch{valid=false;}
-  return <div className="editor-canvas board-wrap" onKeyDown={e=>{if(e.key==='Escape'){setDrag(null);onError('');}}}>
-    <GameBoard level={level} state={{...state,...selectedGuard}} aiming={false} heatmap={false} showVision={true} overlays={{patrol:true}} onThrow={()=>{}} label="Editable simulation. Drag objects or patrol handles; arrow keys move a focused object.">
+  return <div ref={wrapper} className="editor-canvas board-wrap" onDragOver={e=>{if(e.dataTransfer.types.includes(OBJECT_DRAG_TYPE)){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{
+      const tool=e.dataTransfer.getData(OBJECT_DRAG_TYPE);if(!isObjectTool(tool))return;e.preventDefault();onPause?.();
+      const matrix=wrapper.current?.querySelector<SVGGElement>('.editor-surface')?.getScreenCTM();if(!matrix)return;
+      const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());const x=Math.floor(p.x/32),y=Math.floor(p.y/32);
+      if(x<0||y<0||x>=width||y>=level.grid.height){onError('Drop inside the map.');return;}onPlace?.(tool,y*width+x);
+    }} onKeyDown={e=>{if(e.key==='Escape'){setDrag(null);onError('');}}}>
+    <GameBoard zoom={zoom} onZoomChange={setZoom} cameraResetKey={cameraReset} view={view} level={level} state={{...state,...selectedGuard}} aiming={false} heatmap={false} showVision={true} overlays={{patrol:true}} onThrow={()=>{}} label="Editable simulation. Drag objects or patrol handles; arrow keys move a focused object.">
       <g pointerEvents="none">{draft.fixtures.flatMap(f=>f.kind==='switch'&&selectedKey===`fixture:${f.id}:`?f.lightIds.map(id=>{
         const light=draft.fixtures.find(l=>l.id===id);if(!light)return null;const a=point(f.cell),b=point(light.cell);
         return <line key={id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#f9d48c" strokeDasharray="4 4" strokeWidth="2"/>;
@@ -66,7 +81,7 @@ export function EditorCanvas({edgeTool,draft,moveMode,selectedKey,guardId,stopIn
           const x=p.x+(patrol?10:o.kind==='exit'?-10:0),y=p.y+(patrol?-10:o.kind==='exit'?10:0);
           const active=key===selectedKey||(patrol&&o.index===stopIndex);
           const setting=patrol?route.patrolSettings?.[o.index]:undefined;
-          return <g key={key} role="button" tabIndex={moveMode?0:-1} aria-label={`Move ${o.label}`} aria-pressed={active} className={moveMode?'editor-handle':''} pointerEvents={moveMode?'all':'none'}
+          return <g key={key} data-object-key={key} role="button" tabIndex={moveMode?0:-1} aria-label={`Move ${o.label}`} aria-pressed={active} className={moveMode?'editor-handle':''} pointerEvents={moveMode?'all':'none'}
             onPointerDown={e=>begin(e,o)}
             onKeyDown={e=>{
               if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(o);}
@@ -83,5 +98,7 @@ export function EditorCanvas({edgeTool,draft,moveMode,selectedKey,guardId,stopIn
       </g>
       {edgeTool&&<EdgeCanvasTools draft={draft} tool={edgeTool} onChange={onMove} onError={onError}/>}
     </GameBoard>
+    <div className="editor-camera" aria-label="Canvas zoom"><button aria-label="Zoom out" onClick={()=>setZoom(z=>Math.max(1,z-.25))}>−</button><span>{Math.round(zoom*100)}%</span><button aria-label="Zoom in" onClick={()=>setZoom(z=>Math.min(3,z+.25))}>+</button><button onClick={()=>{setZoom(1);setCameraReset(k=>k+1);}}>Fit map</button></div>
+    {context&&<div className="canvas-context" style={anchor} onPointerDown={e=>{onPause?.();e.stopPropagation();}}>{context}</div>}
   </div>;
 }

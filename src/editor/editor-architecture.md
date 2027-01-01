@@ -55,3 +55,11 @@ Laser gameplay is not supplied by a catalog label. Keep type-specific behaviour 
 Tests cover immutable placement, collision rejection, IDs after movement, dependent link cleanup, group remapping, prefab persistence/import, unfinished boundary authoring, lifecycle export/import and deterministic backward seeking. Existing simulation/editor/replay tests remain the regression boundary.
 
 Multi-selection currently uses the object checklist, not a drag marquee. Prefabs cover fixtures; actor routines use their dedicated inspector. These are explicit interaction choices, not missing persistence or lifecycle support. Browser usability must be checked separately from headless command/replay tests.
+
+## Guided workspace
+
+TimelineEditor owns the Layout / Objects / Actors / Test mode. Build modes always operate on the base draft; Test operates on the selected take and pauses on mode changes. Recorded runs open in Test. Undo/redo follows the current document rather than a hidden take.
+
+ObjectPalette provides searchable categories and click/drag placement using catalog defaults. EditorCanvas transforms pointer/drop coordinates through the rendered surface matrix, so top-down and isometric views share placement rules. Context controls follow the selected fixture and offer duplicate/delete and expandable properties. Zoom and fit change only the camera.
+
+ReplayTracks displays player, guard and civilian rows with authored edit markers and the current playhead. These are edit tracks, not invented motion clips; movement is inspected by scrubbing the simulation. The timeline is mounted only in Test mode. Presets, import/export and group tools remain available under expandable panels.

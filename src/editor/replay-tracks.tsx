@@ -1,0 +1,7 @@
+import type { Recording } from '../replay/recording.ts';
+import type { Scenario } from '../scenarios/scenario.ts';
+export function ReplayTracks({recording,scenario,cursor,onSeek}:{recording:Recording;scenario:Scenario;cursor:number;onSeek:(frame:number)=>void}){
+ const rows=[{id:'player',label:'Player',kind:'player'},...scenario.guards.map(g=>({id:g.id,label:g.name,kind:'guard'})),...(scenario.civilians??[]).map(c=>({id:c.id,label:c.name,kind:'civilian'}))];
+ const length=Math.max(1,recording.inputs.length);
+ return <div className="replay-tracks" aria-label="Actor edit tracks"><div className="track-ruler"><span>Recorded frames</span><span>0</span><span>{recording.inputs.length}</span></div>{rows.map(row=><div className={`replay-track ${row.kind}`} key={row.id}><span>{row.label}</span><div className="track-rail"><div className="track-progress" style={{width:`${cursor/length*100}%`}}/><i className="track-playhead" style={{left:`${cursor/length*100}%`}}/>{recording.edits?.filter(e=>e.patch.entities||(row.kind==='player'?e.patch.player!==undefined:row.kind==='guard'?e.patch.guards?.some(g=>g.id===row.id):e.patch.civilians?.some(c=>c.id===row.id))).map((edit,i)=><button key={i} style={{left:`${edit.tick/length*100}%`}} title={`${row.label} · ${edit.label} · frame ${edit.tick}`} aria-label={`${row.label} edit at frame ${edit.tick}`} onClick={()=>onSeek(edit.tick)}>◆</button>)}</div></div>)}<small>Diamonds mark authored edits. Scrub above to inspect movement.</small></div>;
+}

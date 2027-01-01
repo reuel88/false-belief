@@ -1,9 +1,10 @@
 import type { CivilianDefinition, RoutineStop } from '../game/civilians/civilian-types.ts';
 import type { Scenario } from '../scenarios/scenario.ts';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 const directions=[[0,'Right'],[45,'Down-right'],[90,'Down'],[135,'Down-left'],[180,'Left'],[-135,'Up-left'],[-90,'Up'],[-45,'Up-right']] as const;
-export function CivilianEditor({draft,onChange,frame}:{draft:Scenario;onChange:(s:Scenario)=>void;frame:boolean}){
+export function CivilianEditor({draft,onChange,frame,selectedId}:{draft:Scenario;onChange:(s:Scenario)=>void;frame:boolean;selectedId?:string}){
  const [selected,setSelected]=useState('');
+ useEffect(()=>{if(selectedId)setSelected(selectedId);},[selectedId]);
  const civilians=draft.civilians??[],c=civilians.find(c=>c.id===selected)??civilians[0],width=draft.rows[0].length;
  const update=(patch:Partial<CivilianDefinition>)=>onChange({...draft,civilians:civilians.map(a=>a.id===c.id?{...a,...patch}:a)});
  const cellInput=(label:string,value:number,set:(n:number)=>void)=><div><span>{label}</span><label>X<input aria-label={`${label} X`} type="number" min="0" max={width-1} value={value%width} onChange={e=>{const x=Number(e.target.value);if(Number.isInteger(x)&&x>=0&&x<width)set(Math.floor(value/width)*width+x);}}/></label><label>Y<input aria-label={`${label} Y`} type="number" min="0" max={draft.rows.length-1} value={Math.floor(value/width)} onChange={e=>{const y=Number(e.target.value);if(Number.isInteger(y)&&y>=0&&y<draft.rows.length)set(y*width+value%width);}}/></label></div>;
