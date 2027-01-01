@@ -1,3 +1,4 @@
+import { InvestigationTrails } from './investigation-trails.tsx';
 import { FloorLight } from './floor-light.tsx';
 import { seesPoint } from '../game/world/movement.ts';
 import { coverBlockers } from '../game/world/cover.ts';
@@ -40,11 +41,6 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
   const fixtureWorld = fixture ? worldFixturePoint(grid,fixture) : null;
   const fixturePoint = fixtureWorld ? {x:fixtureWorld.x*tile,y:fixtureWorld.y*tile} : null;
   const promptPoint = isometric ? projectIsometric(player,grid.height) : player;
-  const investigations = new Map<Cell, string[]>();
-  if (overlays.investigationGhosts) for (const guard of state.guards) {
-    if (guard.mode !== 'investigate') continue;
-    investigations.set(guard.target, [...(investigations.get(guard.target) ?? []), guard.id]);
-  }
   const target = center(state.target), goal = center(level.objective), exit = center(level.exit);
   const maximum = Math.max(...state.belief, 1e-10);
   const baseline = 1 / grid.walkable.length;
@@ -157,18 +153,6 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
             {!isometric && !device.spent && <text x={point.x} y={point.y-10} textAnchor="middle" fill="#f9d48c" stroke="#111719" strokeWidth="3" paintOrder="stroke" fontSize="11">{remaining}</text>}
           </g>;
         })}
-        {[...investigations].map(([cell, ids]) => {
-          const point = center(cell), label = `${ids.join('/')} investigating`;
-          const labelX = Math.max(62, Math.min(grid.width * tile - 62, point.x));
-          const labelY = point.y < 30 ? point.y + 25 : point.y - 20;
-          return <g key={cell} className="investigation-ghost" role="img" aria-label={`${label} at tile (${coord(cell)})`}>
-            <title>{`${label}: intended destination, not a confirmed player location.`}</title>
-            <circle cx={point.x} cy={point.y} r="14" fill="#b9b3f5" fillOpacity=".08" />
-            <circle cx={point.x} cy={point.y} r="9" fill="#b9b3f5" fillOpacity=".22" stroke="#d4cffc" strokeOpacity=".8" strokeWidth="1.5" strokeDasharray="3 2" />
-            <circle cx={point.x} cy={point.y} r="2.5" fill="#d4cffc" fillOpacity=".55" />
-            {!isometric && <text x={labelX} y={labelY} textAnchor="middle" fill="#d4cffc" stroke="#111719" strokeWidth="3" paintOrder="stroke" fontSize="10" fontWeight="600">{label}</text>}
-          </g>;
-        })}
         {!isometric && <g className="player-marker" role="img" aria-label={`Player: ${exposure.label}, ${Math.round(exposure.brightness*100)}% illumination`}>
           <title>{`${exposure.label} · ${Math.round(exposure.brightness*100)}% illumination. Darkness slows identification; it does not make you invisible.`}</title>
           <circle cx={player.x} cy={player.y} r="14" fill={exposure.body} fillOpacity={exposure.exposed?.1:0} />
@@ -181,7 +165,8 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
       {interaction && fixturePoint && !isometric && <rect pointerEvents="none" x={fixturePoint.x-15} y={fixturePoint.y-15} width="30" height="30" rx="3" fill="#9bf4cf" fillOpacity=".12" stroke="#9bf4cf" strokeWidth="2"/>}
       {children}
       </g>
-      {isometric && <IsometricPieces level={level} state={state} playerFacing={playerFacing} investigations={investigations} interactionId={interaction?.id}/>}
+      {isometric && <IsometricPieces level={level} state={state} playerFacing={playerFacing} interactionId={interaction?.id}/>}
+      {overlays.investigationGhosts && <InvestigationTrails grid={grid} guards={state.guards} project={p=>isometric?projectIsometric({x:p.x*tile,y:p.y*tile},grid.height):{x:p.x*tile,y:p.y*tile}}/>}
     </svg>
     {!aiming&&state.status==='playing'&&onInteract&&state.interactions.length>0&&<InteractionPrompt svg={camera} point={promptPoint} choices={[...state.interactions].sort((a,b)=>a.id.localeCompare(b.id))} selected={interactionId} onInteract={onInteract} onHighlight={setHoverInteraction}/>}
     </>

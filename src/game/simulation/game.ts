@@ -263,7 +263,7 @@ export class Game {
     if (radioEnabled && this.agents.length > 1) {
       for (const agent of this.agents) {
         const state = agent.snapshot();
-        this.radio.claim(agent.id, state.intrusionConfirmed && (state.mode === 'search' || state.mode === 'panic') ? state.searchArea : null, this.tick);
+        this.radio.claim(agent.id, state.intrusionConfirmed && (state.mode === 'search' || state.mode === 'panic') ? state.searchArea : null, this.tick, state.investigationTrail?.origin, state.investigationTrail?.cells.at(-1));
       }
     }
     if (this.caught()) {

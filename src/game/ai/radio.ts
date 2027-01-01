@@ -8,7 +8,7 @@ export type RadioReport = Readonly<{
   historical?: boolean; nonSpatial?: boolean;
   reliability: number; kind: ReportKind; cells: readonly Cell[];
 }>;
-export type SearchClaim = Readonly<{ sourceId: string; area: string | null; sentAt: number; deliverAt: number; expiresAt: number }>;
+export type SearchClaim = Readonly<{ sourceId: string; area: string | null; origin?: Cell; destination?: Cell; sentAt: number; deliverAt: number; expiresAt: number }>;
 export type RadioDelivery = Readonly<{ reports: readonly RadioReport[]; claims: readonly SearchClaim[] }>;
 
 /** A physical event has the same root across witnesses; radio never creates a new root. */
@@ -27,7 +27,7 @@ export class RadioNetwork {
   private suspected = new Set<string>();
   private confirmed = new Set<string>();
   private theft = new Set<string>();
-  private lastClaim = new Map<string, { area: string | null; tick: number }>();
+  private lastClaim = new Map<string, { area: string | null; tick: number; origin?: Cell; destination?: Cell }>();
   clear(): void { this.reports = []; this.claims = []; this.suspected.clear(); this.confirmed.clear(); this.theft.clear(); this.lastClaim.clear(); }
   take(tick: number): RadioDelivery {
     const reports = this.reports.filter(r => r.deliverAt <= tick && tick-r.observedAt <= AI.radioMaxAge);
@@ -56,11 +56,11 @@ export class RadioNetwork {
       cells: evidence.type === 'glimpse' ? [...evidence.cells] : [evidence.type === 'sound' ? evidence.source : evidence.cell] });
     return true;
   }
-  claim(sourceId: string, area: string | null, tick: number): void {
+  claim(sourceId: string, area: string | null, tick: number, origin?: Cell, destination?: Cell): void {
     const previous = this.lastClaim.get(sourceId);
-    if (previous?.area === area && tick-previous.tick < AI.radioClaimRefresh) return;
-    this.lastClaim.set(sourceId,{area,tick});
-    this.claims.push({ sourceId, area, sentAt: tick, deliverAt: tick+AI.radioDelayTicks, expiresAt: tick+AI.radioClaimLifetime });
+    if (previous?.area === area && previous.origin===origin && previous.destination===destination && tick-previous.tick < AI.radioClaimRefresh) return;
+    this.lastClaim.set(sourceId,{area,tick,origin,destination});
+    this.claims.push({ sourceId, area, origin, destination, sentAt: tick, deliverAt: tick+AI.radioDelayTicks, expiresAt: tick+AI.radioClaimLifetime });
   }
   get pending(): number { return this.reports.length; }
 }

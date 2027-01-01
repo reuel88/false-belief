@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import type { Level } from '../game/world/level.ts';
 import type { Snapshot } from '../game/simulation/snapshot.ts';
 import type { FixtureState } from '../game/world/environment.ts';
-import type { Cell, Vector } from '../game/world/grid.ts';
+import type { Vector } from '../game/world/grid.ts';
 import { tile } from './board-geometry.ts';
 import { projectDirection, projectIsometric } from './isometric-projection.ts';
 import { PixelCharacter } from './pixel-character.tsx';
@@ -39,7 +39,7 @@ function PixelFixture({ fixture, position, selected = false }: { fixture: Fixtur
   </g>;
 }
 
-export function IsometricPieces({ level, state, playerFacing, investigations, interactionId }: { interactionId?: string; level: Level; state: Snapshot; playerFacing: Vector; investigations: Map<Cell, string[]> }) {
+export function IsometricPieces({ level, state, playerFacing, interactionId }: { interactionId?: string; level: Level; state: Snapshot; playerFacing: Vector }) {
   const { grid } = level;
   const project = (position: Vector) => projectIsometric({ x: position.x * tile, y: position.y * tile }, grid.height);
   const player = project(state.playerPosition);
@@ -81,10 +81,6 @@ export function IsometricPieces({ level, state, playerFacing, investigations, in
   pieces.sort((a,b)=>a.depth-b.depth);
   return <g pointerEvents="none" aria-label="Pixel-style walls, objects and characters">
     {pieces.map(piece=><g key={piece.key}>{piece.node}</g>)}
-    {[...investigations].map(([cell,ids])=>{
-      const p=grid.point(cell),point=project({x:p.x+.5,y:p.y+.5});
-      return <text key={`ghost-${cell}`} x={point.x} y={point.y-18} textAnchor="middle" fill="#d4cffc" stroke="#111719" strokeWidth="3" paintOrder="stroke" fontSize="10">{ids.join('/')} investigating</text>;
-    })}
     {state.decoyDevices.filter(d=>!d.spent).map(device=>{
       const p=grid.point(device.cell),point=project({x:p.x+.5,y:p.y+.5});
       return <text key={device.id} x={point.x} y={point.y-12} textAnchor="middle" fill="#f9d48c" stroke="#111719" strokeWidth="3" paintOrder="stroke" fontSize="11">{Math.max(0,device.triggerAt-state.tick)}</text>;

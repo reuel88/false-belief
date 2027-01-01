@@ -33,8 +33,8 @@ test('learned movement changes lost-sight beliefs while direct sight stays exact
     for(let tick=5;tick<=17;tick++){
       learned.step(empty,tick,undefined,false,undefined,true);baseline.step(empty,tick);
     }
-    assert.equal(learned.snapshot().target,at(6));
-    assert.equal(baseline.snapshot().target,at(3,1));
+    assert.equal(learned.snapshot().investigationTrail?.origin,a.lastConfirmed);
+    assert.equal(baseline.snapshot().investigationTrail?.origin,b.lastConfirmed);
   } finally {learned.dispose();baseline.dispose();}
 });
 

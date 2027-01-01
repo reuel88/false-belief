@@ -1,3 +1,4 @@
+import { investigationTrail, type InvestigationTrail } from './investigation-trail.ts';
 import { DEFAULT_SPEEDS } from '../config/speed-settings.ts';
 import type { SpeedSettings } from '../config/speed-settings.ts';
 import { cellCenter, positionCell, distance, moveBody } from '../world/movement.ts';
@@ -31,6 +32,7 @@ import type { LogEntry } from '../simulation/snapshot.ts';
 export type RadioActivity = Readonly<{ kind: 'sending' | 'receiving' | 'both'; tick: number }>;
 
 export type GuardSnapshot = Readonly<{
+  investigationTrail?: InvestigationTrail;
   deception: DeceptionSnapshot;
   prediction: PredictionSnapshot;
   personality: Personality;
@@ -56,6 +58,11 @@ export class GuardAgent {
   private readonly deception: Deception;
   private readonly playerPrediction: PlayerPrediction;
   private suspiciousUntil = 0;
+  private trail: InvestigationTrail | undefined;
+  private trailIndex = 0;
+  private readonly clearedSpots = new Set<Cell>();
+  private readonly knownOpenDoors = new Set<string>();
+  private readonly checkedDoorways = new Set<string>();
   private suspicion = initialSuspicion();
   private lastConfirmed: Cell | null = null;
   private lastVisualTick = -Infinity;
@@ -147,6 +154,7 @@ export class GuardAgent {
     }
     return {
       deception: this.deception.snapshot(this.tick),
+      investigationTrail: this.trail ? {...this.trail,cells:[...this.trail.cells]} : undefined,
       prediction: this.playerPrediction.snapshot(this.tick),
       personality: this.personality,
       activity: this.activity, looking: this.looking,
@@ -281,9 +289,9 @@ export class GuardAgent {
       const previous = this.claims.get(claim.sourceId);
       if (!previous || previous.sentAt <= claim.sentAt) this.claims.set(claim.sourceId,{...claim});
     }
-    for (const [id, claim] of this.claims) if (claim.expiresAt <= tick || claim.area === null) this.claims.delete(id);
+    for (const [id, claim] of this.claims) if (claim.expiresAt <= tick || (claim.area === null && claim.origin === undefined)) this.claims.delete(id);
     // Lower guard ID wins a simultaneous claim; otherwise respect an occupied room.
-    this.roomSearch.setClaims([...this.claims.values()].filter(c => c.area !== this.roomSearch.area || c.sourceId < this.id).map(c => c.area!));
+    this.roomSearch.setClaims([...this.claims.values()].filter(c => c.area!==null && (c.area !== this.roomSearch.area || c.sourceId < this.id)).map(c => c.area!));
     let reported = false, corrected = false;
     for (const report of [...delivery.reports].sort((a,b) => (b.reliability*this.trustFor(b.sourceId))-(a.reliability*this.trustFor(a.sourceId)) || a.sourceId.localeCompare(b.sourceId))) {
       if (report.sourceId === this.id || this.received.has(report.id) || this.environmentalEvidence.has(report.id) || tick-report.observedAt > AI.radioMaxAge) continue;
@@ -410,11 +418,18 @@ export class GuardAgent {
       }
     }
 
+    for(const f of this.level.fixtures??[])if(f.kind==='door' && observation.visible.has(f.cell)) {
+      if(environment?.doorState?.(f.cell,undefined,f.id)?.open)this.knownOpenDoors.add(f.id);
+      else this.knownOpenDoors.delete(f.id);
+    }
     const actOnSuspicion = this.suspicion.intrusionConfirmed || this.suspicion.presence >= this.personality.policy.investigateThreshold;
     if (!actOnSuspicion && this.glimpseTarget === null) this.pendingSoundRetarget = false;
-    const reached = this.guard === this.target;
+    let reached = this.guard === this.target;
     const freshEvidence = !!glimpse || (actOnSuspicion && (!!clue || reported || observation.heard !== null)) || observation.seen !== null || observation.acquiring || observation.evidence.some(e => e.type === 'theft');
-    if (freshEvidence) this.lookAround.cancel();
+    if (freshEvidence) { this.lookAround.cancel(); this.trail = undefined; this.trailIndex = 0; this.checkedDoorways.clear();
+      const clues=[...(clue?[clue.cell]:[]),...delivery.reports.flatMap(r=>r.cells),...(glimpse?.cells??[]),...(observation.heard?[observation.heard.source]:[]),...(observation.seen!==null?[observation.seen]:[])];
+      for(const cell of this.clearedSpots)if(clues.some(c=>{const a=grid.point(c),b=grid.point(cell);return Math.hypot(a.x-b.x,a.y-b.y)<=2;}))this.clearedSpots.delete(cell);
+    }
     else if (!this.lookAround.active) {
       const stagger = [...this.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % AI.pauseStaggerTicks;
       if ((previousMode === 'patrol') && this.guard === this.level.patrol[this.patrolIndex]) {
@@ -422,14 +437,31 @@ export class GuardAgent {
         this.lookAround.start(stop?.behavior === 'face' ? 'Watching chosen patrol direction' : 'Looking around at patrol stop',
           stop?.behavior === 'face' ? stop.facing! : this.facing,
           stop?.waitTicks ?? this.personality.policy.patrolPauseTicks + stagger, stop?.behavior === 'face');
-      } else if (previousMode === 'suspicious' || (previousMode === 'investigate' && reached && (this.suspicion.intrusionConfirmed || this.tick >= this.suspiciousUntil))) {
-        this.lookAround.start(this.glimpseTarget !== null ? 'Inspecting the glimpsed area' : 'Inspecting the suspected sound location', this.facing, previousMode === 'suspicious' ? AI.suspiciousInspectionTicks : this.personality.policy.investigationPauseTicks + stagger);
+      } else if (previousMode === 'suspicious' || ((previousMode === 'investigate' || (previousMode === 'search' && this.trail)) && reached)) {
+        const cover = this.trailIndex>0 && this.trail?.lookAt!==undefined ? grid.point(this.trail.lookAt) : undefined;
+        const here=grid.point(this.guard);
+        this.lookAround.start(this.trail?.role==='watch-exit' ? 'Watching the exit for the other guard' : cover ? 'Checking behind cover' : this.glimpseTarget !== null ? 'Inspecting the glimpsed area' : 'Inspecting the suspected sound location', cover ? {x:cover.x-here.x,y:cover.y-here.y} : this.facing, previousMode === 'suspicious' ? AI.suspiciousInspectionTicks : Math.max(2,Math.round((this.personality.policy.investigationPauseTicks + stagger)*(this.suspicion.intrusionConfirmed?.5:1))), !!cover);
       } else if (previousMode === 'chase') {
         this.lookAround.start('Lost contact — checking escape directions', this.facing, this.suspicion.theftKnown ? AI.panicLookTicks * 2 : AI.lostSightPauseTicks + stagger);
       }
     }
-    const look = this.lookAround.step(this.facing);
+    let look = this.lookAround.step(this.facing);
+    if(this.trail && this.trailIndex>0 && reached && !look.hold && !freshEvidence){
+      for(const cell of this.trail.cells)this.clearedSpots.add(cell);
+      if(this.trail.lookAt!==undefined)this.clearedSpots.add(this.trail.lookAt);
+    }
     if ((previousMode === 'suspicious' || this.suspicion.intrusionConfirmed) && this.glimpseTarget !== null && reached && !look.hold && !glimpse && !observation.acquiring) this.glimpseTarget = null;
+    if (this.trail && reached && !look.hold && !freshEvidence && this.trailIndex < this.trail.cells.length-1) {
+      this.trailIndex = this.trail.cells.length-1;
+      this.target = this.trail.cells[this.trailIndex];
+      this.glimpseTarget = null;
+      this.motionTarget = null;
+      reached = false;
+      const a=grid.point(this.guard),b=grid.point(this.trail.cells[1]);
+      this.lookAround.start('Checking the escape direction',{x:b.x-a.x,y:b.y-a.y},this.suspicion.intrusionConfirmed?1:2,true);
+      look=this.lookAround.step(this.facing);
+    }
+    const followingTrail = !!this.trail && (!reached || look.hold);
     const mode = this.controller.evaluate({
       suspicious: this.tick<this.suspiciousUntil,
       inspectionComplete: previousMode === 'suspicious' && !look.hold,
@@ -439,7 +471,7 @@ export class GuardAgent {
       heardNoise: observation.heard !== null && actOnSuspicion,
       glimpsed: !!glimpse || (!!clue && actOnSuspicion),
       reachedTarget: reached && !look.hold,
-      evidenceExpired: this.glimpseTarget === null && this.tick - this.lastEvidence > RULES.evidenceTimeout && this.suspicion.presence < AI.calmThreshold,
+      evidenceExpired: !followingTrail && this.glimpseTarget === null && this.tick - this.lastEvidence > RULES.evidenceTimeout && this.suspicion.presence < AI.calmThreshold,
     });
     if (mode !== previousMode) {
       if (mode === 'suspicious') {
@@ -470,10 +502,12 @@ export class GuardAgent {
         this.motionTarget = null;
       }
       this.roomSearch.interrupt();
+    } else if (followingTrail && (mode === 'investigate' || mode === 'search')) {
+      this.target = this.trail!.cells[this.trailIndex];
     } else if (mode === 'investigate' && this.glimpseTarget !== null) {
       this.target = this.glimpseTarget;
     } else if ((mode === 'search' || mode === 'panic') && this.suspicion.intrusionConfirmed && !this.pendingSoundRetarget) {
-      inspection = this.roomSearch.plan(this.belief, this.guard, mode === 'panic', this.facing, this.personality.policy.searchLookTicks);
+      inspection = this.roomSearch.plan(this.belief, this.guard, mode === 'panic', this.facing, Math.max(2,Math.round(this.personality.policy.searchLookTicks*.5)));
       this.target = inspection.target;
     } else if (shouldRetarget(mode, previousMode, reached, this.tick - this.lastRetarget, this.pendingSoundRetarget, RULES.retargetEvery)) {
       const previousTarget = this.target;
@@ -490,6 +524,16 @@ export class GuardAgent {
       this.lastRetarget = this.tick;
     }
 
+    if (mode !== 'investigate' && mode !== 'search') this.trail = undefined;
+    else if (!this.trail || (mode === 'search' && reached && !look.hold) || (this.trail.role!=='watch-exit' && delivery.claims.some(c=>c.sourceId.localeCompare(this.id)<0&&c.origin===this.trail?.origin))) {
+      const origin = this.trail && delivery.claims.some(c=>c.origin===this.trail?.origin&&c.sourceId.localeCompare(this.id)<0) ? this.trail.origin : mode === 'search' && previousMode === 'chase' ? (this.lastConfirmed ?? this.target) : this.target;
+      const nearbyClaims=[...this.claims.values()].filter(c=>c.sourceId!==this.id&&c.expiresAt>this.tick&&c.origin!==undefined&&(()=>{const a=grid.point(c.origin!),b=grid.point(origin);return Math.hypot(a.x-b.x,a.y-b.y)<=6;})());
+      const watchExit=nearbyClaims.some(c=>c.sourceId.localeCompare(this.id)<0);
+      this.trail = investigationTrail(grid, origin, this.belief, this.facing, environment?.furniture, {fixtures:this.level.fixtures,areas:this.level.searchAreas,observer:this.guard,visited:this.visited,tick:this.tick,cleared:this.clearedSpots,openDoors:this.knownOpenDoors,watchExit,reserved:new Set(nearbyClaims.flatMap(c=>c.destination===undefined?[]:[c.destination]))});
+      this.trailIndex = 0;
+      this.target = origin;
+    }
+
     if (this.suspicion.intrusionConfirmed) { this.closeTask = null; this.crossingDoor = null; }
     if (this.closeTask && !environment?.doorState?.(this.closeTask.cell,undefined,this.closeTask.id)?.open) this.closeTask = null;
     const canMaintain = this.glimpseTarget === null && !this.closeTask && environment && observation.seen === null && !observation.heard && !observation.acquiring && !glimpse && !radioHolding;
@@ -497,6 +541,7 @@ export class GuardAgent {
       const distance = grid.distances(this.guard);
       const task = [...this.lightTasks.entries()].filter(([,t]) => distance[t.cell] >= 0).sort((a,b) => distance[a[1].cell]-distance[b[1].cell] || a[0].localeCompare(b[0]))[0];
       if (task) {
+        this.trail = undefined;
         const [id, light] = task;
         const policy = this.personality.policy;
         const replace = policy.replaceBulbAfter !== null && light.occurrences >= policy.replaceBulbAfter && !this.replacedBulbs.has(id);
@@ -537,9 +582,21 @@ export class GuardAgent {
       if (this.doorTask?.id !== nextDoor.id) this.doorTask = {id:nextDoor.id,progress:0};
       this.doorTask.progress++;
       this.environmentActivity = 'Opening door…';
-      inspection = {target:this.guard,hold:true};
+      const a=grid.point(this.guard),b=grid.point(grid.nextStep(this.guard,this.target,environment?.furniture));
+      inspection = {target:this.guard,hold:true,facing:{x:b.x-a.x,y:b.y-a.y}};
       if (this.doorTask.progress >= AI.doorOpenTicks) { environment!.openDoor(nextDoor.id,this.guard); this.doorTask = null; }
     } else this.doorTask = null;
+    if(!inspection?.hold && this.trail && mode!=='chase' && !radioHolding){
+      const next=grid.nextStep(this.guard,this.target,environment?.furniture),door=environment?.doorState?.(next,this.guard);
+      if(door?.open&&!this.checkedDoorways.has(door.id)){
+        this.checkedDoorways.add(door.id);
+        const a=grid.point(this.guard),b=grid.point(next);
+        this.lookAround.start('Checking through the doorway',{x:b.x-a.x,y:b.y-a.y},this.suspicion.intrusionConfirmed?1:2,true);
+        const peek=this.lookAround.step(this.facing);
+        inspection={target:this.guard,hold:peek.hold,facing:peek.facing};
+        this.activity='Checking through the doorway';
+      }
+    }
     if (this.closeTask && environment?.closeDoor && !radioHolding) {
       const door = this.closeTask;
       inspection = {target:this.guard,hold:true};
