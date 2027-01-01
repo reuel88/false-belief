@@ -82,3 +82,7 @@
 .interaction-ring .object-interaction-prompt { pointer-events:auto; max-width:180px; }
 
 .object-interaction-prompt .interaction-keys { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; overflow: visible; }
+
+/* The editor is a full-width workspace rather than a centered content page. */
+.lab-panel.level-editor { width: 100%; max-width: none; margin: 0; padding: 20px 16px; }
+@media (max-width: 800px) { .lab-panel.level-editor { padding: 16px 8px; } }

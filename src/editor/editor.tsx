@@ -77,7 +77,7 @@ export function Editor({draft,setDraft,onPlay,onExport,onImport,onUndo,onRedo,ca
     const id=['A','B','C','D','E'].find(id=>!draft.guards.some(g=>g.id===id))!;
     setDraft({...draft,guards:[...draft.guards,{id,name:`Guard ${id}`,spawn:cell,facing:{x:1,y:0},patrol:[cell],personality:'balanced'}]});setGuardId(id);
   }
-  return <section className="lab-panel" aria-label="Level editor" onKeyDown={e=>{
+  return <section className="lab-panel level-editor" aria-label="Level editor" onKeyDown={e=>{
     if(!(e.metaKey||e.ctrlKey)||e.key.toLowerCase()!=='z'||(e.target instanceof HTMLElement&&['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)))return;
     e.preventDefault();setError('');if(e.shiftKey)onRedo();else onUndo();
   }}>
