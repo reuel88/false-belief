@@ -23,7 +23,7 @@ const directions = [[-135,'Up-left','↖'],[-90,'Up','↑'],[-45,'Up-right','↗
 const angleOf=(v:{x:number;y:number})=>Math.round(Math.atan2(v.y,v.x)*180/Math.PI);
 
 type Tool='template'|ObjectTool|'edge-wall'|'edge-door'|'erase-edge'|'move'|'wall'|'floor'|'player'|'exit'|'data'|'guard'|'patrol'|'door'|'light'|'switch'|'case'|'erase-fixture';
-export function Editor({mode,onModeChange,draft,setDraft,onPlay,onExport,onImport,onUndo,onRedo,canUndo,canRedo,timeline,frame,onPause}: {mode:EditorMode;onModeChange:(mode:EditorMode)=>void;timeline?:ReactNode;frame?:{level:Level;state:Snapshot};onPause?:()=>void;onUndo:()=>void;onRedo:()=>void;canUndo:boolean;canRedo:boolean;draft:Scenario;setDraft:(s:Scenario)=>void;onPlay:(s:Scenario)=>void;onExport:()=>void;onImport:(file:File)=>void}) {
+export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onExport,onImport,onUndo,onRedo,canUndo,canRedo,timeline,frame,onPause}: {active?:boolean;mode:EditorMode;onModeChange:(mode:EditorMode)=>void;timeline?:ReactNode;frame?:{level:Level;state:Snapshot};onPause?:()=>void;onUndo:()=>void;onRedo:()=>void;canUndo:boolean;canRedo:boolean;draft:Scenario;setDraft:(s:Scenario)=>void;onPlay:(s:Scenario)=>void;onExport:()=>void;onImport:(file:File)=>void}) {
   const [tool,setTool]=useState<Tool>('move'), [guardId,setGuardId]=useState(draft.guards[0].id), [error,setError]=useState('');
   const [templates,setTemplates]=useState<Prefab[]>(()=>{try{return loadPrefabs(localStorage);}catch{return [];}}),[template,setTemplate]=useState<Prefab|null>(null);
   const [width,setWidth]=useState(15), [height,setHeight]=useState(11);
@@ -86,14 +86,22 @@ export function Editor({mode,onModeChange,draft,setDraft,onPlay,onExport,onImpor
   const changeMode=(next:EditorMode)=>{setTool('move');setSelectedKey('');setSelectedIds([]);setError('');onModeChange(next);};
   const context=activeObject?.kind==='fixture'&&tool==='move'?<div className="object-context" aria-label="Selected object controls"><div className="context-heading"><strong>{activeObject.label}</strong><button aria-label="Close object controls" onClick={()=>setSelectedKey('')}>×</button></div><div className="lab-actions"><button onClick={()=>{const p=capture();if(p){setTemplate(p);setTool('template');}}}>Duplicate</button><button onClick={()=>{setDraft(removeObjects(draft,[activeObject.id]));setSelectedKey('');}}>Delete</button></div><details><summary>Properties</summary><FixtureInspector draft={draft} setDraft={setDraft} selectedKey={selectedKey}/></details></div>:undefined;
   const modeTools:Tool[]=mode==='layout'?['move','edge-wall','edge-door','erase-edge','wall','floor','player','exit','data']:mode==='actors'?['move','guard','patrol']:mode==='test'?['move','patrol','erase-fixture']:['move','erase-fixture'];
-  return <section className="lab-panel level-editor" aria-label="Level editor" onKeyDown={e=>{
-    if(!(e.metaKey||e.ctrlKey)||e.key.toLowerCase()!=='z'||(e.target instanceof HTMLElement&&['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)))return;
-    e.preventDefault();setError('');if(e.shiftKey)onRedo();else onUndo();
-  }}>
-    <header className="editor-header"><div><h1>{draft.name}</h1><span className="editor-subtitle">Level editor{frame?' · Editing a replay take':''}</span></div><div className="lab-actions"><button disabled={!canUndo} onClick={()=>{setError('');onUndo();}}>Undo</button><button disabled={!canRedo} onClick={()=>{setError('');onRedo();}}>Redo</button>{!frame&&<button onClick={onExport} disabled={!!validation}>Export level</button>}<button className="primary" disabled={!!validation} onClick={()=>onPlay(parseScenario(draft))}>Play level</button></div></header>
+  useEffect(()=>{
+    if(!active)return;
+    const shortcut=(e:KeyboardEvent)=>{
+      if(e.defaultPrevented||e.altKey||!(e.metaKey||e.ctrlKey))return;
+      if(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
+      const key=e.key.toLowerCase(),redo=key==='z'&&e.shiftKey||key==='y'&&e.ctrlKey;
+      if(key!=='z'&&!redo)return;
+      e.preventDefault();setError('');if(redo){if(canRedo)onRedo();}else if(canUndo)onUndo();
+    };
+    document.addEventListener('keydown',shortcut);return ()=>document.removeEventListener('keydown',shortcut);
+  },[active,onUndo,onRedo,canUndo,canRedo]);
+  return <section className="lab-panel level-editor" aria-label="Level editor">
+    <header className="editor-header"><div><h1>{draft.name}</h1><span className="editor-subtitle">Level editor{frame?' · Editing a replay take':''}</span></div><div className="lab-actions"><button disabled={!canUndo} onClick={()=>{setError('');onUndo();}} title="Undo (⌘Z / Ctrl+Z)">Undo</button><button disabled={!canRedo} onClick={()=>{setError('');onRedo();}} title="Redo (⇧⌘Z / Ctrl+Shift+Z)">Redo</button>{!frame&&<button onClick={onExport} disabled={!!validation}>Export level</button>}<button className="primary" disabled={!!validation} onClick={()=>onPlay(parseScenario(draft))}>Play level</button></div></header>
     <nav className="editor-modes" aria-label="Editor modes">{EDITOR_MODES.map((m,i)=><button key={m.id} aria-pressed={mode===m.id} onClick={()=>changeMode(m.id)}><span>{i+1}</span>{m.label}</button>)}</nav>
     <div className="guided-workspace"><div className="editor-stage"><div className="canvas-toolbar"><div className="editor-tools" aria-label="Painting tools">{modeTools.map(t=><button key={t} aria-pressed={tool===t} onClick={()=>{setTool(t);setSelectedKey('');}}>{t==='move'?'Select / move':t.replaceAll('-',' ')}</button>)}</div><div className="lab-actions"><button aria-pressed={view==='isometric'} onClick={()=>setView('isometric')}>Isometric</button><button aria-pressed={view==='top-down'} onClick={()=>setView('top-down')}>Top-down</button></div></div>
-<EditorCanvas edgeTool={!frame&&(tool==='edge-wall'||tool==='edge-door'||tool==='erase-edge')?tool:undefined} draft={draft} frame={frame} onPause={onPause} moveMode={tool==='move'} selectedKey={selectedKey} guardId={selected.id} stopIndex={activeStop} onSelect={selectObject} onMove={setDraft} onPaint={paint} onPlace={(t,cell)=>paint(cell,t)} view={view} context={context} onError={setError}/>
+<EditorCanvas moveBoundaries={mode==='layout'&&!frame} edgeTool={!frame&&(tool==='edge-wall'||tool==='edge-door'||tool==='erase-edge')?tool:undefined} draft={draft} frame={frame} onPause={onPause} moveMode={tool==='move'} selectedKey={selectedKey} guardId={selected.id} stopIndex={activeStop} onSelect={selectObject} onMove={setDraft} onPaint={paint} onPlace={(t,cell)=>paint(cell,t)} view={view} context={context} onError={setError}/>
     <div className="editor-status"><span>{tool==='move'?EDITOR_MODES.find(m=>m.id===mode)?.hint:`${tool==='template'?template?.name:tool} selected · Click a tile to place · Select / move to finish`}</span><span>{validation?'Layout needs attention':'✓ Ready to test'}</span></div>
     {mode==='test'&&timeline}
     </div><aside className="guided-inspector" onPointerDown={onPause} onFocusCapture={onPause}>
