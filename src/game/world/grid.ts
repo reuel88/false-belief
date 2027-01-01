@@ -16,6 +16,9 @@ export class Grid {
   readonly neighbours: readonly (readonly Cell[])[];
 
   readonly boundaries: readonly Boundary[];
+  private readonly boundaryTokens = new Map<string, number>();
+  private readonly verticalEdges: (Boundary | undefined)[] = [];
+  private readonly horizontalEdges: (Boundary | undefined)[] = [];
 
   constructor(rows: readonly string[], boundaries: readonly Boundary[] = []) {
     if (!rows.length || !rows[0].length || rows.some(row => row.length !== rows[0].length)) {
@@ -31,6 +34,10 @@ export class Grid {
       ids.add(edge.id);edges.add(key);
     }
     this.boundaries=boundaries.map(edge=>({...edge}));
+    this.boundaries.forEach((edge,index)=>{
+      this.boundaryTokens.set(edge.id,-2-index);
+      (edge.axis==='x'?this.verticalEdges:this.horizontalEdges)[edge.y*(this.width+1)+edge.x]=edge;
+    });
     const walls = new Set<Cell>();
     rows.forEach((row, y) => [...row].forEach((tile, x) => {
       if (tile === '#') walls.add(this.cell(x, y));
@@ -56,16 +63,32 @@ export class Grid {
   }
 
   /** Negative blocker tokens represent closed boundary doors without occupying either floor cell. */
-  edgeToken(id:string):number { const index=this.boundaries.findIndex(edge=>edge.id===id);return index<0?-1:-2-index; }
+  edgeToken(id:string):number { return this.boundaryTokens.get(id)??-1; }
   edgeBetween(from:Cell,to:Cell):Boundary|undefined {
     const a=this.point(from),b=this.point(to);
     if(Math.abs(a.x-b.x)+Math.abs(a.y-b.y)!==1)return undefined;
     const axis=a.x===b.x?'y':'x',x=Math.max(a.x,b.x),y=Math.max(a.y,b.y);
-    return this.boundaries.find(edge=>edge.axis===axis&&edge.x===x&&edge.y===y);
+    return (axis==='x'?this.verticalEdges:this.horizontalEdges)[y*(this.width+1)+x];
   }
   edgeBlocked(edge:Boundary,blocked:ReadonlySet<Cell>):boolean {return edge.kind==='wall'||blocked.has(this.edgeToken(edge.id));}
   edgeLineClear(a:Vector,b:Vector,blocked:ReadonlySet<Cell>=new Set()):boolean {
-    return !this.boundaries.some(edge=>this.edgeBlocked(edge,blocked)&&segmentHitsEdge(a,b,edge));
+    // Visit integer grid lines crossed by the segment, rather than every wall.
+    // Keep the exact intersection predicate for tangent and collinear corners.
+    for (const axis of ['x','y'] as const) {
+      const other=axis==='x'?'y':'x',delta=b[axis]-a[axis];
+      const limit=axis==='x'?this.width:this.height;
+      for(let line=Math.max(0,Math.ceil(Math.min(a[axis],b[axis])-1e-10));line<=Math.min(limit,Math.floor(Math.max(a[axis],b[axis])+1e-10));line++){
+        const parallel=Math.abs(delta)<1e-10;
+        const along=parallel?0:a[other]+(b[other]-a[other])*(line-a[axis])/delta;
+        const low=parallel?Math.min(a[other],b[other]):along;
+        const high=parallel?Math.max(a[other],b[other]):along;
+        for(let unit=Math.max(0,Math.floor(low-1e-10));unit<=Math.min((axis==='x'?this.height:this.width)-1,Math.floor(high+1e-10));unit++){
+          const edge=axis==='x'?this.verticalEdges[unit*(this.width+1)+line]:this.horizontalEdges[line*(this.width+1)+unit];
+          if(edge&&this.edgeBlocked(edge,blocked)&&segmentHitsEdge(a,b,edge))return false;
+        }
+      }
+    }
+    return true;
   }
   move(cell: Cell, direction: Vector, blocked:ReadonlySet<Cell>=new Set()): Cell {
     if (Math.abs(direction.x) + Math.abs(direction.y) !== 1) return cell;
@@ -97,6 +120,21 @@ export class Grid {
     const distance = this.distances(destination,blocked);
     if (distance[from] <= 0) return from;
     return this.neighbours[from].find(next => distance[next] === distance[from] - 1) ?? from;
+  }
+
+  /** Reconstruct a whole route from one BFS, preserving nextStep's tie ordering. */
+  path(from: Cell, destination: Cell, blocked: ReadonlySet<Cell> = new Set()): Cell[] {
+    const path = [from];
+    if (from === destination || !this.isWalkable(from)) return path;
+    const distance = this.distances(destination, blocked);
+    let cell = from;
+    while (distance[cell] > 0) {
+      const next = this.neighbours[cell].find(next => distance[next] === distance[cell] - 1);
+      if (next === undefined) break;
+      path.push(next);
+      cell = next;
+    }
+    return path;
   }
 
   /** Grid ray from centre to centre. No seeing diagonally through wall corners. */

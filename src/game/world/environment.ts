@@ -23,17 +23,25 @@ export type GuardEnvironmentActions = Readonly<{
 export const INTERACTION_RADIUS = 1.5;
 export type Interaction = Readonly<{ id: string; label: string; distance: number }>;
 
+type SwitchMount = {edge: import('./edge-geometry.ts').Boundary; point:Vector; reach:Vector; distance:number; score:number};
+const switchMounts = new WeakMap<Grid, Map<Cell, SwitchMount | undefined>>();
+
 /** Switch cells identify the room side; nearby solid edges provide the mounting surface. */
 export function switchMount(grid:Grid,fixture:FixtureState) {
   if(fixture.kind!=='switch')return undefined;
+  let mounts=switchMounts.get(grid);
+  if(!mounts){mounts=new Map();switchMounts.set(grid,mounts);}
+  if(mounts.has(fixture.position))return mounts.get(fixture.position);
   const centre=cellCenter(grid,fixture.position);
-  return grid.boundaries.filter(e=>e.kind==='wall').map(edge=>{
+  const mount = grid.boundaries.filter(e=>e.kind==='wall').map(edge=>{
     const point=edgeMidpoint(edge),distance=Math.hypot(point.x-centre.x,point.y-centre.y);
     const besideDoor=grid.boundaries.some(d=>d.kind==='door'&&d.axis===edge.axis&&(edge.axis==='x'?d.x===edge.x&&Math.abs(d.y-edge.y)===1:d.y===edge.y&&Math.abs(d.x-edge.x)===1));
     const side=edge.axis==='x'?Math.sign(centre.x-point.x):Math.sign(centre.y-point.y);
     const reach={x:point.x+(edge.axis==='x'?side*.08:0),y:point.y+(edge.axis==='y'?side*.08:0)};
     return {edge,point,reach,distance,score:distance-(besideDoor?.6:0)};
   }).filter(m=>m.distance<=1.6&&lineClearPoints(grid,centre,m.reach,new Set())).sort((a,b)=>a.score-b.score)[0];
+  mounts.set(fixture.position,mount);
+  return mount;
 }
 
 export function fixturePoint(grid:Grid,fixture:FixtureState):Vector {
@@ -55,6 +63,10 @@ export function lightCoverage(grid: Grid, light: Extract<Fixture, {kind: 'light'
 /** Persistent physical state. Guard discovery is tracked separately from player actions. */
 export class Environment {
   private fixtures: FixtureState[];
+  // Every physical edit replaces fixtures. Identity invalidates all height layers,
+  // including door operations, switched lights, and replay relocations.
+  private lightingFixtures?: readonly FixtureState[];
+  private lighting = new Map<number, readonly number[]>();
   private disturbanceHistory = new Map<string, {tick: number; count: number}>();
   private discovered = new Map<string, Set<string>>();
   private readonly grid: Grid;
@@ -152,6 +164,12 @@ export class Environment {
     return `Guard ${guardId} ${kind === 'replace-bulb' ? 'replaced the bulb in' : kind === 'restore-light' ? 'restored' : kind === 'open-door' ? 'opened' : 'closed'} ${fixture.name}.`;
   }
   illumination(targetHeight:number=HEIGHTS.floor): readonly number[] {
+    if (this.lightingFixtures !== this.fixtures) {
+      this.lighting.clear();
+      this.lightingFixtures = this.fixtures;
+    }
+    const cached = this.lighting.get(targetHeight);
+    if (cached) return cached;
     const brightness = Array<number>(this.grid.size).fill(0), blocked = this.closedDoors();
     for (const light of this.fixtures) if(light.kind==='light'&&!light.changed) {
       const origin=this.grid.point(light.cell);
@@ -162,7 +180,11 @@ export class Environment {
       }
     }
     // Stabilize exact exposure boundaries against floating-point falloff error.
-    return brightness.map(value=>Math.round(value*1e12)/1e12);
+    const result = Object.freeze(brightness.map(value=>Math.round(value*1e12)/1e12));
+    // Bound storage even if callers request arbitrary heights.
+    if (this.lighting.size >= 8) this.lighting.clear();
+    this.lighting.set(targetHeight, result);
+    return result;
   }
   darkCells(): ReadonlySet<Cell> {
     const brightness=this.illumination();

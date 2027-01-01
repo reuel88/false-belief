@@ -129,8 +129,8 @@ export class GuardAgent {
   sensorState(): Readonly<{ guard: Cell; position: Vector; facing: Vector; theftKnown: boolean; intrusionConfirmed: boolean; }> {
     return { guard: this.motion.freeMovement ? positionCell(this.level.grid, this.motion.position) : this.motion.guard, position: { ...this.motion.position }, facing: { ...this.motion.facing }, theftKnown: this.memory.suspicion.theftKnown, intrusionConfirmed: this.memory.suspicion.intrusionConfirmed };
   }
-  snapshot(): GuardSnapshot {
-    return buildGuardSnapshot({ memory: this.memory, motion: this.motion, roomSearch: this.roomSearch, deception: this.deception, playerPrediction: this.playerPrediction, trail: this.investigation.trail, personality: this.personality, activity: this.activity, looking: this.looking, environmentActivity: this.environmentActivity, tick: this.tick, visualContact: this.visualContact, id: this.id, name: this.name, level: this.level, mode: this.controller.mode });
+  snapshot(visible?: ReadonlySet<Cell>): GuardSnapshot {
+    return buildGuardSnapshot({ visible, memory: this.memory, motion: this.motion, roomSearch: this.roomSearch, deception: this.deception, playerPrediction: this.playerPrediction, trail: this.investigation.trail, personality: this.personality, activity: this.activity, looking: this.looking, environmentActivity: this.environmentActivity, tick: this.tick, visualContact: this.visualContact, id: this.id, name: this.name, level: this.level, mode: this.controller.mode });
   }
 
   setSpeeds(speeds: SpeedSettings): void { this.motion.setSpeeds(speeds, this.controller.mode); }

@@ -36,14 +36,9 @@ export type GuardSnapshot = Readonly<{
 }>;
 
 
-export function buildGuardSnapshot(input: { memory: GuardMemory; motion: MoveAction; roomSearch: RoomSearch; deception: Deception; playerPrediction: PlayerPrediction; trail?: InvestigationTrail; personality: Personality; activity: string; looking: boolean; environmentActivity: string | null; tick: number; visualContact: boolean; id: string; name: string; level: Level; mode: GuardMode; }): GuardSnapshot {
+export function buildGuardSnapshot(input: { visible?: ReadonlySet<Cell>; memory: GuardMemory; motion: MoveAction; roomSearch: RoomSearch; deception: Deception; playerPrediction: PlayerPrediction; trail?: InvestigationTrail; personality: Personality; activity: string; looking: boolean; environmentActivity: string | null; tick: number; visualContact: boolean; id: string; name: string; level: Level; mode: GuardMode; }): GuardSnapshot {
   const { memory, motion, roomSearch, deception, playerPrediction, trail, personality, activity, looking, environmentActivity, tick, visualContact, id, name, level, mode } = input;
-  const path = [motion.guard];
-  while (path.length <= level.grid.size && path.at(-1) !== motion.target) {
-    const next = level.grid.nextStep(path.at(-1)!, motion.target);
-    if (next === path.at(-1)) break;
-    path.push(next);
-  }
+  const path = level.grid.path(motion.guard, motion.target);
   return {
     deception: deception.snapshot(tick),
     investigationTrail: trail ? { ...trail, cells: [...trail.cells] } : undefined,
@@ -60,7 +55,7 @@ export function buildGuardSnapshot(input: { memory: GuardMemory; motion: MoveAct
     reason: mode === 'panic' ? 'Theft confirmed: urgent belief-guided sweep; sounds can redirect the search' : mode === 'patrol' ? 'Routine patrol waypoint' : mode === 'chase' ? 'Pursuing confirmed visual observation' : roomSearch.area ? `Sweeping ${roomSearch.area}; prioritizing unseen tiles` : 'Local belief mass / travel cost, penalizing recent visits',
     guard: motion.freeMovement ? positionCell(level.grid, motion.position) : motion.guard, position: { ...motion.position }, facing: { ...motion.facing },
     mode: mode, target: motion.target, belief: memory.belief.slice(),
-    visible: level.grid.visibleFrom(motion.guard, motion.facing, RULES.visionRange),
+    visible: input.visible ?? level.grid.visibleFrom(motion.guard, motion.facing, RULES.visionRange),
     reaction: memory.reaction ? { ...memory.reaction } : null,
     log: memory.log.map(entry => ({ ...entry })),
   };

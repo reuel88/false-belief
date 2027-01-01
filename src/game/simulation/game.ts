@@ -94,24 +94,29 @@ export class Game {
   snapshot(): Snapshot {
     const darkCells = this.environment.darkCells(), closedDoors = this.environment.closedDoors();
     const guards = this.agents.map(agent => {
-      const guard = agent.snapshot();
-      return { ...guard, visible: this.freeMovement ? visibleFromPoint(this.level.grid,guard.position,guard.facing,RULES.visionRange,closedDoors,darkCells) : visibleInLight(this.level.grid,guard.guard,guard.facing,RULES.visionRange,darkCells,closedDoors), detection: this.detection.get(agent.id)!.snapshot() };
+      const sensor = agent.sensorState();
+      const visible = this.freeMovement ? visibleFromPoint(this.level.grid,sensor.position,sensor.facing,RULES.visionRange,closedDoors,darkCells) : visibleInLight(this.level.grid,sensor.guard,sensor.facing,RULES.visionRange,darkCells,closedDoors);
+      const guard = agent.snapshot(visible);
+      return { ...guard, detection: this.detection.get(agent.id)!.snapshot() };
     });
     return { ...guards[0], guards, decoyRipples:this.decoyRipples.map(r=>({...r})), decoyDevices:this.decoyDevices.snapshot(), fixtures: this.environment.snapshot(), interactions: this.environment.interactions(this.player,this.playerPosition), illumination:this.environment.illumination(),playerIllumination:this.environment.illumination(this.sneaking?HEIGHTS.crouching:HEIGHTS.standing)[this.player], darkCells, closedDoors, longRangeRecognition:this.longRangeRecognition, radioPending: this.radio.pending, tick: this.tick, frame:this.frame,elapsedMs:this.elapsedMs,freeMovement:this.freeMovement,playerPosition:{...this.playerPosition}, status: this.status, player: this.player,
       sneaking: this.sneaking, hasObjective: this.hasObjective, decoys: this.decoys,
-      throwTargets: this.level.grid.walkable.filter(cell => this.canThrow(cell) === null),
+      throwTargets: this.level.grid.walkable.filter(cell => this.throwError(cell,closedDoors) === null),
       steps: this.steps.map(step => ({...step})), lastNoise: this.lastNoise ? {...this.lastNoise} : null,
       log: [...this.log, ...guards.flatMap(guard => guard.log)].sort((a,b) => b.tick-a.tick).slice(0,100),
     };
   }
   canThrow(cell: Cell): string | null {
+    return this.throwError(cell,this.environment.closedDoors());
+  }
+  private throwError(cell:Cell,blocked:ReadonlySet<Cell>): string | null {
     const { grid } = this.level;
     if (this.status !== 'playing') return 'Restart to throw a decoy.';
     if (!this.decoys) return 'No decoys remaining.';
     if (!grid.isWalkable(cell) || cell === this.player) return 'Choose a different floor tile.';
     const a = this.freeMovement?this.playerPosition:grid.point(this.player), b = this.freeMovement?cellCenter(grid,cell):grid.point(cell);
     if (Math.hypot(a.x - b.x, a.y - b.y) > RULES.throwRange) return `Decoy range is ${RULES.throwRange} tiles.`;
-    if (!(this.freeMovement?lineClearPoints(grid,a,b,this.environment.closedDoors()):grid.lineClear(this.player, cell, this.environment.closedDoors()))) return 'A wall or closed door blocks the throw.';
+    if (!(this.freeMovement?lineClearPoints(grid,a,b,blocked):grid.lineClear(this.player, cell, blocked))) return 'A wall or closed door blocks the throw.';
     return null;
   }
 
@@ -176,10 +181,11 @@ export class Game {
       return this.snapshot();
     }
     const queued={...input,...this.pendingActions};this.pendingActions={};
-    return this.advanceTick(queued);
+    this.advanceTick(queued);
+    return this.snapshot();
   }
-  private advanceTick(input:GameInput): Snapshot {
-    if (this.disposed || this.status !== 'playing') return this.snapshot();
+  private advanceTick(input:GameInput): void {
+    if (this.disposed || this.status !== 'playing') return;
     this.tick++;
     this.decoyRipples=this.decoyRipples.filter(r=>this.tick-r.tick<STEP_RIPPLE_TICKS);
     this.steps = this.steps.filter(step => this.tick - step.tick < STEP_RIPPLE_TICKS);
@@ -221,7 +227,7 @@ export class Game {
     if (this.caught()) {
       this.status = 'caught';
       this.addLog('player', 'You ran into the guard.');
-      return this.snapshot();
+      return;
     }
     if (this.at(this.level.objective) && !this.hasObjective) {
       this.hasObjective = true;
@@ -271,7 +277,7 @@ export class Game {
     } else if (this.hasObjective && this.at(this.level.exit)) {
       this.status = 'won'; this.addLog('player', 'Extraction successful.');
     }
-    return this.snapshot();
+    return;
   }
   dispose(): void {
     if (this.disposed) return;
