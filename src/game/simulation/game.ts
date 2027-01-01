@@ -1,3 +1,4 @@
+import { createGuardController } from '../ai/guard-machine.ts';
 import { CivilianSystem } from '../civilians/civilian-system.ts';
 import type { CivilianEffect } from '../civilians/civilian-agent.ts';
 import { HEIGHTS } from '../world/elevation.ts';
@@ -28,8 +29,9 @@ const soundRange = (value: number | undefined, fallback: number, minimum = 1) =>
 /** Shared world advances once; each independent agent receives its own perception reports. */
 export class Game {
   level: Level;
+  private seed:number;
   private readonly civilians: CivilianSystem;
-  private readonly agents: readonly GuardAgent[];
+  private agents: readonly GuardAgent[];
   private readonly detection = new Map<string, VisualDetection>();
   private readonly environment: Environment;
   private readonly decoyDevices = new DecoyDevices();
@@ -58,7 +60,7 @@ export class Game {
   private decoyRipples: Snapshot['decoyRipples'] = [];
   private log: LogEntry[] = [{ tick: 0, kind: 'player', text: 'Retrieve the data, then return to the exit.' }];
   constructor(controller: GuardController | readonly GuardController[], level: Level, seed: number = AI.seed, freeMovement = false) {
-    this.level = level; this.player = level.spawn; this.playerPosition=cellCenter(level.grid,level.spawn);
+    this.seed=seed;this.level = level; this.player = level.spawn; this.playerPosition=cellCenter(level.grid,level.spawn);
     this.environment = new Environment(level.grid, level.fixtures);
     this.civilians = new CivilianSystem(level.grid,level.civilians,seed);
     const definitions = level.guards ?? [{ id: 'A', name: 'Guard A', spawn: level.guardSpawn, facing: level.guardFacing, patrol: level.patrol, patrolSettings: level.patrolSettings }];
@@ -75,6 +77,18 @@ export class Game {
   }
   applyTimelineEdit(edit:TimelineEdit):void {
     validateTimelineEdit(edit,this.level);
+    if(edit.entities){
+      const entities=edit.entities;
+      this.environment.reconcile(entities.fixtures);
+      for(const a of this.agents)if(!entities.guards.some(g=>g.id===a.id)){a.dispose();this.detection.delete(a.id);this.radio.removeSource(a.id);}
+      this.agents=entities.guards.map(g=>{
+        const existing=this.agents.find(a=>a.id===g.id);if(existing)return existing;
+        this.detection.set(g.id,new VisualDetection());
+        return new GuardAgent(createGuardController(),{...this.level,fixtures:entities.fixtures,guardSpawn:g.spawn,guardFacing:g.facing,patrol:g.patrol,patrolSettings:g.patrolSettings},this.seed+[...g.id].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0)-65,g.id,g.name,g.trust,g.reportReliability);
+      });
+      this.civilians.reconcile(entities.civilians);
+      this.level={...this.level,...entities};
+    }
     // Validate fixture relocation on a temporary copy before changing any live state.
     const check=new Environment(this.level.grid,this.environment.snapshot().map(f=>({...f,cell:f.position,...(f.kind==='case'?{movedCell:f.changed?f.cell:f.movedCell}:{})})));
     for(const f of edit.fixtures??[])check.relocate(f.id,f.position);
@@ -85,12 +99,12 @@ export class Game {
       guards:this.level.guards?.map(g=>{const e=edit.guards?.find(e=>e.id===g.id);return e?{...g,...(e.patrol?{patrol:e.patrol,patrolSettings:e.patrolSettings}:{})}:g;})};
     for(const agent of this.agents){
       const e=edit.guards?.find(g=>g.id===agent.id);
-      agent.editTimeline(e??{id:agent.id},this.level.objective,this.level.exit,edit.fixtures?.length?this.environment.snapshot().map(f=>({...f,cell:f.position})):undefined);
+      agent.editTimeline(e??{id:agent.id},this.level.objective,this.level.exit,(edit.entities||edit.fixtures?.length)?this.environment.snapshot().map(f=>({...f,cell:f.position})):undefined);
       if(e?.cell!==undefined||e?.facing||edit.player!==undefined)this.detection.set(agent.id,new VisualDetection());
     }
     for(const civilian of this.civilians.agents){
       const update=edit.civilians?.find(c=>c.id===civilian.definition.id);
-      if(update||edit.fixtures?.length)civilian.edit(update??civilian.definition,!!update);
+      if(update||edit.entities||edit.fixtures?.length)civilian.edit(update??civilian.definition,!!update);
     }
     if(edit.civilians)this.level={...this.level,civilians:this.civilians.agents.map(c=>c.definition)};
     this.status='playing';

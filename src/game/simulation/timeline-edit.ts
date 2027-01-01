@@ -1,8 +1,10 @@
+import { validateEntities } from '../world/validate-entities.ts';
 import { validateCivilians } from '../civilians/civilian-types.ts';
 import type { CivilianDefinition } from '../civilians/civilian-types.ts';
 import type { Level, PatrolStopSettings } from '../world/level.ts';
 import type { Vector } from '../world/grid.ts';
 export type TimelineEdit = {
+  entities?: {fixtures:NonNullable<Level['fixtures']>; guards:NonNullable<Level['guards']>; civilians:readonly CivilianDefinition[]};
   civilians?:CivilianDefinition[];
   player?:number; objective?:number; exit?:number;
   guards?:{id:string;cell?:number;facing?:Vector;patrol?:number[];patrolSettings?:(PatrolStopSettings|null)[]}[];
@@ -15,7 +17,13 @@ export function validateTimelineEdit(value:unknown,level:Level):asserts value is
   const keys=(o:Record<string,unknown>,allowed:string[])=>{if(Object.keys(o).some(k=>!allowed.includes(k)))fail('unknown field');};
   const cell=(v:unknown)=>{if(!Number.isInteger(v)||!level.grid.isWalkable(Number(v)))fail('choose a floor tile');};
   const facing=(v:unknown)=>{const f=obj(v);keys(f,['x','y']);if(typeof f.x!=='number'||typeof f.y!=='number'||!Number.isFinite(f.x)||!Number.isFinite(f.y)||Math.abs(Math.hypot(f.x,f.y)-1)>1e-8)fail('facing must be a unit vector');};
-  const e=obj(value);keys(e,['player','objective','exit','guards','fixtures','civilians']);
+  const e=obj(value);keys(e,['player','objective','exit','guards','fixtures','civilians','entities']);
+  if(e.entities!==undefined){
+    if(e.fixtures!==undefined)fail('entity replacement cannot also relocate fixtures');
+    const entities=obj(e.entities);keys(entities,['fixtures','guards','civilians']);
+    validateEntities({...entities,schemaVersion:level.grid.boundaries.length?2:1,spawn:e.player??level.spawn,objective:e.objective??level.objective,exit:e.exit??level.exit},level.grid);
+    level={...level,...entities as TimelineEdit['entities']};
+  }
   for(const k of ['player','objective','exit'])if(e[k]!==undefined)cell(e[k]);
   if(e.guards!==undefined){
     if(!Array.isArray(e.guards)||e.guards.length>4)fail('invalid guards');

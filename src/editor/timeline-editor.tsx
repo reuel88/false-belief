@@ -58,7 +58,7 @@ export function TimelineEditor({active,saved,draft,setDraft,onPlay,onExport,onIm
     try{
       const patch=framePatch(view,next);if(!Object.keys(patch).length)return;
       const tick=visibleFrame.state.frame;
-      const label=patch.civilians?'Civilian edit':patch.guards?'Guard / patrol edit':patch.fixtures?'Object moved':'Position edit';
+      const label=patch.entities?'Objects / actors edited':patch.civilians?'Civilian edit':patch.guards?'Guard / patrol edit':patch.fixtures?'Object moved':'Position edit';
       addTake(forkRecording(recording,tick,patch,label),tick,`${label} at ${tick}`);
     }catch(e){setError((e as Error).message);}
   }
@@ -85,6 +85,8 @@ export function TimelineEditor({active,saved,draft,setDraft,onPlay,onExport,onIm
     <div className="lab-fields"><label>Take<select value={position.take} onChange={e=>{setPlaying(false);setPosition({take:Number(e.target.value),cursor:0});setPast([]);setFuture([]);}}><option value="0">Base layout</option>{takes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
       <label className="file-control">Import recording<input type="file" accept=".json,application/json" onChange={e=>{setPlaying(false);if(e.target.files?.[0])onImportRecording(e.target.files[0]);e.target.value='';}}/></label>
       {recording&&<button onClick={()=>onExportRecording(recording)}>Export take</button>}
+      {visibleFrame&&<button onClick={()=>{setPlaying(false);setDraft(structuredClone(view));setPosition({take:0,cursor:0});setPast([]);setFuture([]);}}>Copy frame to base layout</button>}
+      {visibleFrame&&<span>Copying keeps authored positions, starts fresh AI state, and preserves the original take.</span>}
     </div>
     <div className="lab-actions"><button disabled={!recording||position.cursor===0} onClick={()=>seek(0)}>Rewind</button><button disabled={!recording||position.cursor===0} onClick={()=>seek(position.cursor-1)}>Previous frame</button><button onClick={()=>setPlaying(p=>!p)}>{playing?'Pause':'Play'}</button><button disabled={recording&&position.cursor>=recordingLimit(recording)} onClick={()=>{setPlaying(false);advance();}}>Next frame</button><strong>Frame {visibleFrame?.state.frame??0} / {recording?.inputs.length??0} · {((visibleFrame?.state.elapsedMs??0)/1000).toFixed(2)} s</strong></div>
     <input className="timeline-slider" aria-label="Replay timeline" type="range" min="0" max={recording?.inputs.length??0} value={position.cursor} onChange={e=>seek(Number(e.target.value))}/>

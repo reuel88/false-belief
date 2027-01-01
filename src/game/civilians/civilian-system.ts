@@ -12,6 +12,10 @@ export class CivilianSystem {
  readonly agents:CivilianAgent[];enabled=true;
  private readonly grid:Grid;
  constructor(grid:Grid,definitions:readonly CivilianDefinition[]=[],seed=73){this.random=seededRandom(seed);this.grid=grid;this.agents=definitions.map(c=>new CivilianAgent(grid,c));}
+ reconcile(definitions:readonly CivilianDefinition[]){
+  const next=definitions.map(c=>this.agents.find(a=>a.definition.id===c.id)??new CivilianAgent(this.grid,c));
+  this.agents.splice(0,this.agents.length,...next);
+ }
  snapshot(){return this.enabled?this.agents.map(c=>c.snapshot()):[];}
  step(tick:number,player:Cell,position:Vector,sneaking:boolean,sounds:readonly Sound[],throughWalls:boolean,guards:readonly {id:string;cell:Cell;position:Vector}[],environment:Environment,apply:(actor:string,e:CivilianEffect)=>void,settings:{gradual?:boolean;longRange?:boolean;darknessSpeed?:number;fillSpeed?:number}={}):WitnessDelivery[]{
   if(!this.enabled||!this.agents.length)return [];

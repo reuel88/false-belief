@@ -1,0 +1,57 @@
+# Level authoring architecture
+
+## Model
+
+Scenario is the authored document; runtime snapshots are observations, not replacement documents. The canvas projects objects and sends edit intents. Commands return a new document or throw before publishing changes. React owns selection and presentation. History owns document commits.
+
+Object identities are stable IDs, independent of their tile. Catalog entries are presets of supported simulation types, not executable plugins. Save files never contain functions.
+
+## Modules
+
+- object-catalog.ts: typed fixture defaults and generated palette.
+- object-commands.ts: shared floor/reservation rules, immutable placement and dependent-reference removal.
+- layout-commands.ts: terrain, markers and route edits; at least one patrol stop survives.
+- boundary-commands.ts: local boundary edits, independent of React and whole-level playability.
+- editor-model.ts: selection identity, moves and bounded undo/redo history. Fixture moves use the same reservations as placement.
+- fixture-template.ts: copying a fixture with fresh identity, valid case destination and no external links.
+- prefab-library.ts: versioned group files, validation, persistence and translated placement. Internal switch/light links are remapped to fresh IDs; external links are cleared. Group placement publishes atomically.
+- fixture-inspector.tsx: names, cover, lighting and switch properties.
+- civilian-editor.tsx: civilian definition and routine inspector.
+- editor.tsx: composition, palette, object selection and guard route inspector.
+- editor-canvas.tsx / edge-canvas-tools.tsx: projection, input and edge strokes. A stroke commits on pointer-up; cancellation discards it.
+- timeline-editor.tsx: takes, scrubbing and edit orchestration.
+- ../game/world/validate-entities.ts: authoritative guard, civilian and fixture validation shared by scenarios and replay lifecycle edits.
+
+## Authoring workflow
+
+Place repeatedly with a palette tool. Placement refuses occupied/reserved cells instead of silently replacing content. Select a fixture to edit properties, remove or duplicate it. Expand Object selection and preset files to select a group, duplicate/remove it, or save it as a reusable preset. Copies retain relative positions. Boundary doors are drawn with edge tools rather than copied as tile fixtures.
+
+Presets persist in localStorage and can be exported/imported as version-1 JSON files. Imported IDs, types and links are validated before use. Up to 100 presets are supported. A preset carries a validated source document and selected IDs, providing source dimensions and validation context. Only selected fixtures are instantiated, not the source actors or terrain.
+
+Temporary disconnected rooms are allowed during boundary construction. Test and scenario export retain full playability checks. Edge strokes are one undo transaction. Each placement, group operation and property edit is one history entry.
+
+## Replay lifecycle
+
+Engine version 1.4 adds explicit `entities` timeline edits containing the resulting fixture, guard and civilian definitions. Versions 0.9–1.3 remain readable. An entity edit upgrades its fork to 1.4; older versions reject the new event rather than silently dropping it.
+
+Surviving guard/civilian instances retain belief and intrusion confirmation. Transient paths/work are reassessed after world edits. New guards get independent controllers and deterministic seeds; new civilians start their routine. Removed guards dispose controllers and discard queued radio messages/claims. Fixture state survives matching IDs/types; new fixtures start unchanged. Definitions are validated before applying edits. Backward seeks reconstruct the initial simulation and replay lifecycle events.
+
+Replay UI supports fixture placement/removal/properties and adding/removing guards/civilians. Terrain and boundary topology stay in Base layout because changing navigation geometry needs a separate migration of runtime paths and beliefs. Copy frame to base layout is the explicit workflow for that operation; it keeps positions, starts fresh AI and leaves the source take untouched.
+
+## Adding a new mechanic
+
+For another preset of existing behaviour, add a catalog entry. For a new mechanic such as a laser grid:
+
+1. Add a discriminated Fixture definition and entity validation with backward-compatible defaults or an explicit format migration.
+2. Define deterministic simulation behaviour: beam direction/extent, blocking rules, controllers, triggers and actor responses.
+3. Share beam geometry between simulation and renderer/editor preview.
+4. Add catalog defaults, placement constraints and a typed inspector.
+5. Add save roundtrip, lifecycle removal and backward replay tests, including linked-controller cleanup.
+
+Laser gameplay is not supplied by a catalog label. Keep type-specific behaviour in the game layer and presentation in rendering. Do not invent a generic scripting/plugin engine before concrete gameplay mechanics need it.
+
+## Verification and scope
+
+Tests cover immutable placement, collision rejection, IDs after movement, dependent link cleanup, group remapping, prefab persistence/import, unfinished boundary authoring, lifecycle export/import and deterministic backward seeking. Existing simulation/editor/replay tests remain the regression boundary.
+
+Multi-selection currently uses the object checklist, not a drag marquee. Prefabs cover fixtures; actor routines use their dedicated inspector. These are explicit interaction choices, not missing persistence or lifecycle support. Browser usability must be checked separately from headless command/replay tests.

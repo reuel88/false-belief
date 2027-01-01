@@ -1,3 +1,4 @@
+import { floor as isFloor, reserved } from './object-commands.ts';
 import type { Scenario } from '../scenarios/scenario.ts';
 
 export type EditorObject = { kind:'player'|'exit'|'data'; cell:number; label:string }
@@ -16,7 +17,7 @@ export function editorObjects(s:Scenario):EditorObject[] {
 /** Move authored positions only. A rejected drop never changes the draft. */
 export function moveEditorObject(s:Scenario,object:EditorObject,cell:number):Scenario {
   const width=s.rows[0].length;
-  const floor=(c:number)=>Number.isInteger(c)&&c>=0&&c<width*s.rows.length&&s.rows[Math.floor(c/width)][c%width]==='.';
+  const floor=(c:number)=>isFloor(s,c);
   if(!floor(cell))throw new Error('Drop on a floor tile inside the map.');
   if(!editorObjects(s).some(o=>objectKey(o)===objectKey(object)&&o.cell===object.cell))throw new Error('Select the object again.');
   if(cell===object.cell)return s;
@@ -26,6 +27,7 @@ export function moveEditorObject(s:Scenario,object:EditorObject,cell:number):Sce
     ? o.kind==='patrol'&&o.id===object.id
     : o.kind!=='patrol' && !((object.kind==='player'&&o.kind==='exit')||(object.kind==='exit'&&o.kind==='player'))));
   if(conflict)throw new Error('That tile already contains another object or patrol stop.');
+  if(object.kind==='fixture'&&reserved({...s,fixtures:s.fixtures.filter(f=>f.id!==object.id)}).has(cell))throw new Error('That tile is reserved. Move or remove the existing object first.');
   const next=structuredClone(s);
   if(object.kind==='player')next.spawn=cell;
   else if(object.kind==='exit')next.exit=cell;

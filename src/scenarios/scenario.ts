@@ -1,10 +1,9 @@
-import { validateCivilians } from '../game/civilians/civilian-types.ts';
+import { validateEntities } from '../game/world/validate-entities.ts';
 import { Environment } from '../game/world/environment.ts';
 import type { Boundary } from '../game/world/edge-geometry.ts';
 import { Grid } from '../game/world/grid.ts';
 import type { Level } from '../game/world/level.ts';
 import { EDGE_SANDBOX_LEVEL } from './sandbox-levels.ts';
-import { PERSONALITIES } from '../game/ai/personality.ts';
 import { AI } from '../game/config/ai-config.ts';
 
 export type Scenario = {
@@ -50,58 +49,7 @@ export function parseScenario(value: unknown): Scenario {
   requireValid(s.spawn!==s.objective,'Place the data away from the player spawn.');
   const distance=grid.distances(Number(s.spawn));
   requireValid(grid.walkable.every(c=>distance[c]>=0),'All floor tiles must be connected (doors may divide rooms).');
-  requireValid(Array.isArray(s.guards) && s.guards.length>=1 && s.guards.length<=4,'Use 1–4 guards.');
-  const ids=new Set<string>(), spawns=new Set<number>();
-  for(const entry of s.guards) {
-    const g=object(entry);
-    requireValid(typeof g.id==='string' && /^[A-Za-z0-9_-]{1,24}$/.test(g.id) && !ids.has(g.id),'Guards need unique IDs (letters, digits, - or _).');ids.add(g.id);
-    requireValid(shortText(g.name),'Each guard needs a name.');cell(g.spawn,'Guard spawn');
-    requireValid(g.spawn!==s.spawn && !spawns.has(Number(g.spawn)),'Player and guard spawns must be separate.');spawns.add(Number(g.spawn));
-    const facing=object(g.facing);
-    requireValid(typeof facing.x==='number' && typeof facing.y==='number' && Number.isFinite(facing.x) && Number.isFinite(facing.y) && Math.abs(Math.hypot(facing.x,facing.y)-1)<1e-8,'Guard facing must be a unit vector.');
-    requireValid(Array.isArray(g.patrol) && g.patrol.length>0 && g.patrol.length<=100,'Each guard needs 1–100 patrol stops.');g.patrol.forEach(c=>cell(c,'Patrol stop'));
-    if(g.patrolSettings!==undefined) {
-      requireValid(Array.isArray(g.patrolSettings) && g.patrolSettings.length===g.patrol.length,'Patrol settings must match the route length.');
-      for(const value of g.patrolSettings) {
-        if(value===null)continue;
-        const stop=object(value);
-        requireValid(stop.behavior==='look-around' || stop.behavior==='face','Unknown patrol stop behavior.');
-        if(stop.waitTicks!==undefined)requireValid(Number.isInteger(stop.waitTicks) && Number(stop.waitTicks)>=1 && Number(stop.waitTicks)<=136,'Patrol waits must be 1–136 ticks (up to 30 seconds).');
-        if(stop.behavior==='face' || stop.facing!==undefined) {
-          const direction=object(stop.facing);
-          requireValid(typeof direction.x==='number' && typeof direction.y==='number' && Number.isFinite(direction.x) && Number.isFinite(direction.y) && Math.abs(Math.hypot(direction.x,direction.y)-1)<1e-8,'Patrol facing must be a unit vector.');
-        }
-      }
-    }
-    requireValid(g.personality===undefined || (typeof g.personality==='string' && Object.hasOwn(PERSONALITIES,g.personality)),'Unknown personality.');
-    if(g.reportReliability!==undefined) requireValid(typeof g.reportReliability==='number' && g.reportReliability>=0 && g.reportReliability<=1,'Report reliability must be 0–1.');
-    if(g.trust!==undefined) requireValid(Object.values(object(g.trust)).every(v=>typeof v==='number' && v>=0 && v<=1),'Trust weights must be 0–1.');
-  }
-  requireValid(Array.isArray(s.fixtures) && s.fixtures.length<=100,'Use at most 100 fixtures.');
-  const fixtureIds=new Set<string>(), fixtureCells=new Set<number>();
-  for(const entry of s.fixtures) {
-    const f=object(entry);requireValid(f.edgeId===undefined||(s.schemaVersion===2&&f.kind==='door'&&typeof f.edgeId==='string'),'Invalid boundary door.');cell(f.cell,'Fixture');
-    requireValid(shortText(f.id) && !fixtureIds.has(String(f.id)) && shortText(f.name),'Fixtures need unique IDs and names.');fixtureIds.add(String(f.id));
-    requireValid(!fixtureCells.has(Number(f.cell)),'Place fixtures on separate tiles.');fixtureCells.add(Number(f.cell));
-    requireValid(['door','light','case','switch','furniture'].includes(String(f.kind)),'Unknown fixture type.');
-    if(f.kind==='furniture')requireValid(['none','low','tall'].includes(String(f.cover))&&['chair','counter','desk','cabinet'].includes(String(f.style)),'Invalid furniture.');
-    if(f.kind==='light')requireValid(f.mounting===undefined||['ceiling','lamp'].includes(String(f.mounting)),'Unknown light mounting.');
-    if(f.kind==='light')requireValid(Number.isInteger(f.radius) && Number(f.radius)>=1 && Number(f.radius)<=15,'Light radius must be 1–15.');
-    if(f.kind==='case'){cell(f.movedCell,'Moved case');requireValid(f.movedCell!==f.cell,'A case needs a different moved position.');}
-  }
-  const furniture=new Set((s.fixtures as Scenario['fixtures']).filter(f=>f.kind==='furniture').map(f=>f.cell));
-  if(furniture.size){
-    requireValid(![s.spawn,s.exit,s.objective,...(s.guards as Scenario['guards']).flatMap(g=>[g.spawn,...g.patrol])].some(c=>furniture.has(Number(c))),'Furniture must not overlap actors, objectives or patrol stops.');
-    const reachable=grid.distances(Number(s.spawn),furniture);
-    requireValid(grid.walkable.every(c=>furniture.has(c)||reachable[c]>=0),'Furniture must leave the floor connected.');
-  }
-  validateCivilians(s.civilians,grid,new Set([Number(s.spawn),...(s.guards as Scenario['guards']).map(g=>g.spawn)]));
-  for(const c of (s.civilians??[]) as NonNullable<Level['civilians']>)if([c.spawn,c.safeCell,c.reportPost,...c.routine.map(r=>r.cell)].some(cell=>furniture.has(cell)))throw new Error('Civilian locations cannot overlap furniture.');
-  const controlled=new Set<string>();
-  for(const f of s.fixtures)if(f.kind==='switch'){
-    requireValid(Array.isArray(f.lightIds)&&new Set(f.lightIds).size===f.lightIds.length,'Switch links must be a unique list of lights.');
-    for(const id of f.lightIds){requireValid(s.fixtures.some(l=>l.kind==='light'&&l.id===id)&&!controlled.has(id),'Each linked light needs to exist and have only one switch.');controlled.add(id);}
-  }
+  validateEntities(s,grid);
   if(s.searchAreas!==undefined) {
     requireValid(Array.isArray(s.searchAreas) && s.searchAreas.length>0 && s.searchAreas.length<=32,'Use 1–32 search areas.');
     const covered=new Set<number>(), names=new Set<string>();

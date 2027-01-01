@@ -29,6 +29,10 @@ export class RadioNetwork {
   private theft = new Set<string>();
   private lastClaim = new Map<string, { area: string | null; tick: number; origin?: Cell; destination?: Cell; }>();
   clear(): void { this.reports = []; this.claims = []; this.suspected.clear(); this.confirmed.clear(); this.theft.clear(); this.lastClaim.clear(); }
+  removeSource(id:string):void {
+    this.reports=this.reports.filter(r=>r.sourceId!==id);this.claims=this.claims.filter(c=>c.sourceId!==id);
+    this.suspected.delete(id);this.confirmed.delete(id);this.theft.delete(id);this.lastClaim.delete(id);
+  }
   take(tick: number): RadioDelivery {
     const reports = this.reports.filter(r => r.deliverAt <= tick && (r.witness || tick - r.observedAt <= AI.radioMaxAge));
     const claims = this.claims.filter(c => c.deliverAt <= tick && c.expiresAt > tick);

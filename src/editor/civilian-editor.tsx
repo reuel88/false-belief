@@ -9,7 +9,7 @@ export function CivilianEditor({draft,onChange,frame}:{draft:Scenario;onChange:(
  const cellInput=(label:string,value:number,set:(n:number)=>void)=><div><span>{label}</span><label>X<input aria-label={`${label} X`} type="number" min="0" max={width-1} value={value%width} onChange={e=>{const x=Number(e.target.value);if(Number.isInteger(x)&&x>=0&&x<width)set(Math.floor(value/width)*width+x);}}/></label><label>Y<input aria-label={`${label} Y`} type="number" min="0" max={draft.rows.length-1} value={Math.floor(value/width)} onChange={e=>{const y=Number(e.target.value);if(Number.isInteger(y)&&y>=0&&y<draft.rows.length)set(y*width+value%width);}}/></label></div>;
  const facingInput=(label:string,value:{x:number;y:number},set:(v:{x:number;y:number})=>void)=><label>{label}<select value={Math.round(Math.atan2(value.y,value.x)*180/Math.PI)} onChange={e=>{const a=Number(e.target.value)*Math.PI/180;set({x:Math.cos(a),y:Math.sin(a)});}}>{!directions.some(([a])=>a===Math.round(Math.atan2(value.y,value.x)*180/Math.PI))&&<option value={Math.round(Math.atan2(value.y,value.x)*180/Math.PI)}>Current heading</option>}{directions.map(([a,label])=><option key={a} value={a}>{label}</option>)}</select></label>;
  return <fieldset><legend>Civilians</legend><p>Routine times are simulation seconds. Civilians report what they witnessed, then shelter. They never capture you.</p>
- <button disabled={frame||civilians.length>=12} onClick={()=>{
+ <button disabled={civilians.length>=12} onClick={()=>{
   const occupied=new Set([draft.spawn,draft.objective,draft.exit,...draft.guards.map(g=>g.spawn),...draft.fixtures.map(f=>f.cell),...civilians.map(c=>c.spawn)]);
   const cell=draft.rows.flatMap((r,y)=>[...r].map((v,x)=>v==='.'?y*width+x:-1)).find(c=>c>=0&&!occupied.has(c));if(cell===undefined)return;
   let i=1;while(civilians.some(c=>c.id===`c-${i}`))i++;const id=`c-${i}`;
@@ -27,6 +27,6 @@ export function CivilianEditor({draft,onChange,frame}:{draft:Scenario;onChange:(
  {facingInput(`Stop ${i+1} facing`,stop.facing,facing=>edit({facing}))}
  <button disabled={c.routine.length===1} onClick={()=>update({routine:c.routine.filter((_,j)=>i!==j)})}>Remove stop</button></fieldset>;})}
  <button disabled={c.routine.length>=32} onClick={()=>update({routine:[...c.routine,{cell:c.spawn,activity:'wait',duration:5,facing:c.facing}]})}>Add routine stop</button>
- <button disabled={frame} onClick={()=>onChange({...draft,civilians:civilians.filter(a=>a.id!==c.id)})}>Remove civilian</button></>}
+ <button onClick={()=>onChange({...draft,civilians:civilians.filter(a=>a.id!==c.id)})}>Remove civilian</button></>}
  </fieldset>;
 }

@@ -78,6 +78,14 @@ export class Environment {
     if(fixtures.some(f=>f.kind==='door'&&f.edgeId&&Math.abs(distanceToEdge(cellCenter(grid,f.cell),grid.boundaries.find(e=>e.id===f.edgeId)!)-.5)>1e-9))throw new Error('Boundary door fixture cells must touch their edge.');
     this.fixtures = fixtures.map(f => ({...f, changed: false, revision: 0, position: f.cell, changedBy: null}));
   }
+  reconcile(definitions:readonly Fixture[]):void {
+    const checked=new Environment(this.grid,definitions);
+    this.fixtures=checked.fixtures.map(f=>{
+      const old=this.fixtures.find(o=>o.id===f.id&&o.kind===f.kind);
+      return old?{...f,changed:old.changed,revision:old.revision+1,changedBy:old.changedBy,
+        ...(f.kind==='case'&&old.changed?{cell:f.movedCell,movedCell:f.cell}:{}),position:f.cell}:f;
+    });
+  }
   relocate(id:string,position:Cell): void {
     const f=this.fixtures.find(item=>item.id===id);if(!f)throw new Error('Unknown fixture');
     if(f.kind==='door'&&f.edgeId)throw new Error('Boundary doors must be moved with their edge.');
