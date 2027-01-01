@@ -74,6 +74,6 @@ test('live free-movement snapshots and actions use the same precise reach checks
     game.step({freeMovement:true,interact:target.id,radioEnabled:false});
     for(let i=0;i<12;i++)game.step({freeMovement:true,radioEnabled:false});
     assert.equal(game.snapshot().fixtures.find(f=>f.id==='lamp')?.changed,true);
-    assert.match(game.snapshot().interactions[0].label,/Switch on/);
+    assert.equal(game.snapshot().interactions[0].label,'Light on');
   }finally{game.dispose();}
 });

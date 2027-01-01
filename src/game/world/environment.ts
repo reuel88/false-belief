@@ -104,7 +104,7 @@ export class Environment {
       // The door being operated is the destination; other closed doors still block reach.
       if(f.kind==='door')blocked.delete(f.edgeId?this.grid.edgeToken(f.edgeId):f.cell);
       if(!lineClearPoints(this.grid,position,target,blocked))return [];
-      const label=f.kind==='door'?`${f.changed?'Close':'Open'} ${f.name}`:(f.kind==='light'||f.kind==='switch')?`${f.changed?'Switch on':'Switch off'} ${f.name}`:`${f.changed?'Put back':'Move'} ${f.name}`;
+      const label=f.kind==='door'?`${f.changed?'Close':'Open'} door`:(f.kind==='light'||f.kind==='switch')?`Light ${f.changed?'on':'off'}`:`${f.changed?'Put back':'Move'} case`;
       return [{id:f.id,label,distance}];
     }).sort((a,b)=>a.distance-b.distance || a.id.localeCompare(b.id));
   }

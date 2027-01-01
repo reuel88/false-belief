@@ -77,3 +77,8 @@
 
 .boundary-list { display:flex; flex-wrap:wrap; gap:6px; max-height:180px; overflow-y:auto; padding:4px; list-style:none; }
 .boundary-list button { font-size:12px; }
+
+.interaction-ring { pointer-events:none; position:absolute; inset:0; z-index:3; }
+.interaction-ring .object-interaction-prompt { pointer-events:auto; max-width:180px; }
+
+.object-interaction-prompt .interaction-keys { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; overflow: visible; }

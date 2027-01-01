@@ -1,4 +1,4 @@
-import { HEIGHTS } from '../game/world/elevation.ts';
+import { FloorLight } from './floor-light.tsx';
 import { seesPoint } from '../game/world/movement.ts';
 import { coverBlockers } from '../game/world/cover.ts';
 import { BoundaryPiece } from './boundary-piece.tsx';
@@ -9,11 +9,11 @@ import { isometricBounds, isometricTransform, projectIsometric } from './isometr
 import type { BoardView } from './isometric-projection.ts';
 import type { Vector } from '../game/world/grid.ts';
 import { playerLight } from './player-light.ts';
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { Level } from '../game/world/level.ts';
 import type { Cell } from '../game/world/grid.ts';
 import type { Snapshot } from '../game/simulation/snapshot.ts';
-import { lightCoverage, fixturePoint as worldFixturePoint } from '../game/world/environment.ts';
+import { fixturePoint as worldFixturePoint } from '../game/world/environment.ts';
 import { audibleTiles, STEP_RIPPLE_TICKS } from '../game/world/sound.ts';
 import { visionShape } from './vision-shape.ts';
 import { RULES } from '../game/config/game-config.ts';
@@ -21,8 +21,9 @@ import { GuardMarker } from './guard-marker.tsx';
 import { tile, centerFor, coordFor } from './board-geometry.ts';
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 
-export function GameBoard({ level, state, aiming, heatmap, showVision, overlays, onThrow, children, label, view = 'top-down', playerFacing = {x:0,y:1}, zoom = 1, cameraResetKey, onZoomChange, interactionId }: { interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
+export function GameBoard({ level, state, aiming, heatmap, showVision, overlays, onThrow, children, label, view = 'top-down', playerFacing = {x:0,y:1}, zoom = 1, cameraResetKey, onZoomChange, interactionId, onInteract }: { onInteract?:(id:string)=>void; interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
   const { grid } = level;
+  const [hoverInteraction,setHoverInteraction]=useState<string>();
   const isometric = view === 'isometric';
   const bounds = isometric ? isometricBounds(grid.width, grid.height) : {width:grid.width*tile,height:grid.height*tile};
   const lightingId = useId().replace(/:/g, "");
@@ -34,11 +35,11 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
   const coverHidden=state.sneaking&&state.guards.some(g=>seesPoint(grid,g.position,g.facing,state.playerPosition,RULES.visionRange,standingBlockers))&&!state.guards.some(g=>seesPoint(grid,g.position,g.facing,state.playerPosition,RULES.recognitionRange,crouchingBlockers));
   const focus = isometric ? projectIsometric(player, grid.height) : player;
   const camera = useFollowCamera({bounds,target:{x:focus.x,y:focus.y-(isometric?14:0)},zoom,locked:aiming,resetKey:cameraResetKey ?? level,onZoomChange});
-  const interaction = !aiming && state.status==='playing' ? state.interactions.find(item=>item.id===interactionId) : undefined;
+  const interaction = !aiming && state.status==='playing' ? (state.interactions.find(item=>item.id===hoverInteraction)??state.interactions.find(item=>item.id===interactionId)) : undefined;
   const fixture = interaction && state.fixtures.find(item=>item.id===interaction.id);
   const fixtureWorld = fixture ? worldFixturePoint(grid,fixture) : null;
   const fixturePoint = fixtureWorld ? {x:fixtureWorld.x*tile,y:fixtureWorld.y*tile} : null;
-  const promptPoint = fixturePoint ? (isometric ? projectIsometric(fixturePoint,grid.height) : fixturePoint) : null;
+  const promptPoint = isometric ? projectIsometric(player,grid.height) : player;
   const investigations = new Map<Cell, string[]>();
   if (overlays.investigationGhosts) for (const guard of state.guards) {
     if (guard.mode !== 'investigate') continue;
@@ -63,34 +64,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
       <g pointerEvents="none" aria-label="Floor lighting">
         {state.fixtures.map((light,index)=>{
           if(light.kind!=='light'||light.changed)return null;
-          const p=center(light.cell), id=`${lightingId}-lamp-${index}`;
-          const coverageLight={...light,radius:light.radius+.5+Math.SQRT1_2};
-          const floorCoverage=lightCoverage(grid,coverageLight,state.closedDoors,state.fixtures);
-          const floorCells=new Set(floorCoverage);
-          const elevatedCoverage=lightCoverage(grid,coverageLight,state.closedDoors,state.fixtures,state.sneaking?HEIGHTS.crouching:HEIGHTS.standing).filter(cell=>!floorCells.has(cell));
-          return <g key={light.id} aria-label={`${light.name} illuminated floor`}>
-            <defs>
-              <radialGradient id={id}>
-                <stop offset="0" stopColor="#ffe5aa" stopOpacity=".42" />
-                <stop offset="1" stopColor="#ffe5aa" stopOpacity="0" />
-              </radialGradient>
-              <radialGradient id={`${id}-elevated`}>
-                <stop offset="0" stopColor="#ffe5aa" stopOpacity=".22" />
-                <stop offset="1" stopColor="#ffe5aa" stopOpacity="0" />
-              </radialGradient>
-              <clipPath id={`${id}-elevated-coverage`}>
-                {elevatedCoverage.map(cell=>{const point=grid.point(cell);return <rect key={cell} x={point.x*tile} y={point.y*tile} width={tile} height={tile}/>;})}
-              </clipPath>
-              <clipPath id={`${id}-coverage`}>
-                {floorCoverage.map(cell=>{
-                  const point=grid.point(cell);
-                  return <rect key={cell} x={point.x*tile} y={point.y*tile} width={tile} height={tile} />;
-                })}
-              </clipPath>
-            </defs>
-            <circle aria-label="Light reaching player height above floor shadows" cx={p.x} cy={p.y} r={(light.radius+.5)*tile} fill={`url(#${id}-elevated)`} clipPath={`url(#${id}-elevated-coverage)`}/>
-            <circle cx={p.x} cy={p.y} r={(light.radius+.5)*tile} fill={`url(#${id})`} clipPath={`url(#${id}-coverage)`} />
-          </g>;
+          return <FloorLight key={light.id} grid={grid} light={light} fixtures={state.fixtures} blocked={state.closedDoors} crouched={state.sneaking} id={`${lightingId}-lamp-${index}`}/>;
         })}
       </g>
       {grid.walkable.map(cell => {
@@ -132,7 +106,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
         </g>;
       })}
       {!isometric && Array.from(grid.walls).map(cell => { const { x, y } = grid.point(cell); return <rect key={cell} x={x * tile} y={y * tile} width={tile} height={tile} fill="#35454b" stroke="#44565b" strokeWidth=".7" />; })}
-      {!isometric && grid.boundaries.map(edge=>{const door=state.fixtures.find(f=>f.kind==='door'&&f.edgeId===edge.id);return <BoundaryPiece key={edge.id} edge={edge} project={p=>({x:p.x*tile,y:p.y*tile})} open={door?.changed} selected={!!door&&door.id===interactionId} isometric={false}/>;})}
+      {!isometric && grid.boundaries.map(edge=>{const door=state.fixtures.find(f=>f.kind==='door'&&f.edgeId===edge.id);return <BoundaryPiece key={edge.id} edge={edge} project={p=>({x:p.x*tile,y:p.y*tile})} open={door?.changed} selected={!!door&&door.id===interaction?.id} isometric={false}/>;})}
       {!isometric && <g pointerEvents="none">{state.fixtures.map(f => {
         if(f.kind==='door'&&f.edgeId)return null;
         const world=worldFixturePoint(grid,f), p={x:world.x*tile,y:world.y*tile}, origin=center(f.cell);
@@ -209,7 +183,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
       </g>
       {isometric && <IsometricPieces level={level} state={state} playerFacing={playerFacing} investigations={investigations} interactionId={interaction?.id}/>}
     </svg>
-    {interaction && promptPoint && <InteractionPrompt svg={camera} point={{x:promptPoint.x,y:promptPoint.y-(isometric?30:16)}} label={interaction.label}/>}
+    {!aiming&&state.status==='playing'&&onInteract&&state.interactions.length>0&&<InteractionPrompt svg={camera} point={promptPoint} choices={[...state.interactions].sort((a,b)=>a.id.localeCompare(b.id))} selected={interactionId} onInteract={onInteract} onHighlight={setHoverInteraction}/>}
     </>
   );
 }
