@@ -1,3 +1,4 @@
+import { validateCivilians } from '../game/civilians/civilian-types.ts';
 import { Environment } from '../game/world/environment.ts';
 import type { Boundary } from '../game/world/edge-geometry.ts';
 import { Grid } from '../game/world/grid.ts';
@@ -11,6 +12,7 @@ export type Scenario = {
   spawn: number; exit: number; objective: number;
   guards: NonNullable<Level['guards']>[number][];
   fixtures: NonNullable<Level['fixtures']>[number][];
+  civilians?: Level['civilians'];
   searchAreas?: Level['searchAreas'];
 };
 export function scenarioFromLevel(level: Level, name = 'Stealth laboratory', seed: number = AI.seed): Scenario {
@@ -20,7 +22,7 @@ export function scenarioFromLevel(level: Level, name = 'Stealth laboratory', see
     rows:Array.from({length:grid.height},(_,y)=>Array.from({length:grid.width},(_,x)=>grid.walls.has(grid.cell(x,y))?'#':'.').join('')),
     spawn:level.spawn,exit:level.exit,objective:level.objective,
     guards:[...(level.guards ?? [{id:'A',name:'Guard A',spawn:level.guardSpawn,facing:level.guardFacing,patrol:level.patrol,patrolSettings:level.patrolSettings,personality:'balanced'}])],
-    fixtures:[...(level.fixtures ?? [])],searchAreas:level.searchAreas});
+    fixtures:[...(level.fixtures ?? [])],...(level.civilians?{civilians:level.civilians}:{}),searchAreas:level.searchAreas});
 }
 export const DEFAULT_SCENARIO = scenarioFromLevel(EDGE_SANDBOX_LEVEL);
 const requireValid: (condition: unknown, message: string) => asserts condition = (condition,message) => { if(!condition) throw new Error(message); };
@@ -93,6 +95,8 @@ export function parseScenario(value: unknown): Scenario {
     const reachable=grid.distances(Number(s.spawn),furniture);
     requireValid(grid.walkable.every(c=>furniture.has(c)||reachable[c]>=0),'Furniture must leave the floor connected.');
   }
+  validateCivilians(s.civilians,grid,new Set([Number(s.spawn),...(s.guards as Scenario['guards']).map(g=>g.spawn)]));
+  for(const c of (s.civilians??[]) as NonNullable<Level['civilians']>)if([c.spawn,c.safeCell,c.reportPost,...c.routine.map(r=>r.cell)].some(cell=>furniture.has(cell)))throw new Error('Civilian locations cannot overlap furniture.');
   const controlled=new Set<string>();
   for(const f of s.fixtures)if(f.kind==='switch'){
     requireValid(Array.isArray(f.lightIds)&&new Set(f.lightIds).size===f.lightIds.length,'Switch links must be a unique list of lights.');
@@ -114,6 +118,6 @@ export function parseScenario(value: unknown): Scenario {
 }
 export function levelFromScenario(value: Scenario): Level {
   const s=parseScenario(value), first=s.guards[0];
-  return {grid:new Grid(s.rows,s.boundaries),spawn:s.spawn,exit:s.exit,objective:s.objective,guards:s.guards,fixtures:s.fixtures,searchAreas:s.searchAreas,
+  return {grid:new Grid(s.rows,s.boundaries),spawn:s.spawn,exit:s.exit,objective:s.objective,guards:s.guards,civilians:s.civilians,fixtures:s.fixtures,searchAreas:s.searchAreas,
     guardSpawn:first.spawn,guardFacing:first.facing,patrol:first.patrol,patrolSettings:first.patrolSettings};
 }

@@ -1,6 +1,9 @@
+import { validateCivilians } from '../civilians/civilian-types.ts';
+import type { CivilianDefinition } from '../civilians/civilian-types.ts';
 import type { Level, PatrolStopSettings } from '../world/level.ts';
 import type { Vector } from '../world/grid.ts';
 export type TimelineEdit = {
+  civilians?:CivilianDefinition[];
   player?:number; objective?:number; exit?:number;
   guards?:{id:string;cell?:number;facing?:Vector;patrol?:number[];patrolSettings?:(PatrolStopSettings|null)[]}[];
   fixtures?:{id:string;position:number}[];
@@ -12,7 +15,7 @@ export function validateTimelineEdit(value:unknown,level:Level):asserts value is
   const keys=(o:Record<string,unknown>,allowed:string[])=>{if(Object.keys(o).some(k=>!allowed.includes(k)))fail('unknown field');};
   const cell=(v:unknown)=>{if(!Number.isInteger(v)||!level.grid.isWalkable(Number(v)))fail('choose a floor tile');};
   const facing=(v:unknown)=>{const f=obj(v);keys(f,['x','y']);if(typeof f.x!=='number'||typeof f.y!=='number'||!Number.isFinite(f.x)||!Number.isFinite(f.y)||Math.abs(Math.hypot(f.x,f.y)-1)>1e-8)fail('facing must be a unit vector');};
-  const e=obj(value);keys(e,['player','objective','exit','guards','fixtures']);
+  const e=obj(value);keys(e,['player','objective','exit','guards','fixtures','civilians']);
   for(const k of ['player','objective','exit'])if(e[k]!==undefined)cell(e[k]);
   if(e.guards!==undefined){
     if(!Array.isArray(e.guards)||e.guards.length>4)fail('invalid guards');
@@ -30,6 +33,10 @@ export function validateTimelineEdit(value:unknown,level:Level):asserts value is
         }
       }
     }
+  }
+  if(e.civilians!==undefined){
+    validateCivilians(e.civilians,level.grid);
+    for(const c of e.civilians as CivilianDefinition[]){if(!level.civilians?.some(old=>old.id===c.id))fail('unknown civilian');const furniture=new Set(level.fixtures?.filter(f=>f.kind==='furniture').map(f=>f.cell));if([c.spawn,c.safeCell,c.reportPost,...c.routine.map(r=>r.cell)].some(cell=>furniture.has(cell)))fail('civilian location overlaps furniture');}
   }
   if(e.fixtures!==undefined){
     if(!Array.isArray(e.fixtures)||e.fixtures.length>100)fail('invalid fixtures');const ids=new Set();

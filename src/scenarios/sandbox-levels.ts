@@ -93,6 +93,16 @@ const roomContains=[
 ];
 export const EDGE_SANDBOX_LEVEL:Level={
   ...PERSONALITY_LEVEL,grid:edgeGrid,
+  civilians:[
+    {id:'c-janitor',name:'Janitor',role:'janitor',spawn:at(4,4),facing:{x:0,y:1},reportPost:at(11,3),safeCell:at(1,1),routine:[
+      {cell:at(4,4),activity:'clean',duration:8,facing:{x:0,y:1}},
+      {cell:at(10,6),activity:'clean',duration:10,facing:{x:0,y:-1}},
+      {cell:at(6,12),activity:'clean',duration:8,facing:{x:1,y:0}}]},
+    {id:'c-worker',name:'Overtime worker',role:'office-worker',spawn:at(13,3),facing:{x:-1,y:0},reportPost:at(11,3),safeCell:at(14,1),routine:[
+      {cell:at(13,3),activity:'work',duration:18,facing:{x:-1,y:0}},
+      {cell:at(3,3),activity:'snack',duration:10,facing:{x:0,y:-1}},
+      {cell:at(13,3),activity:'work',duration:18,facing:{x:-1,y:0}}]},
+  ],
   fixtures:[...PERSONALITY_LEVEL.fixtures!.map(f=>f.kind==='door'?{...f,edgeId:f.id}:f.kind==='switch'&&f.id==='west-switch'?{...f,lightIds:[...f.lightIds,'west-light-2']}:f.id==='office-switch'?{...f,cell:at(10,6)}:f.kind==='light'?{...f,mounting:'ceiling' as const,name:f.name.replace('lamp','ceiling light')}:f),
     {id:'sandbox-demo-lamp',name:'west room floor lamp',kind:'light',mounting:'lamp',cell:at(2,2),radius:5},
     {id:'sandbox-demo-table',name:'west room solid table',kind:'furniture',style:'desk',cover:'low',cell:at(2,3)},

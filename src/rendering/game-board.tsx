@@ -1,3 +1,5 @@
+import { CivilianVision } from './civilian-vision.tsx';
+import { CivilianMarker } from './civilian-marker.tsx';
 import { InvestigationTrails } from './investigation-trails.tsx';
 import { FloorLight } from './floor-light.tsx';
 import { seesPoint } from '../game/world/movement.ts';
@@ -70,6 +72,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
           fill="#f59d52" fillOpacity={heatmap ? 0.65 * Math.pow(relative, 0.85) : 0}
           stroke={(aiming && state.throwTargets.includes(cell)) ? "#52e0aa" : "none"} strokeOpacity=".4" onClick={() => onThrow(cell)}><title>{`${(aiming && state.throwTargets.includes(cell)) ? "Click to throw a distraction here (uses 1 decoy)" : (aiming ? "Cannot throw here" : "Press Q to aim a distraction")} · Tile (${x}, ${y}) · Light ${Math.round(state.illumination[cell]*100)}% · Belief ${percent(state.belief[cell])}`}</title></rect>;
       })}
+      {showVision && <CivilianVision grid={grid} civilians={state.civilians??[]} blocked={state.sneaking?crouchingBlockers:standingBlockers}/>}
       {showVision && state.longRangeRecognition && <g pointerEvents="none" aria-label="Long-range light recognition cones">
         {state.guards.map(agent=><polygon key={agent.id} points={visionShape(grid,agent.position,agent.facing,RULES.recognitionRange,coverBlockers(state.closedDoors,state.fixtures,false),RULES.recognitionAngle)} fill="#ed7977" fillOpacity=".05" stroke="#ed7977" strokeOpacity=".4" strokeDasharray="3 4" strokeWidth=".8"><title>Long-range recognition: instant identification at 20% illumination or brighter</title></polygon>)}
       </g>}
@@ -163,6 +166,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
       </g>
       {coverHidden&&<text x={player.x} y={player.y-22} textAnchor="middle" fill="#f7cf87" stroke="#111719" strokeWidth="3" paintOrder="stroke" fontSize="9">Concealed by cover</text>}
       {interaction && fixturePoint && !isometric && <rect pointerEvents="none" x={fixturePoint.x-15} y={fixturePoint.y-15} width="30" height="30" rx="3" fill="#9bf4cf" fillOpacity=".12" stroke="#9bf4cf" strokeWidth="2"/>}
+      {!isometric&&(state.civilians??[]).map(c=><CivilianMarker key={c.id} civilian={c} position={{x:c.position.x*tile,y:c.position.y*tile}}/>)}
       {children}
       </g>
       {isometric && <IsometricPieces level={level} state={state} playerFacing={playerFacing} interactionId={interaction?.id}/>}

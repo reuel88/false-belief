@@ -19,7 +19,7 @@ export function EditorCanvas({edgeTool,draft,moveMode,selectedKey,guardId,stopIn
   const {level,state}=useMemo(()=>{
     if(frame)return frame;
     const first=draft.guards[0];
-    const level={grid:new Grid(draft.rows,draft.boundaries),spawn:draft.spawn,exit:draft.exit,objective:draft.objective,guards:draft.guards,fixtures:draft.fixtures,guardSpawn:first.spawn,guardFacing:first.facing,patrol:first.patrol,searchAreas:draft.searchAreas};
+    const level={grid:new Grid(draft.rows,draft.boundaries),spawn:draft.spawn,exit:draft.exit,objective:draft.objective,guards:draft.guards,civilians:draft.civilians,fixtures:draft.fixtures,guardSpawn:first.spawn,guardFacing:first.facing,patrol:first.patrol,searchAreas:draft.searchAreas};
     const game=new Game(draft.guards.map(()=>createGuardController()),level,draft.seed);
     try{return {level,state:game.snapshot()};}finally{game.dispose();}
   },[draft,frame]);
@@ -61,7 +61,7 @@ export function EditorCanvas({edgeTool,draft,moveMode,selectedKey,guardId,stopIn
           const priority=(o:EditorObject)=>objectKey(o)===selectedKey?4:o.kind==='patrol'?3:o.kind==='fixture'?1:2;
           return priority(a)-priority(b);
         }).map(o=>{
-          const position=o.kind==='player'?state.playerPosition:o.kind==='guard'?state.guards.find(g=>g.id===o.id)?.position:undefined;
+          const position=o.kind==='player'?state.playerPosition:o.kind==='civilian'?state.civilians?.find(c=>c.id===o.id)?.position:o.kind==='guard'?state.guards.find(g=>g.id===o.id)?.position:undefined;
           const p=position?{x:position.x*32,y:position.y*32}:point(o.cell), key=objectKey(o), patrol=o.kind==='patrol';
           const x=p.x+(patrol?10:o.kind==='exit'?-10:0),y=p.y+(patrol?-10:o.kind==='exit'?10:0);
           const active=key===selectedKey||(patrol&&o.index===stopIndex);

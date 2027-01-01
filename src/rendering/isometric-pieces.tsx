@@ -1,3 +1,4 @@
+import { CivilianMarker } from './civilian-marker.tsx';
 import { switchMount } from '../game/world/environment.ts';
 import { BoundaryPiece } from './boundary-piece.tsx';
 import { edgeMidpoint } from '../game/world/edge-geometry.ts';
@@ -78,6 +79,7 @@ export function IsometricPieces({ level, state, playerFacing, interactionId }: {
     <PixelCharacter position={player} facing={projectDirection(playerFacing)} colour="#5acb9b" shadow={!exposure.exposed} crouched={state.sneaking} step={Math.floor(state.playerPosition.x*8+state.playerPosition.y*13)}/>
   </g>});
   for (const guard of state.guards) pieces.push({key:`guard-${guard.id}`,depth:guard.position.x+guard.position.y,node:<GuardMarker grid={grid} state={guard} selected={guard.id===state.id} isometric/>});
+  for(const c of state.civilians??[])pieces.push({key:c.id,depth:c.position.x+c.position.y,node:<CivilianMarker civilian={{...c,facing:projectDirection(c.facing)}} position={project(c.position)} isometric/>});
   pieces.sort((a,b)=>a.depth-b.depth);
   return <g pointerEvents="none" aria-label="Pixel-style walls, objects and characters">
     {pieces.map(piece=><g key={piece.key}>{piece.node}</g>)}

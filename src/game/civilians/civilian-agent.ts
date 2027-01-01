@@ -1,0 +1,102 @@
+import { RULES } from '../config/game-config.ts';
+import { cellCenter, distance, moveBody, positionCell, seesPoint, lineClearPoints } from '../world/movement.ts';
+import { turnToward } from '../ai/turning.ts';
+import type { Cell, Grid, Vector } from '../world/grid.ts';
+import type { CivilianDefinition, CivilianMode, CivilianSnapshot } from './civilian-types.ts';
+import type { Environment } from '../world/environment.ts';
+import type { RadioReport } from '../ai/radio.ts';
+export type CivilianObservation={seen:Cell|null;exposed:boolean;heard:Cell|null;guards:readonly {id:string;cell:Cell;position:Vector}[]};
+export type CivilianEffect={id:string;from:Cell;kind:'restore-light'|'open-door'|'close-door'};
+export type WitnessDelivery={guardId:string;report:RadioReport};
+const activities={clean:'Cleaning',work:'Working at desk',snack:'Making a snack',wait:'Taking a break'};
+/** Civilians know their authored building routine, but actors enter memory only through observations. */
+export class CivilianAgent {
+ definition:CivilianDefinition;
+ position:Vector;facing:Vector;
+ private mode:CivilianMode='routine';private index=0;private target:Cell;
+ private wait=0;private taskTime=0;private acquisition=0;private disturbances=0;private lastDisturbance=-100;
+ private clue:Cell|null=null;private lastDirection:Vector|undefined;private observedAt=0;private confirmed=false;private reported=false;
+ private receiver:string|null=null;private reportTime=0;private stalled=0;
+ private opened:{id:string;from:Cell;crossTo:Cell}|null=null;private doorWait=0;
+ private moving=false;private activity='Following routine';
+ private readonly grid:Grid;
+ constructor(grid:Grid,definition:CivilianDefinition){this.grid=grid;this.definition=definition;this.position=cellCenter(grid,definition.spawn);this.facing={...definition.facing};this.target=definition.routine[0].cell;}
+ get cell(){return positionCell(this.grid,this.position);}
+ snapshot():CivilianSnapshot{return {id:this.definition.id,name:this.definition.name,role:this.definition.role,cell:this.cell,position:{...this.position},facing:{...this.facing},mode:this.mode,activity:this.activity,routineIndex:this.index,target:this.target,...(this.mode==='reporting'&&this.receiver?{listenerId:this.receiver}:{}),confirmed:this.confirmed,lastSeen:this.clue};}
+ edit(definition:CivilianDefinition,relocated=false){this.definition=definition;if(relocated){this.position=cellCenter(this.grid,definition.spawn);this.facing={...definition.facing};}this.index=0;this.taskTime=0;this.wait=0;this.opened=null;this.moving=false;this.target=this.confirmed?(this.reported?definition.safeCell:definition.reportPost):definition.routine[0].cell;this.mode=this.confirmed?(this.reported?'sheltering':'seeking-help'):'routine';}
+ step(observation:CivilianObservation,tick:number,environment:Environment):{effects:CivilianEffect[];delivery?:WitnessDelivery}{
+  const effects:CivilianEffect[]=[];this.moving=false;
+  const dt=RULES.tickMs/1000,stop=this.definition.routine[this.index];
+  if(this.opened&&this.cell===this.opened.crossTo&&distance(this.position,cellCenter(this.grid,this.cell))<.1){effects.push({id:this.opened.id,from:this.cell,kind:'close-door'});this.opened=null;}
+  if(observation.seen!==null&&!this.reported){
+   if(this.clue!==null&&this.clue!==observation.seen){const a=this.grid.point(this.clue),b=this.grid.point(observation.seen),length=Math.hypot(b.x-a.x,b.y-a.y);this.lastDirection={x:(b.x-a.x)/length,y:(b.y-a.y)/length};}
+   this.clue=observation.seen;this.observedAt=tick;this.acquisition++;
+   if(!this.confirmed&&(observation.exposed||this.acquisition>=6)){
+    this.confirmed=true;this.mode='reacting';this.wait=3;this.taskTime=0;
+   }else if(!this.confirmed&&this.mode==='routine'){if(tick-this.lastDisturbance>=8){this.disturbances++;this.lastDisturbance=tick;}this.mode=this.disturbances>=3?'seeking-help':'checking';this.wait=8;}
+  }else this.acquisition=0;
+  if(!this.confirmed&&observation.heard!==null&&tick-this.lastDisturbance>=8&&this.mode!=='seeking-help'&&this.mode!=='reporting'){
+   this.clue=observation.heard;this.observedAt=tick;this.lastDisturbance=tick;this.disturbances++;this.taskTime=0;
+   this.mode=this.disturbances>=3?'seeking-help':'checking';this.wait=8;
+  }
+  if(!this.confirmed&&tick-this.lastDisturbance>68)this.disturbances=0;
+  if(this.mode==='reacting'){this.activity='! Intruder — backing away';if(--this.wait<=0)this.mode='seeking-help';else if(this.clue!==null){const source=cellCenter(this.grid,this.clue);this.target=[this.cell,...this.grid.neighbours[this.cell]].sort((a,b)=>distance(cellCenter(this.grid,b),source)-distance(cellCenter(this.grid,a),source))[0];this.moving=true;}}
+  else if(this.mode==='checking'){
+   this.activity='? Checking a disturbance';if(this.clue!==null){const p=cellCenter(this.grid,this.clue);this.facing=turnToward(this.facing,{x:p.x-this.position.x,y:p.y-this.position.y},35);}
+   if(--this.wait<=0&&observation.seen===null){this.mode='routine';this.target=stop.cell;}
+  }else if(this.mode==='seeking-help'||this.mode==='reporting'){
+   const visible=[...observation.guards].sort((a,b)=>distance(this.position,a.position)-distance(this.position,b.position));
+   const guard=visible.find(g=>g.id===this.receiver)??visible[0];
+   if(guard&&distance(this.position,guard.position)<=1.6){
+    if(this.receiver!==guard.id||this.mode!=='reporting')this.reportTime=0;
+    this.receiver=guard.id;this.mode='reporting';this.activity='Reporting to guard';
+    if(++this.reportTime>=3&&this.clue!==null){
+     this.reported=true;this.mode='sheltering';this.target=this.definition.safeCell;
+     return {effects,delivery:{guardId:guard.id,report:{id:`witness:${this.definition.id}:${this.observedAt}`,sourceId:this.definition.id,observedAt:this.observedAt,deliverAt:tick,reliability:1,kind:this.confirmed?'sight':'suspicion',cells:[this.clue],witness:true,channel:'witness',...(this.lastDirection?{direction:{...this.lastDirection}}:{})}}};
+    }
+   }else{
+    this.mode='seeking-help';this.reportTime=0;this.receiver=guard?.id??null;this.target=guard?.cell??this.definition.reportPost;this.moving=true;this.activity='Finding a guard';
+    if(!guard&&distance(this.position,cellCenter(this.grid,this.target))<.15&&++this.stalled>20){this.mode='sheltering';this.target=this.definition.safeCell;}
+   }
+  }else if(this.mode==='sheltering'){
+   this.target=this.definition.safeCell;this.moving=distance(this.position,cellCenter(this.grid,this.target))>.1;this.activity=this.moving?'Going somewhere safe':'Waiting somewhere safe';
+   if(!this.confirmed&&this.reported&&!this.moving&&++this.wait>20){this.mode='routine';this.reported=false;this.disturbances=0;this.taskTime=0;this.wait=0;}
+   // A witness who could not reach help can still speak to a guard who arrives.
+   if(!this.reported&&observation.guards.some(g=>distance(this.position,g.position)<1.6)){this.mode='seeking-help';this.stalled=0;}
+  }else{
+   this.target=stop.cell;
+   if(distance(this.position,cellCenter(this.grid,stop.cell))>.1){this.moving=true;this.activity=`Going to ${stop.activity==='clean'?'clean':stop.activity==='work'?'work':stop.activity==='snack'?'the kitchen':'take a break'}`;}
+   else{
+    this.facing=turnToward(this.facing,stop.facing,35);this.activity=activities[stop.activity];this.taskTime+=dt;
+    if(this.definition.role==='janitor'&&stop.activity==='clean'){
+     const light=environment.snapshot().find(f=>f.kind==='light'&&f.changed&&(environment.lightTarget(f.id)===this.cell||this.grid.neighbours[this.cell].includes(environment.lightTarget(f.id))));
+     if(light)effects.push({id:light.id,from:this.cell,kind:'restore-light'});
+    }
+    if(this.taskTime>=stop.duration){this.index=(this.index+1)%this.definition.routine.length;this.taskTime=0;}
+   }
+  }
+  return {effects};
+ }
+ advance(seconds:number,environment:Environment):CivilianEffect|undefined{
+  if(this.opened&&this.cell===this.opened.crossTo&&distance(this.position,cellCenter(this.grid,this.cell))<.02){const door=this.opened;this.opened=null;return {id:door.id,from:this.cell,kind:'close-door'};}
+  if(!this.moving)return;
+  if(this.doorWait>0){this.doorWait=Math.max(0,this.doorWait-seconds);return;}
+  const fixtures=environment.snapshot(),furniture=new Set(fixtures.filter(f=>f.kind==='furniture').map(f=>f.position));
+  const current=this.cell,next=this.grid.nextStep(current,this.target,furniture);
+  if(next===current&&current!==this.target){this.stalled+=seconds;this.activity='Route blocked — waiting safely';if(this.stalled>8){if(this.mode==='routine'){this.index=(this.index+1)%this.definition.routine.length;this.taskTime=0;}else{this.mode='sheltering';this.target=this.definition.safeCell;}this.stalled=0;}return;}
+  const centre=cellCenter(this.grid,current),aligned=distance(this.position,centre)<.02;
+  // Cross one portal at a time; centre first if a route changes mid-step.
+  const destination=cellCenter(this.grid,this.opened?.crossTo??(next===current?this.target:next));
+  const point=!aligned&&Math.abs(destination.x-this.position.x)>.02&&Math.abs(destination.y-this.position.y)>.02?centre:destination;
+  const door=environment.doorAt(next,current);
+  if(door){this.opened={id:door.id,from:current,crossTo:next};this.doorWait=.6;this.activity='Opening door';return {id:door.id,from:current,kind:'open-door'};}
+  const delta={x:point.x-this.position.x,y:point.y-this.position.y},length=Math.hypot(delta.x,delta.y);
+  if(length<1e-6)return;
+  this.facing=turnToward(this.facing,delta,180*seconds);
+  const travel=Math.min(length,seconds*(this.mode==='routine'?1.2:2.2));
+  const moved=moveBody(this.grid,this.position,{x:delta.x/length*travel,y:delta.y/length*travel},environment.closedDoors());
+  if(distance(moved,this.position)<1e-7)this.stalled+=seconds;else this.stalled=0;
+  this.position=moved;
+ }
+}
+export function visibleCivilianGuards(grid:Grid,position:Vector,facing:Vector,guards:readonly {id:string;cell:Cell;position:Vector}[],blocked:ReadonlySet<Cell>){return guards.filter(g=>seesPoint(grid,position,facing,g.position,5,blocked)||distance(position,g.position)<=1.6&&lineClearPoints(grid,position,g.position,blocked));}

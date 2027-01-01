@@ -78,15 +78,15 @@ export class GuardMemory {
     roomSearch.setClaims([...this.claims.values()].filter(c => c.area !== null && (c.area !== roomSearch.area || c.sourceId < id)).map(c => c.area!));
     let reported = false, corrected = false;
     for (const report of [...delivery.reports].sort((a, b) => (b.reliability * trustFor(b.sourceId)) - (a.reliability * trustFor(a.sourceId)) || a.sourceId.localeCompare(b.sourceId))) {
-      if (report.sourceId === id || this.received.has(report.id) || this.environmentalEvidence.has(report.id) || tick - report.observedAt > AI.radioMaxAge) continue;
+      if (report.sourceId === id || this.received.has(report.id) || this.environmentalEvidence.has(report.id) || (!report.witness && tick - report.observedAt > AI.radioMaxAge)) continue;
       this.received.set(report.id, tick);
       if (report.kind !== 'theft' && (observation.seen !== null || report.observedAt <= this.lastVisualTick)) continue;
-      const weight = report.reliability * trustFor(report.sourceId);
+      const weight = report.witness ? report.reliability : report.reliability * trustFor(report.sourceId);
       if (weight <= 0) continue;
       if (report.historical) this.environmentalEvidence.add(report.id);
       this.radioTick = tick;
       this.radioMessage = `${report.sourceId}: ${report.kind === 'suspicion' ? 'Possible intruder' : report.kind === 'sight' ? 'Intruder confirmed' : report.kind === 'theft' ? 'Theft confirmed' : report.kind} report from tick ${report.observedAt} · ${Math.round(weight * 100)}% confidence`;
-      addLog('intel', `Radio ${this.radioMessage} [${report.id}]`);
+      addLog('intel', `${report.channel==='witness'?'Witness':'Radio'} ${this.radioMessage} [${report.id}]`);
       if ((report.kind === 'sight' || report.kind === 'theft') && weight >= AI.radioConfirmThreshold) {
         this.suspicion = { presence: 1, intrusionConfirmed: true, theftKnown: this.suspicion.theftKnown || report.kind === 'theft' };
       } else if (!this.suspicion.intrusionConfirmed) {
@@ -98,7 +98,16 @@ export class GuardMemory {
         let estimate = uniformBelief(grid);
         estimate.fill(0);
         for (const cell of report.cells) if (grid.isWalkable(cell)) estimate[cell] += 1 / report.cells.length;
-        for (let age = 0; age < tick - report.observedAt + (report.historical ? 6 : 0); age++) estimate = predict(grid, estimate);
+        if(report.witness&&report.direction){
+          // Only project the witnessed heading one legal step; never sample hidden movement.
+          const projected=new Float64Array(grid.size);
+          for(const cell of report.cells)if(grid.isWalkable(cell)){
+            const p=grid.point(cell),next=grid.neighbours[cell].find(n=>{const q=grid.point(n);return (q.x-p.x)*report.direction!.x+(q.y-p.y)*report.direction!.y>.7;});
+            projected[next??cell]+=estimate[cell];
+          }
+          estimate=estimate.map((p,c)=>.7*p+.3*projected[c]);
+        }
+        for (let age = 0; age < (report.witness ? Math.min(20,tick - report.observedAt) : tick - report.observedAt) + (report.historical ? 6 : 0); age++) estimate = predict(grid, estimate);
         const locationWeight = report.historical ? weight * AI.environmentLocationWeight : weight;
         this.belief = this.belief.map((p, c) => (1 - locationWeight) * p + locationWeight * estimate[c]);
         corrected = true;
@@ -148,7 +157,7 @@ export class GuardMemory {
       }
     }
     playerPrediction.observe(observation, tick, this.suspicion.theftKnown);
-    const receiving = delivery.reports.some(report => report.sourceId !== id && tick - report.observedAt <= AI.radioMaxAge);
+    const receiving = delivery.reports.some(report => report.channel!=='witness' && report.sourceId !== id && (report.witness || tick - report.observedAt <= AI.radioMaxAge));
     const sent = typeof sending === 'function' ? sending(this.suspicion.presence, this.suspicion.intrusionConfirmed) : sending;
     if (sent || receiving) {
       this.radioActivity = { kind: sent && receiving ? 'both' : sent ? 'sending' : 'receiving', tick };

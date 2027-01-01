@@ -1,7 +1,7 @@
 import type { GuardEnvironmentActions } from '../../world/environment.ts';
 import type { Cell, Vector } from '../../world/grid.ts';
 
-export type ActionSource = 'behaviour' | 'maintenance' | 'acquiring' | 'door' | 'radio';
+export type ActionSource = 'witness' | 'behaviour' | 'maintenance' | 'acquiring' | 'door' | 'radio';
 export type WorldEffect = { kind: 'open-door' | 'close-door' | 'restore-light' | 'replace-bulb'; id: string; from: Cell; };
 export type ActionIntent = Readonly<{
   source: ActionSource; target: Cell; activity: string; effects?: readonly WorldEffect[];
@@ -9,7 +9,7 @@ export type ActionIntent = Readonly<{
 export type Inspection = { target: Cell; hold: boolean; facing?: Vector; };
 
 // One explicit precedence table; call order does not decide which action wins.
-const priority: Record<ActionSource, number> = { behaviour: 0, maintenance: 10, acquiring: 20, door: 30, radio: 40 };
+const priority: Record<ActionSource, number> = { witness: 50, behaviour: 0, maintenance: 10, acquiring: 20, door: 30, radio: 40 };
 export function selectAction(intents: readonly (ActionIntent | undefined)[]): ActionIntent {
   const available = intents.filter((i): i is ActionIntent => i !== undefined);
   if (!available.length) throw new Error('A guard must propose a base action');

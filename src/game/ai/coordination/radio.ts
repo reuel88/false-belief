@@ -1,11 +1,11 @@
 import { AI } from '../../config/ai-config.ts';
-import type { Cell } from '../../world/grid.ts';
+import type { Cell, Vector } from '../../world/grid.ts';
 import type { Evidence, Observation } from '../perception.ts';
 
 export type ReportKind = 'sight' | 'glimpse' | 'sound' | 'theft' | 'suspicion';
 export type RadioReport = Readonly<{
   id: string; sourceId: string; observedAt: number; deliverAt: number;
-  historical?: boolean; nonSpatial?: boolean;
+  direction?:Vector; witness?:boolean; channel?:'witness'|'radio'; historical?: boolean; nonSpatial?: boolean;
   reliability: number; kind: ReportKind; cells: readonly Cell[];
 }>;
 export type SearchClaim = Readonly<{ sourceId: string; area: string | null; origin?: Cell; destination?: Cell; sentAt: number; deliverAt: number; expiresAt: number; }>;
@@ -30,12 +30,13 @@ export class RadioNetwork {
   private lastClaim = new Map<string, { area: string | null; tick: number; origin?: Cell; destination?: Cell; }>();
   clear(): void { this.reports = []; this.claims = []; this.suspected.clear(); this.confirmed.clear(); this.theft.clear(); this.lastClaim.clear(); }
   take(tick: number): RadioDelivery {
-    const reports = this.reports.filter(r => r.deliverAt <= tick && tick - r.observedAt <= AI.radioMaxAge);
+    const reports = this.reports.filter(r => r.deliverAt <= tick && (r.witness || tick - r.observedAt <= AI.radioMaxAge));
     const claims = this.claims.filter(c => c.deliverAt <= tick && c.expiresAt > tick);
     this.reports = this.reports.filter(r => r.deliverAt > tick);
     this.claims = this.claims.filter(c => c.deliverAt > tick);
     return { reports, claims };
   }
+  relayWitness(sourceId:string,report:RadioReport,tick:number):void {this.reports.push({...report,sourceId,channel:'radio',deliverAt:tick+AI.radioDelayTicks});}
   publish(sourceId: string, observation: Observation, tick: number, reliability: number, presence = 0, intrusionConfirmed = false, suspicionThreshold: number = AI.radioSuspicionThreshold): boolean {
     if (presence < AI.calmThreshold) this.suspected.delete(sourceId);
     const theft = observation.evidence.find(e => e.type === 'theft');

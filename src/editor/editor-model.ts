@@ -1,12 +1,14 @@
 import type { Scenario } from '../scenarios/scenario.ts';
 
 export type EditorObject = { kind:'player'|'exit'|'data'; cell:number; label:string }
+  | { kind:'civilian'; id:string; cell:number; label:string }
   | { kind:'guard'; id:string; cell:number; label:string }
   | { kind:'patrol'; id:string; index:number; cell:number; label:string }
   | { kind:'fixture'; id:string; cell:number; label:string };
 export const objectKey=(o:EditorObject)=>`${o.kind}:${'id' in o?o.id:''}:${'index' in o?o.index:''}`;
 export function editorObjects(s:Scenario):EditorObject[] {
   return [{kind:'player',cell:s.spawn,label:'Player spawn'},{kind:'exit',cell:s.exit,label:'Exit'},{kind:'data',cell:s.objective,label:'Data'},
+    ...(s.civilians??[]).map(c=>({kind:'civilian' as const,id:c.id,cell:c.spawn,label:c.name})),
     ...s.guards.map(g=>({kind:'guard' as const,id:g.id,cell:g.spawn,label:g.name})),
     ...s.fixtures.map(f=>({kind:'fixture' as const,id:f.id,cell:f.cell,label:f.name})),
     ...s.guards.flatMap(g=>g.patrol.map((cell,index)=>({kind:'patrol' as const,id:g.id,index,cell,label:`${g.id} patrol stop ${index+1}`})))];
@@ -28,6 +30,7 @@ export function moveEditorObject(s:Scenario,object:EditorObject,cell:number):Sce
   if(object.kind==='player')next.spawn=cell;
   else if(object.kind==='exit')next.exit=cell;
   else if(object.kind==='data')next.objective=cell;
+  else if(object.kind==='civilian')next.civilians=next.civilians?.map(c=>c.id===object.id?{...c,spawn:cell}:c);
   else if(object.kind==='guard')next.guards=next.guards.map(g=>g.id===object.id?{...g,spawn:cell}:g);
   else if(object.kind==='patrol')next.guards=next.guards.map(g=>g.id===object.id?{...g,patrol:g.patrol.map((c,i)=>i===object.index?cell:c)}:g);
   else if(object.kind==='fixture')next.fixtures=next.fixtures.map(f=>{

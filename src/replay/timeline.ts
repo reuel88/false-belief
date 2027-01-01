@@ -8,13 +8,16 @@ import { recordingLimit, parseRecording } from './recording.ts';
 /** Project physical positions into the existing inspector, without replacing simulation memory. */
 export function frameScenario(source:Scenario,level:Level,state:Snapshot):Scenario {
   return {...structuredClone(source),spawn:state.player,objective:level.objective,exit:level.exit,
+    civilians:level.civilians?.map(c=>{const actor=state.civilians?.find(a=>a.id===c.id);return actor?{...c,spawn:actor.cell,facing:actor.facing}:c;}),
     guards:source.guards.map(g=>{const agent=state.guards.find(a=>a.id===g.id)!,definition=level.guards!.find(a=>a.id===g.id)!;return {...g,spawn:agent.guard,facing:agent.facing,patrol:[...agent.patrol],patrolSettings:definition.patrolSettings};}),
     fixtures:state.fixtures.map(f=>({...f,cell:f.position,...(f.kind==='case'?{movedCell:f.changed?f.cell:f.movedCell}:{})}))};
 }
 export function framePatch(before:Scenario,after:Scenario):TimelineEdit {
   const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
   if(!same(before.boundaries,after.boundaries)||!same(before.rows,after.rows)||before.seed!==after.seed||!same(before.guards.map(g=>g.id),after.guards.map(g=>g.id))||!same(before.fixtures.map(f=>[f.id,f.kind]),after.fixtures.map(f=>[f.id,f.kind])))throw new Error('Edit terrain and object counts in the base layout.');
+  if(!same((before.civilians??[]).map(c=>c.id),(after.civilians??[]).map(c=>c.id)))throw new Error('Add or remove civilians in Base layout.');
   const patch:TimelineEdit={};
+  const civilians=(after.civilians??[]).filter((c,i)=>!same(c,before.civilians?.[i]));if(civilians.length)patch.civilians=civilians;
   if(before.spawn!==after.spawn)patch.player=after.spawn;
   if(before.exit!==after.exit)patch.exit=after.exit;
   if(before.objective!==after.objective)patch.objective=after.objective;

@@ -167,7 +167,7 @@ export class GuardAgent {
   }
   clearRadio(): void { this.memory.radioActivity = null; this.memory.radioPauseUntil = 0; this.memory.nextRadioPause = 0; this.memory.claims.clear(); this.roomSearch.setClaims([]); }
   private trustFor(id: string): number { return Math.max(0, Math.min(1, this.trust[id] ?? this.personality.beliefs.radioTrust)); }
-  step(observation: Observation, tick: number, delivery: RadioDelivery = { reports: [], claims: [] }, sending: boolean | ((presence: number, confirmed: boolean) => boolean) = false, environment?: GuardEnvironmentActions, predictionEnabled = false, deceptionEnabled = false): void {
+  step(observation: Observation, tick: number, delivery: RadioDelivery = { reports: [], claims: [] }, sending: boolean | ((presence: number, confirmed: boolean) => boolean) = false, environment?: GuardEnvironmentActions, predictionEnabled = false, deceptionEnabled = false, listening = false): void {
     if (!this.features.coordination) delivery = { ...delivery, claims: [] };
     this.tick = tick;
     this.visualContact = observation.seen !== null;
@@ -281,6 +281,8 @@ export class GuardAgent {
     if (observation.acquiring && observation.seen === null) inspection = { target: this.motion.guard, hold: true };
     this.looking = !!inspection?.hold;
     this.activity = decision.intent.activity;
+    const witnessHolding = listening && observation.seen === null;
+    if (witnessHolding) this.activity = 'Listening to civilian';
     if (radioHolding) {
       this.activity = this.memory.radioActivity?.kind === 'sending' ? 'Standing still — sending radio report' : this.memory.radioActivity?.kind === 'both' ? 'Standing still — exchanging radio reports' : 'Standing still — receiving radio report';
     }
@@ -294,6 +296,7 @@ export class GuardAgent {
       actionIntent('behaviour', inspection ?? { target: this.motion.target, hold: false }, this.activity),
       maintenanceIntent,
       doorIntent,
+      witnessHolding ? {source: 'witness', kind: 'hold', target:this.motion.guard, activity:'Listening to civilian'} : undefined,
       observation.acquiring && observation.seen === null ? { source: 'acquiring', kind: 'hold', target: this.motion.guard, activity: 'Focusing on unidentified movement' } : undefined,
       radioHolding ? { source: 'radio', kind: 'hold', target: this.motion.guard, activity: this.activity } : undefined,
     ]);

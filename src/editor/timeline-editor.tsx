@@ -58,7 +58,7 @@ export function TimelineEditor({active,saved,draft,setDraft,onPlay,onExport,onIm
     try{
       const patch=framePatch(view,next);if(!Object.keys(patch).length)return;
       const tick=visibleFrame.state.frame;
-      const label=patch.guards?'Guard / patrol edit':patch.fixtures?'Object moved':'Position edit';
+      const label=patch.civilians?'Civilian edit':patch.guards?'Guard / patrol edit':patch.fixtures?'Object moved':'Position edit';
       addTake(forkRecording(recording,tick,patch,label),tick,`${label} at ${tick}`);
     }catch(e){setError((e as Error).message);}
   }
