@@ -1,3 +1,4 @@
+import { switchMount } from '../game/world/environment.ts';
 import { BoundaryPiece } from './boundary-piece.tsx';
 import { edgeMidpoint } from '../game/world/edge-geometry.ts';
 import type { ReactNode } from 'react';
@@ -17,7 +18,7 @@ function PixelFixture({ fixture, position, selected = false }: { fixture: Fixtur
   return <g transform={`translate(${Math.round(p.x)} ${Math.round(p.y)})`} shapeRendering="crispEdges" role="img" aria-label={`${f.name}: ${state}`}>
     {selected && <rect x={f.kind==='door'&&f.changed?-22:-15} y="-30" width={f.kind==='door'&&f.changed?37:30} height="33" fill="#9bf4cf" fillOpacity=".13" stroke="#9bf4cf" strokeWidth="2"/>}
     <title>{`${f.name} · ${state} · Stand nearby and press E`}</title>
-    {f.kind === 'light' ? <>
+    {f.kind==='furniture'&&f.style==='chair'?<g><path d="M -10 -8 V 0 M 0 -3 V 6 M 10 -8 V 0" stroke="#604b38" strokeWidth="3"/><path d="M -11 -9 L 0 -15 L 11 -9 L 0 -3 Z" fill="#ad9272" stroke="#d4b791"/><path d="M -11 -9 V -24 L 0 -30 V -15 Z" fill="#80684f" stroke="#d4b791"/></g>:f.kind==='furniture'?<g><path d={`M -16 0 L 0 8 L 16 0 V ${f.cover==='tall'?-34:-12} L 0 ${f.cover==='tall'?-26:-4} L -16 ${f.cover==='tall'?-34:-12} Z`} fill="#655449" stroke="#bca284"/><path d={`M -16 ${f.cover==='tall'?-34:-12} L 0 ${f.cover==='tall'?-42:-20} L 16 ${f.cover==='tall'?-34:-12} L 0 ${f.cover==='tall'?-26:-4} Z`} fill={f.style==='chair'?'#80684f':'#ad9272'}/></g>:f.kind === 'light' && f.mounting==='ceiling' ? <g aria-label="Ceiling light"><path d="M -8 -17 L 0 -21 L 8 -17 L 0 -13 Z" fill={f.changed?'#34434f':'#ffe9a2'} stroke="#9da9ad"/><path d="M -5 0 L 0 3 L 5 0" stroke="#aabbbd" strokeOpacity=".35" fill="none"/></g> : f.kind === 'light' ? <>
       <rect x="-7" y="-3" width="14" height="3" fill="#282e36"/><rect x="-2" y="-17" width="4" height="14" fill="#8b7c65"/>
       <rect x="-7" y="-25" width="14" height="9" fill="#b3a17b"/><rect x="-5" y="-23" width="10" height="5" fill={f.changed ? '#38414c' : '#ffe9a2'}/>
       <rect x="-8" y="-17" width="16" height="2" fill="#705c49"/>
@@ -42,7 +43,7 @@ export function IsometricPieces({ level, state, playerFacing, investigations, in
   const { grid } = level;
   const project = (position: Vector) => projectIsometric({ x: position.x * tile, y: position.y * tile }, grid.height);
   const player = project(state.playerPosition);
-  const exposure = playerLight(state.illumination[state.player]);
+  const exposure = playerLight(state.playerIllumination??state.illumination[state.player]);
   const actors = [player, ...state.guards.map(g => project(g.position))];
   const pieces: { key: string; depth: number; node: ReactNode }[] = [];
   for (const cell of grid.walls) {
@@ -63,12 +64,18 @@ export function IsometricPieces({ level, state, playerFacing, investigations, in
   }
   for (const fixture of state.fixtures) {
     if(fixture.kind==='door'&&fixture.edgeId)continue;
+    const mount=switchMount(grid,fixture);
+    if(mount){
+      const p=project(mount.point),tilt=mount.edge.axis==='x'?-.5:.5;
+      pieces.push({key:`fixture-${fixture.id}`,depth:mount.point.x+mount.point.y+.01,node:<g transform={`translate(${p.x} ${p.y-7}) matrix(1 ${tilt} 0 1 0 0)`}><PixelFixture selected={fixture.id===interactionId} fixture={fixture} position={{x:0,y:0}}/></g>});
+      continue;
+    }
     const p = grid.point(fixture.position), centre = {x:p.x+.5,y:p.y+.5};
     pieces.push({key:`fixture-${fixture.id}`,depth:centre.x+centre.y,node:<PixelFixture selected={fixture.id===interactionId} fixture={fixture} position={project(centre)}/>});
   }
   pieces.push({key:'player',depth:state.playerPosition.x+state.playerPosition.y,node:<g role="img" aria-label={`Player: ${exposure.label}, ${Math.round(exposure.brightness*100)}% illumination`}>
     <title>{`${exposure.label} · Darkness slows identification; it does not make you invisible.`}</title>
-    <PixelCharacter position={player} facing={projectDirection(playerFacing)} colour="#5acb9b" shadow={!exposure.exposed} step={Math.floor(state.playerPosition.x*8+state.playerPosition.y*13)}/>
+    <PixelCharacter position={player} facing={projectDirection(playerFacing)} colour="#5acb9b" shadow={!exposure.exposed} crouched={state.sneaking} step={Math.floor(state.playerPosition.x*8+state.playerPosition.y*13)}/>
   </g>});
   for (const guard of state.guards) pieces.push({key:`guard-${guard.id}`,depth:guard.position.x+guard.position.y,node:<GuardMarker grid={grid} state={guard} selected={guard.id===state.id} isometric/>});
   pieces.sort((a,b)=>a.depth-b.depth);

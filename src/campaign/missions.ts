@@ -82,5 +82,5 @@ export const MISSIONS:readonly Mission[]=[
   {id:'false-belief',title:'False belief',subtitle:'Put it all together',focus:'Two guards, radio reports, and a tense extraction',
     briefing:'The full facility is watched by a methodical patrol and an impulsive guard. Steal the data from the northeast room, then return to extraction. Once the theft is discovered, the search will not stop.',
     hint:'A radio call holds a guard still for six ticks. Use that window, break sight before identification finishes, and leave conflicting clues behind you. You can inspect each guard’s beliefs in the sidebar.',
-    challenge:'escape-search',challengeLabel:'Extract after a guard discovers the theft',scenario:{...structuredClone(DEFAULT_SCENARIO),name:'False belief'}},
+    challenge:'escape-search',challengeLabel:'Extract after a guard discovers the theft',scenario:{...structuredClone(DEFAULT_SCENARIO),name:'False belief',fixtures:structuredClone(DEFAULT_SCENARIO.fixtures.filter(f=>!f.id.startsWith('sandbox-demo-')))}},
 ].map(m=>({...m,scenario:parseScenario(m.scenario)})) as readonly Mission[];

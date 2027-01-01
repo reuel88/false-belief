@@ -93,7 +93,17 @@ const roomContains=[
 ];
 export const EDGE_SANDBOX_LEVEL:Level={
   ...PERSONALITY_LEVEL,grid:edgeGrid,
-  fixtures:PERSONALITY_LEVEL.fixtures!.map(f=>f.kind==='door'?{...f,edgeId:f.id}:f),
+  fixtures:[...PERSONALITY_LEVEL.fixtures!.map(f=>f.kind==='door'?{...f,edgeId:f.id}:f.kind==='switch'&&f.id==='west-switch'?{...f,lightIds:[...f.lightIds,'west-light-2']}:f.id==='office-switch'?{...f,cell:at(10,6)}:f.kind==='light'?{...f,mounting:'ceiling' as const,name:f.name.replace('lamp','ceiling light')}:f),
+    {id:'sandbox-demo-lamp',name:'west room floor lamp',kind:'light',mounting:'lamp',cell:at(2,2),radius:5},
+    {id:'sandbox-demo-table',name:'west room solid table',kind:'furniture',style:'desk',cover:'low',cell:at(2,3)},
+    {id:'sandbox-demo-chair',name:'west room chair',kind:'furniture',style:'chair',cover:'none',cell:at(2,4)},
+    {id:'entry-counter',name:'extraction room counter',kind:'furniture',style:'counter',cover:'low',cell:at(5,12)},
+    {id:'west-counter',name:'west office counter',kind:'furniture',style:'counter',cover:'low',cell:at(4,6)},
+    {id:'office-desk',name:'office desk',kind:'furniture',style:'desk',cover:'low',cell:at(12,3)},
+    {id:'office-chair',name:'office chair',kind:'furniture',style:'chair',cover:'none',cell:at(12,2)},
+    {id:'data-cabinet',name:'data room cabinet',kind:'furniture',style:'cabinet',cover:'tall',cell:at(18,6)},
+    {id:'west-light-2',name:'extraction ceiling light 2',kind:'light',mounting:'ceiling',cell:at(7,12),radius:3},
+  ],
   searchAreas:PERSONALITY_LEVEL.searchAreas!.map((area,i)=>({...area,cells:edgeGrid.walkable.filter(c=>{
     const p=edgeGrid.point(c);return roomContains[i](p.x,p.y);
   })})),

@@ -526,3 +526,13 @@ Exposed players (20% illumination or above) bypass the detection wave in the nor
 ## Boundary authoring and saved takes
 
 In Level editor → Base layout, open **Edge walls and doors**. Choose a vertical or horizontal unit edge using tile-corner X/Y coordinates, then place/replace a wall or door, or remove the edge. Select an existing edge in the list to edit its coordinates. **Load two-room template** replaces the draft (Undo restores it). Export/import preserves version 2 boundary geometry and linked door fixtures. Play and editor preview create version 2 recordings for these layouts; scrubbing and replay retain the boundaries and door state. Geometry changes belong in Base layout; actor and patrol edits remain available in recorded takes. Boundary doors use the edge panel rather than tile dragging. In Base layout, choose Edge wall, Edge door, or Erase edge, then click or drag across highlighted canvas edges. Each segment supports Undo.
+
+## Furniture and crouching cover
+
+In Base layout, place chairs, counters, solid desks or cabinets. These initial objects occupy one tile. Chairs only block movement; counters and desks conceal crouched players; cabinets block standing and crouching sight. Shift uses the existing sneak toggle/hold preference and lowers the player sprite. Posture changes detection immediately, with a short visual transition. Curved gold stripes inside each guard cone identify low-cover shadows: crouch there to hide from that guard. Other guards may still see you from another angle. Use **Load cover practice** in Edge walls and doors for a small test layout. Multi-tile furniture and rotation remain follow-ups.
+
+## Light heights
+
+Ceiling lights sit at height 3; floor lamps at 1.2. Counters are 1.1 high and tall cabinets 2.4. Lighting rays slope from each source to the floor or the player's posture (0.7 crouched, 1.6 standing). Low furniture can cast short floor shadows under overhead lights, while lamps and tall furniture create longer shadows. Player exposure is calculated separately from the floor and keeps the 20% binary shadow threshold. Chairs do not cast solid furniture shadows. Walls and closed doors remain full-height blockers.
+
+Place **Lamp** in the editor for a directly operated source, or **Ceiling light** for switch-controlled lighting. Linking a lamp to a switch is optional. **Load lighting comparison** in Edge walls and doors provides both sources with a counter and cabinet.

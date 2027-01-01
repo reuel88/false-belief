@@ -76,15 +76,15 @@ export class Grid {
   }
 
   /** BFS: each edge is one walkable tile, including doors. */
-  distances(origin: Cell): Int32Array {
+  distances(origin: Cell, blocked:ReadonlySet<Cell>=new Set()): Int32Array {
     const result = new Int32Array(this.size).fill(-1);
-    if (!this.isWalkable(origin)) return result;
+    if (!this.isWalkable(origin)||blocked.has(origin)) return result;
     const queue = [origin];
     result[origin] = 0;
     for (let head = 0; head < queue.length; head++) {
       const cell = queue[head];
       for (const next of this.neighbours[cell]) {
-        if (result[next] !== -1) continue;
+        if (result[next] !== -1||blocked.has(next)) continue;
         result[next] = result[cell] + 1;
         queue.push(next);
       }
@@ -92,9 +92,9 @@ export class Grid {
     return result;
   }
 
-  nextStep(from: Cell, destination: Cell): Cell {
+  nextStep(from: Cell, destination: Cell, blocked:ReadonlySet<Cell>=new Set()): Cell {
     if (from === destination || !this.isWalkable(from)) return from;
-    const distance = this.distances(destination);
+    const distance = this.distances(destination,blocked);
     if (distance[from] <= 0) return from;
     return this.neighbours[from].find(next => distance[next] === distance[from] - 1) ?? from;
   }

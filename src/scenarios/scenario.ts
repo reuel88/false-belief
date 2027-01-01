@@ -81,9 +81,17 @@ export function parseScenario(value: unknown): Scenario {
     const f=object(entry);requireValid(f.edgeId===undefined||(s.schemaVersion===2&&f.kind==='door'&&typeof f.edgeId==='string'),'Invalid boundary door.');cell(f.cell,'Fixture');
     requireValid(shortText(f.id) && !fixtureIds.has(String(f.id)) && shortText(f.name),'Fixtures need unique IDs and names.');fixtureIds.add(String(f.id));
     requireValid(!fixtureCells.has(Number(f.cell)),'Place fixtures on separate tiles.');fixtureCells.add(Number(f.cell));
-    requireValid(['door','light','case','switch'].includes(String(f.kind)),'Unknown fixture type.');
+    requireValid(['door','light','case','switch','furniture'].includes(String(f.kind)),'Unknown fixture type.');
+    if(f.kind==='furniture')requireValid(['none','low','tall'].includes(String(f.cover))&&['chair','counter','desk','cabinet'].includes(String(f.style)),'Invalid furniture.');
+    if(f.kind==='light')requireValid(f.mounting===undefined||['ceiling','lamp'].includes(String(f.mounting)),'Unknown light mounting.');
     if(f.kind==='light')requireValid(Number.isInteger(f.radius) && Number(f.radius)>=1 && Number(f.radius)<=15,'Light radius must be 1–15.');
     if(f.kind==='case'){cell(f.movedCell,'Moved case');requireValid(f.movedCell!==f.cell,'A case needs a different moved position.');}
+  }
+  const furniture=new Set((s.fixtures as Scenario['fixtures']).filter(f=>f.kind==='furniture').map(f=>f.cell));
+  if(furniture.size){
+    requireValid(![s.spawn,s.exit,s.objective,...(s.guards as Scenario['guards']).flatMap(g=>[g.spawn,...g.patrol])].some(c=>furniture.has(Number(c))),'Furniture must not overlap actors, objectives or patrol stops.');
+    const reachable=grid.distances(Number(s.spawn),furniture);
+    requireValid(grid.walkable.every(c=>furniture.has(c)||reachable[c]>=0),'Furniture must leave the floor connected.');
   }
   const controlled=new Set<string>();
   for(const f of s.fixtures)if(f.kind==='switch'){

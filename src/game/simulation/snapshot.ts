@@ -11,7 +11,7 @@ export type GameInput = Readonly<{ longRangeRecognition?: boolean; darknessDetec
 export type LogEntry = Readonly<{ tick: number; kind: 'intel' | 'state' | 'player'; text: string; guardId?: string }>;
 export type Snapshot = GuardSnapshot & Readonly<{
   guards: readonly (GuardSnapshot & { detection: DetectionSnapshot })[];
-  fixtures: readonly FixtureState[]; interactions: readonly Interaction[]; illumination: readonly number[]; darkCells: ReadonlySet<Cell>; closedDoors: ReadonlySet<Cell>;
+  fixtures: readonly FixtureState[]; interactions: readonly Interaction[]; illumination: readonly number[]; playerIllumination?:number; darkCells: ReadonlySet<Cell>; closedDoors: ReadonlySet<Cell>;
   decoyRipples: readonly Readonly<{id:string;cell:Cell;tick:number;range:number;throughWalls:boolean}>[];
   decoyDevices: readonly DecoyDevice[];
   longRangeRecognition: boolean;

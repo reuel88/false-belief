@@ -201,7 +201,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
   const top = topCells(grid, state.belief);
   const probability = state.belief.reduce((sum, p) => sum + p, 0);
   const ended = state.status !== 'playing';
-  const exposure = playerLight(state.illumination[state.player]);
+  const exposure = playerLight(state.playerIllumination??state.illumination[state.player]);
   return (
     <main className="shell">
       <header className="hero">

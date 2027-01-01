@@ -1,3 +1,4 @@
+import { HEIGHTS, furnitureOccludes } from './elevation.ts';
 import { distanceToEdge, edgeMidpoint } from './edge-geometry.ts';
 import { cellCenter, lineClearPoints, MOVEMENT } from './movement.ts';
 import { AI } from '../config/ai-config.ts';
@@ -5,10 +6,11 @@ import type { Cell, Grid, Vector } from './grid.ts';
 
 export type Fixture = Readonly<{
   id: string; name: string; cell: Cell;
-} & ({ kind: 'light'; radius: number } | { kind: 'case'; movedCell: Cell } | { kind: 'door'; edgeId?: string } | { kind: 'switch'; lightIds: readonly string[] })>;
+} & ({ kind: 'light'; radius: number; mounting?: 'ceiling' | 'lamp' } | { kind: 'case'; movedCell: Cell } | { kind: 'door'; edgeId?: string } | { kind:'furniture'; cover:'none'|'low'|'tall'; style:'chair'|'counter'|'desk'|'cabinet' } | { kind: 'switch'; lightIds: readonly string[] })>;
 export type FixtureState = Fixture & Readonly<{ changed: boolean; revision: number; position: Cell; changedBy: string | null }>;
 export type EnvironmentalClue = Readonly<{ id: string; cell: Cell; kind: 'disabled-light' | 'moved-object' | 'opened-door' | 'spent-decoy'; name: string; fixtureId: string; occurrences?: number; soundId?: string }>;
 export type GuardEnvironmentActions = Readonly<{
+  furniture?:ReadonlySet<Cell>;
   doorAt: (cell: Cell, from?: Cell) => Readonly<{ id: string; name: string }> | undefined;
   doorState?: (cell: Cell, from?: Cell, id?: string) => Readonly<{id: string; open: boolean; edge?: boolean}> | undefined;
   doorOccupied?: (cell: Cell, id?: string) => boolean;
@@ -21,17 +23,32 @@ export type GuardEnvironmentActions = Readonly<{
 export const INTERACTION_RADIUS = 1.5;
 export type Interaction = Readonly<{ id: string; label: string; distance: number }>;
 
+/** Switch cells identify the room side; nearby solid edges provide the mounting surface. */
+export function switchMount(grid:Grid,fixture:FixtureState) {
+  if(fixture.kind!=='switch')return undefined;
+  const centre=cellCenter(grid,fixture.position);
+  return grid.boundaries.filter(e=>e.kind==='wall').map(edge=>{
+    const point=edgeMidpoint(edge),distance=Math.hypot(point.x-centre.x,point.y-centre.y);
+    const besideDoor=grid.boundaries.some(d=>d.kind==='door'&&d.axis===edge.axis&&(edge.axis==='x'?d.x===edge.x&&Math.abs(d.y-edge.y)===1:d.y===edge.y&&Math.abs(d.x-edge.x)===1));
+    const side=edge.axis==='x'?Math.sign(centre.x-point.x):Math.sign(centre.y-point.y);
+    const reach={x:point.x+(edge.axis==='x'?side*.08:0),y:point.y+(edge.axis==='y'?side*.08:0)};
+    return {edge,point,reach,distance,score:distance-(besideDoor?.6:0)};
+  }).filter(m=>m.distance<=1.6&&lineClearPoints(grid,centre,m.reach,new Set())).sort((a,b)=>a.score-b.score)[0];
+}
+
 export function fixturePoint(grid:Grid,fixture:FixtureState):Vector {
+  const mount=switchMount(grid,fixture);if(mount)return mount.reach;
   const edge=fixture.kind==='door'&&fixture.edgeId?grid.boundaries.find(e=>e.id===fixture.edgeId):undefined;
   return edge?edgeMidpoint(edge):cellCenter(grid,fixture.position);
 }
 
 /** Shared tile coverage for lamp rendering and darkness rules. */
-export function lightCoverage(grid: Grid, light: Extract<Fixture, {kind: 'light'}>, blocked: ReadonlySet<Cell>): Cell[] {
+export function lightCoverage(grid: Grid, light: Extract<Fixture, {kind: 'light'}>, blocked: ReadonlySet<Cell>, fixtures:readonly FixtureState[]=[], targetHeight:number=HEIGHTS.floor): Cell[] {
   const origin = grid.point(light.cell);
+  const sight=new Set(blocked);for(const f of fixtures)if(f.kind==='furniture')sight.delete(f.position);
   return grid.walkable.filter(cell => {
     const p = grid.point(cell);
-    return Math.hypot(p.x-origin.x,p.y-origin.y) <= light.radius && grid.lineClear(light.cell,cell,blocked);
+    return Math.hypot(p.x-origin.x,p.y-origin.y) <= light.radius && grid.lineClear(light.cell,cell,sight)&&!furnitureOccludes(grid,cellCenter(grid,light.cell),cellCenter(grid,cell),light.mounting==='ceiling'?HEIGHTS.ceiling:HEIGHTS.lamp,targetHeight,fixtures);
   });
 }
 
@@ -79,7 +96,8 @@ export class Environment {
   interactions(player: Cell, position: Vector = cellCenter(this.grid, player)): readonly Interaction[] {
     const closed = this.closedDoors();
     return this.snapshot().flatMap(f => {
-      if(f.kind==='light' && this.controller(f.id))return [];
+      if(f.kind==='furniture')return [];
+      if(f.kind==='light' && (f.mounting==='ceiling'||this.controller(f.id)))return [];
       const target=fixturePoint(this.grid,f),distance=Math.hypot(target.x-position.x,target.y-position.y);
       if(distance>INTERACTION_RADIUS+1e-9)return [];
       const blocked=new Set(closed);
@@ -99,7 +117,7 @@ export class Environment {
     this.fixtures = this.fixtures.map(f => f.id === id ? {...f,changed,changedBy:'player',revision:f.revision+1,position:f.kind === 'case' && changed ? f.movedCell : f.cell} : f);
     return `${fixture.name}: ${fixture.kind === 'door' ? (changed ? 'door opened' : 'door closed') : fixture.kind === 'light' ? (changed ? 'light switched off' : 'light restored') : (changed ? 'case moved' : 'case put back')}.`;
   }
-  closedDoors(): ReadonlySet<Cell> { return new Set(this.fixtures.filter(f => f.kind === 'door' && !f.changed).map(f => f.kind==='door'&&f.edgeId?this.grid.edgeToken(f.edgeId):f.cell)); }
+  closedDoors(): ReadonlySet<Cell> { return new Set(this.fixtures.filter(f => (f.kind === 'door' && !f.changed)||f.kind==='furniture').map(f => f.kind==='door'&&f.edgeId?this.grid.edgeToken(f.edgeId):f.cell)); }
   private matchingDoor(cell:Cell,from?:Cell,id?:string) {
     return this.fixtures.find(f=>f.kind==='door' && (id?f.id===id:f.edgeId?from!==undefined?this.grid.edgeBetween(from,cell)?.id===f.edgeId:this.edgeAdjacent(f.edgeId,cell):f.cell===cell));
   }
@@ -133,11 +151,11 @@ export class Environment {
     this.fixtures = this.fixtures.map(f => f.id === id ? {...f,changed:kind === 'open-door',changedBy:guardId,revision:f.revision+1} : f);
     return `Guard ${guardId} ${kind === 'replace-bulb' ? 'replaced the bulb in' : kind === 'restore-light' ? 'restored' : kind === 'open-door' ? 'opened' : 'closed'} ${fixture.name}.`;
   }
-  illumination(): readonly number[] {
+  illumination(targetHeight:number=HEIGHTS.floor): readonly number[] {
     const brightness = Array<number>(this.grid.size).fill(0), blocked = this.closedDoors();
     for (const light of this.fixtures) if(light.kind==='light'&&!light.changed) {
       const origin=this.grid.point(light.cell);
-      for(const cell of lightCoverage(this.grid,light,blocked)) {
+      for(const cell of lightCoverage(this.grid,light,blocked,this.fixtures,targetHeight)) {
         const p=this.grid.point(cell);
         const strength=Math.max(0,1-Math.hypot(p.x-origin.x,p.y-origin.y)/(light.radius+.5));
         brightness[cell]=Math.min(1,brightness[cell]+strength);

@@ -234,7 +234,7 @@ export class GuardAgent {
       }
     }
     while(budget>1e-8){
-      const next=this.motionTarget??this.level.grid.nextStep(this.guard,this.target);
+      const next=this.motionTarget??this.level.grid.nextStep(this.guard,this.target,new Set([...blocked].filter(c=>c>=0&&!doorState?.(c))));
       const pursuing=this.guard===this.target&&this.controller.mode==='chase'&&this.pursuitPosition;
       const goal=pursuing||cellCenter(this.level.grid,next);
       if((next===this.guard&&distance(this.position,goal)<1e-8)||blocked.has(next))break;
@@ -532,7 +532,7 @@ export class GuardAgent {
       this.activity = this.radioActivity?.kind === 'sending' ? 'Standing still — sending radio report' : this.radioActivity?.kind === 'both' ? 'Standing still — exchanging radio reports' : 'Standing still — receiving radio report';
     }
     else if (this.tick < this.radioPauseUntil && this.freeMovement && this.visualContact) this.activity = 'Pursuing visible player while radioing';
-    const nextDoor = !this.closeTask && !inspection?.hold && !radioHolding ? environment?.doorAt(grid.nextStep(this.guard,this.target),this.guard) : undefined;
+    const nextDoor = !this.closeTask && !inspection?.hold && !radioHolding ? environment?.doorAt(grid.nextStep(this.guard,this.target,environment?.furniture),this.guard) : undefined;
     if (nextDoor) {
       if (this.doorTask?.id !== nextDoor.id) this.doorTask = {id:nextDoor.id,progress:0};
       this.doorTask.progress++;
@@ -567,7 +567,7 @@ export class GuardAgent {
     } else if (inspection?.hold) {
       if (inspection.facing) this.desiredFacing = inspection.facing;
     } else if (this.freeMovement || (mode === 'panic' && this.tick % AI.panicMoveEvery === 0) || (mode === 'chase' && previousMode === 'chase') || this.tick % moveEvery === 0) {
-      const next = this.freeMovement ? (this.motionTarget??grid.nextStep(this.guard,this.target)) : grid.nextStep(this.guard, this.target);
+      const next = this.freeMovement ? (this.motionTarget??grid.nextStep(this.guard,this.target,environment?.furniture)) : grid.nextStep(this.guard, this.target,environment?.furniture);
       if (next !== this.guard) {
         const a = grid.point(this.guard), b = grid.point(next);
         this.desiredFacing = { x: b.x - a.x, y: b.y - a.y };

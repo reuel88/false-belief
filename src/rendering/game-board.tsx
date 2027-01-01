@@ -1,3 +1,6 @@
+import { HEIGHTS } from '../game/world/elevation.ts';
+import { seesPoint } from '../game/world/movement.ts';
+import { coverBlockers } from '../game/world/cover.ts';
 import { BoundaryPiece } from './boundary-piece.tsx';
 import { InteractionPrompt } from './interaction-prompt.tsx';
 import { useFollowCamera } from './use-follow-camera.ts';
@@ -25,8 +28,10 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
   const lightingId = useId().replace(/:/g, "");
   const floorId = `${lightingId}-floor`;
   const center = centerFor(grid), coord = coordFor(grid);
-  const exposure = playerLight(state.illumination[state.player]);
+  const exposure = playerLight(state.playerIllumination??state.illumination[state.player]);
   const player = {x:state.playerPosition.x*tile,y:state.playerPosition.y*tile};
+  const standingBlockers=coverBlockers(state.closedDoors,state.fixtures,false),crouchingBlockers=coverBlockers(state.closedDoors,state.fixtures,true);
+  const coverHidden=state.sneaking&&state.guards.some(g=>seesPoint(grid,g.position,g.facing,state.playerPosition,RULES.visionRange,standingBlockers))&&!state.guards.some(g=>seesPoint(grid,g.position,g.facing,state.playerPosition,RULES.recognitionRange,crouchingBlockers));
   const focus = isometric ? projectIsometric(player, grid.height) : player;
   const camera = useFollowCamera({bounds,target:{x:focus.x,y:focus.y-(isometric?14:0)},zoom,locked:aiming,resetKey:cameraResetKey ?? level,onZoomChange});
   const interaction = !aiming && state.status==='playing' ? state.interactions.find(item=>item.id===interactionId) : undefined;
@@ -59,19 +64,31 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
         {state.fixtures.map((light,index)=>{
           if(light.kind!=='light'||light.changed)return null;
           const p=center(light.cell), id=`${lightingId}-lamp-${index}`;
+          const coverageLight={...light,radius:light.radius+.5+Math.SQRT1_2};
+          const floorCoverage=lightCoverage(grid,coverageLight,state.closedDoors,state.fixtures);
+          const floorCells=new Set(floorCoverage);
+          const elevatedCoverage=lightCoverage(grid,coverageLight,state.closedDoors,state.fixtures,state.sneaking?HEIGHTS.crouching:HEIGHTS.standing).filter(cell=>!floorCells.has(cell));
           return <g key={light.id} aria-label={`${light.name} illuminated floor`}>
             <defs>
               <radialGradient id={id}>
                 <stop offset="0" stopColor="#ffe5aa" stopOpacity=".42" />
                 <stop offset="1" stopColor="#ffe5aa" stopOpacity="0" />
               </radialGradient>
+              <radialGradient id={`${id}-elevated`}>
+                <stop offset="0" stopColor="#ffe5aa" stopOpacity=".22" />
+                <stop offset="1" stopColor="#ffe5aa" stopOpacity="0" />
+              </radialGradient>
+              <clipPath id={`${id}-elevated-coverage`}>
+                {elevatedCoverage.map(cell=>{const point=grid.point(cell);return <rect key={cell} x={point.x*tile} y={point.y*tile} width={tile} height={tile}/>;})}
+              </clipPath>
               <clipPath id={`${id}-coverage`}>
-                {lightCoverage(grid,{...light,radius:light.radius+.5+Math.SQRT1_2},state.closedDoors).map(cell=>{
+                {floorCoverage.map(cell=>{
                   const point=grid.point(cell);
                   return <rect key={cell} x={point.x*tile} y={point.y*tile} width={tile} height={tile} />;
                 })}
               </clipPath>
             </defs>
+            <circle aria-label="Light reaching player height above floor shadows" cx={p.x} cy={p.y} r={(light.radius+.5)*tile} fill={`url(#${id}-elevated)`} clipPath={`url(#${id}-elevated-coverage)`}/>
             <circle cx={p.x} cy={p.y} r={(light.radius+.5)*tile} fill={`url(#${id})`} clipPath={`url(#${id}-coverage)`} />
           </g>;
         })}
@@ -84,21 +101,24 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
           stroke={(aiming && state.throwTargets.includes(cell)) ? "#52e0aa" : "none"} strokeOpacity=".4" onClick={() => onThrow(cell)}><title>{`${(aiming && state.throwTargets.includes(cell)) ? "Click to throw a distraction here (uses 1 decoy)" : (aiming ? "Cannot throw here" : "Press Q to aim a distraction")} · Tile (${x}, ${y}) · Light ${Math.round(state.illumination[cell]*100)}% · Belief ${percent(state.belief[cell])}`}</title></rect>;
       })}
       {showVision && state.longRangeRecognition && <g pointerEvents="none" aria-label="Long-range light recognition cones">
-        {state.guards.map(agent=><polygon key={agent.id} points={visionShape(grid,agent.position,agent.facing,RULES.recognitionRange,state.closedDoors,RULES.recognitionAngle)} fill="#ed7977" fillOpacity=".05" stroke="#ed7977" strokeOpacity=".4" strokeDasharray="3 4" strokeWidth=".8"><title>Long-range recognition: instant identification at 20% illumination or brighter</title></polygon>)}
+        {state.guards.map(agent=><polygon key={agent.id} points={visionShape(grid,agent.position,agent.facing,RULES.recognitionRange,coverBlockers(state.closedDoors,state.fixtures,false),RULES.recognitionAngle)} fill="#ed7977" fillOpacity=".05" stroke="#ed7977" strokeOpacity=".4" strokeDasharray="3 4" strokeWidth=".8"><title>Long-range recognition: instant identification at 20% illumination or brighter</title></polygon>)}
       </g>}
-      {showVision && state.freeMovement && state.guards.map(agent=>{
-        const shape=visionShape(grid,agent.position,agent.facing,RULES.visionRange,state.closedDoors);
+      {showVision && (state.freeMovement||state.fixtures.some(f=>f.kind==='furniture')) && state.guards.map(agent=>{
+        const shape=visionShape(grid,agent.position,agent.facing,RULES.visionRange,coverBlockers(state.closedDoors,state.fixtures,false));
+        const crouchShape=visionShape(grid,agent.position,agent.facing,RULES.visionRange,coverBlockers(state.closedDoors,state.fixtures,true));
         return <g key={agent.id} pointerEvents="none">
           <defs>
+            <mask id={`${lightingId}-cover-${agent.id}`} maskUnits="userSpaceOnUse" x="0" y="0" width={grid.width*tile} height={grid.height*tile}><polygon points={shape} fill="white"/><polygon points={crouchShape} fill="black"/></mask>
             <clipPath id={`${lightingId}-cone-${agent.id}`}><polygon points={shape}/></clipPath>
           </defs>
           <g>
+            <g mask={`url(#${lightingId}-cover-${agent.id})`}><title>Low cover: crouch to hide from this guard</title>{Array.from({length:24},(_,i)=><circle key={i} cx={agent.position.x*tile} cy={agent.position.y*tile} r={(i+1)*12} fill="none" stroke="#f7cf87" strokeWidth="2" opacity=".7"/>)}</g>
             <polygon points={shape} fill={agent.intrusionConfirmed?'#b51927':'#e86665'} fillOpacity={agent.intrusionConfirmed?.5:.14} stroke="#ed7977" strokeOpacity=".3" strokeWidth=".6"/>
             {!agent.intrusionConfirmed&&agent.detection.radius>0&&<circle cx={agent.position.x*tile} cy={agent.position.y*tile} r={agent.detection.radius*tile} clipPath={`url(#${lightingId}-cone-${agent.id})`} fill="#b51927" fillOpacity=".4" stroke="#ff5262" strokeWidth="1.5"/>}
           </g>
         </g>;
       })}
-      {showVision && !state.freeMovement && <g pointerEvents="none">{state.guards.flatMap(agent => Array.from(agent.visible).map(cell => {
+      {showVision && !state.freeMovement && !state.fixtures.some(f=>f.kind==='furniture') && <g pointerEvents="none">{state.guards.flatMap(agent => Array.from(agent.visible).map(cell => {
         const { x, y } = grid.point(cell);
         return <rect key={`${agent.id}-${cell}`} x={x * tile + 1} y={y * tile + 1} width={tile - 2} height={tile - 2} fill={agent.intrusionConfirmed ? "#b51927" : "#e86665"} fillOpacity={agent.intrusionConfirmed ? .5 : .14} stroke="#ed7977" strokeOpacity=".3" strokeWidth=".6" />;
       }))}</g>}
@@ -115,17 +135,17 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
       {!isometric && grid.boundaries.map(edge=>{const door=state.fixtures.find(f=>f.kind==='door'&&f.edgeId===edge.id);return <BoundaryPiece key={edge.id} edge={edge} project={p=>({x:p.x*tile,y:p.y*tile})} open={door?.changed} selected={!!door&&door.id===interactionId} isometric={false}/>;})}
       {!isometric && <g pointerEvents="none">{state.fixtures.map(f => {
         if(f.kind==='door'&&f.edgeId)return null;
-        const p=center(f.position), origin=center(f.cell);
+        const world=worldFixturePoint(grid,f), p={x:world.x*tile,y:world.y*tile}, origin=center(f.cell);
         return <g key={f.id} role="img" aria-label={`${f.name}: ${f.kind === 'door' ? (f.changed ? 'open' : 'closed') : (f.kind === 'light'||f.kind==='switch') ? (f.changed ? 'off' : 'on') : (f.changed ? 'moved' : 'in place')}`}>
           <title>{`${f.name} · ${f.kind === 'door' ? (f.changed ? 'Open doorway' : 'Closed: blocks sight and movement') : f.changed ? 'Changed: guards can discover this clue' : 'Undisturbed'} · Stand nearby and press E`}</title>
-          {f.kind === 'switch' ? <>
+          {f.kind==='furniture'?<g><rect x={p.x-15} y={p.y-15} width="30" height="30" fill={f.cover==='tall'?'#655449':'#ad9272'} stroke="#d4b791"/><text x={p.x} y={p.y+4} textAnchor="middle" fontSize="10">{f.cover==='tall'?'Tall':f.cover==='low'?'Low':'Chair'}</text></g>:f.kind === 'switch' ? <>
             <rect x={p.x-7} y={p.y-10} width="14" height="20" rx="2" fill="#25343a" stroke="#dce7e3" strokeWidth="1.5" />
             <rect x={p.x-3} y={p.y+(f.changed?1:-7)} width="6" height="6" rx="1" fill={f.changed?'#819398':'#f9d48c'} />
           </> : f.kind === 'door' ? <>
             <rect x={p.x-13} y={p.y-13} width="26" height="26" fill="none" stroke="#d5ae7b" strokeWidth="2" strokeDasharray={f.changed ? '3 3' : undefined} />
             {!f.changed && <><rect x={p.x-12} y={p.y-12} width="24" height="24" fill="#79583a" stroke="#eccb98" /><circle cx={p.x+6} cy={p.y} r="2" fill="#f9d48c" /></>}
             {f.changed && <path d={`M ${p.x-12} ${p.y-12} l -6 -6 v 24 l 6 6`} fill="#79583a" stroke="#d5ae7b" />}
-          </> : f.kind === 'light' ? <><circle cx={p.x} cy={p.y} r="7" fill={f.changed ? '#0c1318' : '#f9d48c'} stroke="#f9d48c" strokeWidth="1.5" /><path d={`M ${p.x-4} ${p.y+10} h 8`} stroke="#f9d48c" strokeWidth="2" />{f.changed && <path d={`M ${p.x-6} ${p.y+6} l 12 -12`} stroke="#a7bac8" strokeWidth="2" />}</> : <>
+          </> : f.kind === 'light' ? <><circle cx={p.x} cy={p.y} r="7" fill={f.changed ? '#0c1318' : '#f9d48c'} stroke="#f9d48c" strokeWidth="1.5" /><path d={f.mounting==='ceiling'?`M ${p.x-10} ${p.y} h 20 M ${p.x} ${p.y-10} v 20`:`M ${p.x-4} ${p.y+10} h 8`} stroke="#f9d48c" strokeWidth="2" />{f.changed && <path d={`M ${p.x-6} ${p.y+6} l 12 -12`} stroke="#a7bac8" strokeWidth="2" />}</> : <>
             {f.changed && <rect x={origin.x-8} y={origin.y-6} width="16" height="12" fill="none" stroke="#d5ae7b" strokeDasharray="3 2" />}
             <rect x={p.x-8} y={p.y-6} width="16" height="12" rx="2" fill="#745434" stroke="#d5ae7b" strokeWidth="1.5" /><path d={`M ${p.x-3} ${p.y-7} v -3 h 6 v 3`} fill="none" stroke="#d5ae7b" />
           </>}
@@ -178,11 +198,12 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
         {!isometric && <g className="player-marker" role="img" aria-label={`Player: ${exposure.label}, ${Math.round(exposure.brightness*100)}% illumination`}>
           <title>{`${exposure.label} · ${Math.round(exposure.brightness*100)}% illumination. Darkness slows identification; it does not make you invisible.`}</title>
           <circle cx={player.x} cy={player.y} r="14" fill={exposure.body} fillOpacity={exposure.exposed?.1:0} />
-          <circle cx={player.x} cy={player.y} r="9" fill={exposure.body} stroke={exposure.outline} strokeWidth="1.5" />
+          <circle cx={player.x} cy={player.y} r={state.sneaking?6:9} fill={exposure.body} stroke={exposure.outline} strokeWidth="1.5" />
           <circle cx={player.x} cy={player.y} r="2.5" fill={exposure.centre} />
         </g>}
         {!isometric && state.guards.map(agent => <GuardMarker grid={grid} key={agent.id} state={agent} selected={agent.id === state.id} />)}
       </g>
+      {coverHidden&&<text x={player.x} y={player.y-22} textAnchor="middle" fill="#f7cf87" stroke="#111719" strokeWidth="3" paintOrder="stroke" fontSize="9">Concealed by cover</text>}
       {interaction && fixturePoint && !isometric && <rect pointerEvents="none" x={fixturePoint.x-15} y={fixturePoint.y-15} width="30" height="30" rx="3" fill="#9bf4cf" fillOpacity=".12" stroke="#9bf4cf" strokeWidth="2"/>}
       {children}
       </g>
