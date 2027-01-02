@@ -1,3 +1,4 @@
+import {DraftRecoveryBar} from '../editor/draft-recovery-bar.tsx';
 import {serializeRecording} from '../replay/recording.ts';
 import {serializeScenario} from '../scenarios/scenario.ts';
 import { createEdgeTestLevel } from '../scenarios/edge-test-level.ts';
@@ -31,6 +32,7 @@ export function Workbench() {
   const edgeLevel=useMemo(()=>createEdgeTestLevel(),[]);
   const [scenario,setScenario]=useState<Scenario>(()=>structuredClone(DEFAULT_SCENARIO));
   const [history,setHistory]=useState<DraftHistory>(()=>({past:[],present:structuredClone(DEFAULT_SCENARIO),future:[]}));
+  const [draftRestoreVersion,setDraftRestoreVersion]=useState(0);
   const draft=history.present;
   const setDraft=(next:Scenario)=>setHistory(h=>editHistory(h,next));
   const [editorRun,setEditorRun]=useState(false);
@@ -83,6 +85,6 @@ export function Workbench() {
   {error&&<p role="alert" className="lab-error workspace-error">{error}</p>}
   {tab==='missions'?<MissionSelect progress={progress} onLaunch={launch} onSandbox={()=>sandbox()} storageWarning={storageWarning}/>:tab==='play'?<PlayScreen key={playKey} level={level} seed={scenario.seed} onStart={start} onInput={record} onTick={observe} mission={mission} summary={summary} onNextMission={nextMission&&progress.completed[missionId!]?()=>launch(nextMission):undefined} onMissions={()=>navigate('missions')} onReview={()=>{navigate('editor');}}/>:null}
   {tab==='edge-test'&&<><div className="editor-test-bar"><strong>Walls on tile edges</strong><span>Both sides of the partition are usable floor. Use E at the shared door; watch the guard open and close it. Take the data and return. Campaign maps and the editor also support edge walls.</span></div><PlayScreen level={edgeLevel}/></>}
-  <div hidden={tab!=='editor'}><TimelineEditor active={tab==='editor'} saved={saved} draft={draft} setDraft={setDraft} onUndo={()=>setHistory(undoHistory)} onRedo={()=>setHistory(redoHistory)} canUndo={history.past.length>0} canRedo={history.future.length>0} onPlay={s=>sandbox(s,true)} onExport={()=>download('false-belief-scenario.json',serializeScenario(draft))} onImport={file=>{void importFile(file,'scenario');}} onImportRecording={file=>{void importFile(file,'recording');}} onExportRecording={r=>download('false-belief-take.json',serializeRecording(r))}/></div>
+  <div hidden={tab!=='editor'}><DraftRecoveryBar draft={draft} onRestore={next=>{setDraft(next);setDraftRestoreVersion(v=>v+1);}}/><TimelineEditor draftRestoreVersion={draftRestoreVersion} active={tab==='editor'} saved={saved} draft={draft} setDraft={setDraft} onUndo={()=>setHistory(undoHistory)} onRedo={()=>setHistory(redoHistory)} canUndo={history.past.length>0} canRedo={history.future.length>0} onPlay={s=>sandbox(s,true)} onExport={()=>download('false-belief-scenario.json',serializeScenario(draft))} onImport={file=>{void importFile(file,'scenario');}} onImportRecording={file=>{void importFile(file,'recording');}} onExportRecording={r=>download('false-belief-take.json',serializeRecording(r))}/></div>
   </>;
 }

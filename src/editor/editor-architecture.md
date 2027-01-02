@@ -242,3 +242,21 @@ the checklist alone never enables play or export.
 scenario. Highlighting is a view-only toggle; `readiness-overlay.tsx` projects its
 cells above scenery in either view and ignores pointer events. Diagnostics are
 derived again after edits/undo/redo and are hidden during replay editing.
+
+### Draft recovery and unfinished backups
+
+`DraftRecoveryBar` lives in Workbench, outside the replay editor. It always saves
+`history.present`, never a scrubbed replay frame. `use-draft-recovery.ts` coalesces
+committed edits into a browser-local save after 500 ms and flushes the latest draft
+on pagehide/visibilitychange. An existing recovery (or unreadable storage) pauses
+writes until the user restores it or explicitly chooses the current draft. Restore
+and file-open use the regular edit-history path, making replacement undoable.
+
+`draft-backup.ts` defines a separate versioned, size-bounded editor file. Unlike
+playable scenario exports it preserves missing mission markers, empty/disconnected
+floor, and editable name/seed errors. Loading checks editor-safe shape and preview
+construction without changing authored data. Normal scenario validation still gates
+Play/Export. Save failures are surfaced with a download fallback. Backups preserve
+the base scenario including room metadata, furnishings and people, but not undo
+history, camera state, presets or recorded takes. Browser storage is local to this
+browser/profile; downloadable JSON is the portable backup.

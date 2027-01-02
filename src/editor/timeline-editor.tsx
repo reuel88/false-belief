@@ -16,12 +16,13 @@ import type { Scenario } from '../scenarios/scenario.ts';
 
 type Take={id:number;name:string;recording:Recording;extendable?:boolean};
 type Position={take:number;cursor:number};
-export function TimelineEditor({active,saved,draft,setDraft,onPlay,onExport,onImport,onImportRecording,onExportRecording,onUndo,onRedo,canUndo,canRedo}: {
-  active:boolean;saved:Recording|null;draft:Scenario;setDraft:(s:Scenario)=>void;onPlay:(s:Scenario)=>void;
+export function TimelineEditor({draftRestoreVersion=0,active,saved,draft,setDraft,onPlay,onExport,onImport,onImportRecording,onExportRecording,onUndo,onRedo,canUndo,canRedo}: {
+  draftRestoreVersion?:number;active:boolean;saved:Recording|null;draft:Scenario;setDraft:(s:Scenario)=>void;onPlay:(s:Scenario)=>void;
   onExport:()=>void;onImport:(file:File)=>void;onImportRecording:(file:File)=>void;onExportRecording:(r:Recording)=>void;
   onUndo:()=>void;onRedo:()=>void;canUndo:boolean;canRedo:boolean;
 }) {
   const [mode,setMode]=useState<EditorMode>('layout');
+  useEffect(()=>{setMode('layout');},[draftRestoreVersion]);
   const [takes,setTakes]=useState<Take[]>([]),[position,setPosition]=useState<Position>({take:0,cursor:0});
   const [past,setPast]=useState<Position[]>([]),[future,setFuture]=useState<Position[]>([]);
   const [playing,setPlaying]=useState(false),[error,setError]=useState('');
