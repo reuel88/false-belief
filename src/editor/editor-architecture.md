@@ -110,3 +110,43 @@ colouring and Escape cancellation. GameBoard adds editor-only margin while this
 tool is active so border handles are reachable in either projection. The draft is
 updated once on release through normal history. Recorded takes keep their original
 scenario and dimensions; resizing is not offered while editing a replay frame.
+
+### Room-based building
+
+The primary Layout tools are Select / Move, Draw Room, Wall, Door and Remove.
+More tools retains floor-only painting, the canvas bounds and mission markers.
+New empty drafts select Draw Room. Build-time vision/routes are opt-in; Test
+continues to show the simulation overlays.
+
+`room-commands.ts` derives rooms from floor connectivity with every edge wall
+and door acting as a separator. Door open/closed state does not change room
+membership. Room geometry uses the existing rows and boundaries, so old levels,
+undo history and scenario/replay serialization need no new format. Search-area
+names and lighting policies are reconciled by overlap when topology changes;
+split rooms receive unique names and merged rooms inherit the largest overlap.
+
+Room creation writes floor and perimeter walls in one command. Shared edges are
+deduplicated. Rectangular room handles resize the perimeter, transfer floor to
+or from neighbours when moving a shared wall, and move attached doors while
+preserving their identity. Furniture, actor destinations and door anchors are
+checked before publishing changes. Resizing cannot silently consume an entire
+neighbouring room; use a dividing-wall removal to join rooms. Irregular rooms
+can be moved but are reshaped with the wall/floor tools rather than rectangle
+handles.
+
+Dragging a room moves its contents, switches/light links, actor spawns and the
+routine points within that room; destinations elsewhere remain fixed. Shared
+walls are retained at the origin for neighbouring rooms. Moving requires empty
+destination space, and deletion requires removing room contents first. This
+avoids implicit deletion or collision resolution. Each completed gesture is a
+single history entry; Escape and pointer cancellation discard previews.
+
+`room-canvas-tools.tsx` supplies selection, metre dimensions, handles and invalid
+placement feedback in either projection. Dimensions are shown in an HTML
+status overlay so furniture cannot occlude them. Canvas input and object editing
+remain separate from room commands. Door painting targets existing wall edges;
+removing a door with the Remove tool restores the wall, whereas removing a wall
+opens the connection. Low-level boundary selection/deletion remains available.
+
+Room rotation, furnished-room presets and automatic switch placement are not
+part of this pass. Existing object presets and lighting-link controls remain.

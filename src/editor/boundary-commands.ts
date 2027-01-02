@@ -1,3 +1,4 @@
+import {reconcileRoomAreas} from './room-commands.ts';
 import type { Scenario } from '../scenarios/scenario.ts';
 import type { Boundary } from '../game/world/edge-geometry.ts';
 
@@ -21,7 +22,7 @@ export function editBoundary(draft:Scenario,axis:'x'|'y',x:number,y:number,kind:
         }
       }
       next.searchAreas=undefined;
-      return next;
+      return reconcileRoomAreas(draft,next);
 }
 
 /** Move one boundary atomically, preserving door identity and authored metadata. */
@@ -44,12 +45,12 @@ export function moveBoundary(draft:Scenario,id:string,x:number,y:number):Scenari
     next.fixtures=next.fixtures.map(f=>f.id===door.id?{...f,cell:target.y*width+target.x}:f);
   }
   delete next.searchAreas;
-  return next;
+  return reconcileRoomAreas(draft,next);
 }
 
 export function removeBoundaries(draft:Scenario,ids:readonly string[]):Scenario {
   const selected=new Set(ids);
-  return {...draft,boundaries:draft.boundaries?.filter(e=>!selected.has(e.id)),fixtures:draft.fixtures.filter(f=>!(f.kind==='door'&&f.edgeId&&selected.has(f.edgeId))),searchAreas:undefined};
+  return reconcileRoomAreas(draft,{...draft,boundaries:draft.boundaries?.filter(e=>!selected.has(e.id)),fixtures:draft.fixtures.filter(f=>!(f.kind==='door'&&f.edgeId&&selected.has(f.edgeId))),searchAreas:undefined});
 }
 /** Translate the selection as one transaction; selected edges may occupy each other's old locations. */
 export function moveBoundaries(draft:Scenario,ids:readonly string[],dx:number,dy:number):Scenario {
@@ -75,5 +76,5 @@ export function moveBoundaries(draft:Scenario,ids:readonly string[],dx:number,dy
   const assign=(door:number,visited:Set<number>):boolean=>{for(const cell of candidates[door]){if(visited.has(cell))continue;visited.add(cell);const previous=owners.get(cell);if(previous===undefined||assign(previous,visited)){owners.set(cell,door);return true;}}return false;};
   for(let i=0;i<doors.length;i++)if(!assign(i,new Set()))throw new Error('Each door needs an adjacent unoccupied floor tile.');
   const destinations=new Map([...owners].map(([cell,i])=>[doors[i].id,cell]));
-  return {...draft,boundaries:draft.boundaries?.map(e=>moved.find(m=>m.id===e.id)??e),fixtures:draft.fixtures.map(f=>destinations.has(f.id)?{...f,cell:destinations.get(f.id)!}:f),searchAreas:undefined};
+  return reconcileRoomAreas(draft,{...draft,boundaries:draft.boundaries?.map(e=>moved.find(m=>m.id===e.id)??e),fixtures:draft.fixtures.map(f=>destinations.has(f.id)?{...f,cell:destinations.get(f.id)!}:f),searchAreas:undefined});
 }
