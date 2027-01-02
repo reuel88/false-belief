@@ -69,3 +69,20 @@ test('resizing protects pursuit actors’ safe and reporting destinations',()=>{
  const s=drawRoom(blank(),box(1,1,6,6));s.guards=[{id:'A',name:'Owner',spawn:35,facing:{x:1,y:0},patrol:[35],personSettings:{pursuit:true,reportPost:17,safeCell:17}}];
  assert.throws(()=>resizeRoom(s,cells(1,1,6,6),cells(2,1,6,6)),/routine stop/);
 });
+test('a detached room can return to its shared wall or attach on another side',()=>{
+ const original=drawRoom(drawRoom(blank(),box(1,1,5,5)),box(5,1,9,5));
+ const away=moveRoom(original,cells(5,1,9,5),5,0);
+ const back=moveRoom(away,cells(10,1,14,5),-5,0);
+ assert.deepEqual(back.rows,original.rows);assert.equal(back.boundaries!.length,28);unique(back);
+ const below=moveRoom(away,cells(10,1,14,5),-9,4);
+ assert.deepEqual(buildingRooms(below).map(r=>r.length),[16,16]);assert.equal(below.boundaries!.length,28);unique(below);
+});
+test('reattaching preserves the moving door or an existing neighbour door',()=>{
+ let s=drawRoom(drawRoom(blank(),box(1,1,5,5)),box(5,1,9,5));s=editBoundary(s,'x',5,2,'door');
+ const door=s.fixtures[0],away=moveRoom(s,cells(5,1,9,5),5,0),back=moveRoom(away,cells(10,1,14,5),-5,0);
+ assert.equal(back.fixtures[0].id,door.id);assert.equal(back.boundaries!.filter(e=>e.kind==='door').length,1);unique(back);
+ let neighbour=drawRoom(drawRoom(blank(),box(1,1,5,5)),box(10,1,14,5));neighbour=editBoundary(neighbour,'x',5,2,'door');
+ const existing=neighbour.fixtures[0],joined=moveRoom(neighbour,cells(10,1,14,5),-5,0);
+ assert.deepEqual(joined.fixtures[0],existing);assert.ok(joined.boundaries!.some(e=>e.id===(existing.kind==='door'&&existing.edgeId)));unique(joined);
+ const conflicting=editBoundary(neighbour,'x',10,2,'door');assert.throws(()=>moveRoom(conflicting,cells(10,1,14,5),-5,0),/Two doors/);
+});

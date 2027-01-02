@@ -59,10 +59,10 @@ export function reconcileRoomAreas(s:Scenario,next:Scenario):Scenario {
  return next;
 }
 /** Replace only affected perimeter edges; untouched doors and IDs survive. */
-function walls(s:Scenario,remove:Edge[],wanted:Edge[],relocated:Boundary[]=[]):Boundary[]{
+function walls(s:Scenario,remove:Edge[],wanted:Edge[],relocated:Boundary[]=[],mergeShared=false):Boundary[]{
  const desired=new Map(wanted.map(e=>[roomEdgeKey(e),e])),removed=new Set(remove.map(roomEdgeKey)),moved=new Set(relocated.map(e=>e.id));
  const result=(s.boundaries??[]).filter(e=>!moved.has(e.id)&&(!removed.has(roomEdgeKey(e))||desired.has(roomEdgeKey(e))));
- for(const e of relocated){if(!desired.has(roomEdgeKey(e)))throw new Error('A door would be lost. Move the door before resizing.');const index=result.findIndex(o=>roomEdgeKey(o)===roomEdgeKey(e));if(index>=0){if(result[index].kind==='door'&&result[index].id!==e.id)throw new Error('Two doors would overlap.');result.splice(index,1);}result.push(e);}
+ for(const e of relocated){if(!desired.has(roomEdgeKey(e)))throw new Error('A door would be lost. Move the door before resizing.');const index=result.findIndex(o=>roomEdgeKey(o)===roomEdgeKey(e));if(index>=0){if(mergeShared&&e.kind==='wall')continue;if(result[index].kind==='door'&&result[index].id!==e.id)throw new Error('Two doors would overlap.');result.splice(index,1);}result.push(e);}
  const keys=new Set(result.map(roomEdgeKey)),ids=new Set((s.boundaries??[]).map(e=>e.id));
  for(const [key,e] of desired){if(keys.has(key))continue;let id=`room-${key.replaceAll(':','-')}`,n=2;while(ids.has(id))id=`room-${key.replaceAll(':','-')}-${n++}`;ids.add(id);keys.add(key);result.push({...e,id,kind:'wall'});}
  return result;
@@ -100,9 +100,12 @@ export function moveRoom(s:Scenario,cells:readonly number[],dx:number,dy:number)
  const movingKeys=new Set(edges.map(roomEdgeKey));
  const others=buildingRooms(s).filter(r=>!r.some(c=>set.has(c))),neighbourEdges=others.flatMap(r=>roomPerimeter(r,w)).filter(e=>keys.has(roomEdgeKey(e)));
  const moved=edges.map(e=>({...e,x:e.x+dx,y:e.y+dy}));
- const destination=new Set(moved.map(roomEdgeKey));
- if((s.boundaries??[]).some(e=>!movingKeys.has(roomEdgeKey(e))&&destination.has(roomEdgeKey(e))))throw new Error('The destination contains existing walls.');
- const next:Scenario={...s,schemaVersion:2,rows:writeRows(s,cells,after),boundaries:walls(s,[...perimeter,...edges],[...roomPerimeter(after,w),...moved,...neighbourEdges],moved),spawn:shift(s.spawn),exit:shift(s.exit),objective:shift(s.objective),
+ const destination=new Set(moved.map(roomEdgeKey)),perimeterDestination=new Set(roomPerimeter(after,w).map(roomEdgeKey));
+ for(const edge of s.boundaries??[]){const key=roomEdgeKey(edge);if(movingKeys.has(key)||!destination.has(key))continue;
+  if(!perimeterDestination.has(key))throw new Error('The destination contains existing interior walls.');
+  if(edge.kind==='door'&&moved.some(e=>roomEdgeKey(e)===key&&e.kind==='door'))throw new Error('Two doors would overlap. Move one door first.');
+ }
+ const next:Scenario={...s,schemaVersion:2,rows:writeRows(s,cells,after),boundaries:walls(s,[...perimeter,...edges],[...roomPerimeter(after,w),...moved,...neighbourEdges],moved,true),spawn:shift(s.spawn),exit:shift(s.exit),objective:shift(s.objective),
   guards:s.guards.map(g=>({...g,spawn:shift(g.spawn),patrol:g.patrol.map(shift),routine:g.routine?.map(r=>({...r,cell:shift(r.cell)})),personSettings:g.personSettings?{...g.personSettings,reportPost:shift(g.personSettings.reportPost),safeCell:shift(g.personSettings.safeCell)}:undefined})),
   civilians:s.civilians?.map(c=>({...c,spawn:shift(c.spawn),safeCell:shift(c.safeCell),reportPost:shift(c.reportPost),routine:c.routine.map(r=>({...r,cell:shift(r.cell)}))})),
   fixtures:s.fixtures.map(f=>{if(f.kind==='door'&&f.edgeId&&edges.some(e=>e.id===f.edgeId)){const edge=edges.find(e=>e.id===f.edgeId)!;const anchor=set.has(f.cell)?f.cell:(edge.axis==='x'?(set.has(edge.y*w+edge.x)?edge.y*w+edge.x:edge.y*w+edge.x-1):(set.has(edge.y*w+edge.x)?edge.y*w+edge.x:(edge.y-1)*w+edge.x));return {...f,cell:anchor+dx+dy*w};}return {...f,cell:shift(f.cell),...(f.kind==='case'?{movedCell:shift(f.movedCell)}:{})};})};
