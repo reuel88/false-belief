@@ -189,6 +189,7 @@ export class Game {
     if(input.darknessDetectionSpeed!==undefined&&Number.isFinite(input.darknessDetectionSpeed))this.darknessDetectionSpeed=Math.max(5,Math.min(100,input.darknessDetectionSpeed));
     if(input.speeds){this.speeds=resolveSpeeds(input.speeds,this.speeds);this.agents.forEach(agent=>agent.setSpeeds(this.speeds));}
     if(input.civiliansEnabled!==undefined)this.civilians.enabled=input.civiliansEnabled;
+    for(const message of this.environment.advanceDoors((this.freeMovement?MOVEMENT.frameMs:RULES.tickMs)/1000,this.occupied(),[this.playerPosition,...this.agents.map(a=>a.sensorState().position),...this.civilians.snapshot().map(c=>c.position)]))this.addLog('intel',message);
     this.frame++;
     this.elapsedMs+=this.freeMovement?MOVEMENT.frameMs:RULES.tickMs;
     if(this.freeMovement){

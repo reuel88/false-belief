@@ -143,7 +143,7 @@ const BoardGround = memo(function BoardGround({level,state,aiming,heatmap,showVi
         </g>;
       })}
       {!isometric && Array.from(grid.walls).map(cell => { const { x, y } = grid.point(cell); return <rect key={cell} x={x * tile} y={y * tile} width={tile} height={tile} fill="#35454b" stroke="#44565b" strokeWidth=".7" />; })}
-      {!isometric && grid.boundaries.map(edge=>{const door=state.fixtures.find(f=>f.kind==='door'&&f.edgeId===edge.id);return <BoundaryPiece key={edge.id} edge={edge} project={p=>({x:p.x*tile,y:p.y*tile})} open={door?.changed} selected={!!door&&door.id===interaction?.id} isometric={false}/>;})}
+      {!isometric && grid.boundaries.map(edge=>{const door=state.fixtures.find(f=>f.kind==='door'&&f.edgeId===edge.id);return <BoundaryPiece key={edge.id} edge={edge} project={p=>({x:p.x*tile,y:p.y*tile})} open={door?.changed} motion={door?.doorMotion} selected={!!door&&door.id===interaction?.id} isometric={false}/>;})}
       {!isometric && <g pointerEvents="none">{state.fixtures.map(f => {
         if(f.kind==='door'&&f.edgeId)return null;
         const dimensions=f.kind==='furniture'?OBJECT_DIMENSIONS[f.style]:undefined;

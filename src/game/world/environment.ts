@@ -1,3 +1,5 @@
+import {doorDuration} from './door-definition.ts';
+import {advanceDoorMotion,requestDoorMotion,doorIsPassable,type DoorMotion} from './door-motion.ts';
 import type {SearchArea} from '../ai/room-search.ts';
 import { fixtureCells } from './fixture-footprint.ts';
 import { HEIGHTS, furnitureOccludes } from './elevation.ts';
@@ -9,7 +11,7 @@ import type { Cell, Grid, Vector } from './grid.ts';
 export type Fixture = Readonly<{
   id: string; name: string; cell: Cell;
 } & ({ kind: 'light'; radius: number; mounting?: 'ceiling' | 'lamp' } | { kind: 'case'; movedCell: Cell } | { kind: 'door'; edgeId?: string } | { kind:'furniture'; cover:'none'|'low'|'tall'; rotation?:0|90|180|270; style:'chair'|'counter'|'desk'|'cabinet'|'car' } | { kind: 'switch'; lightIds: readonly string[] })>;
-export type FixtureState = Fixture & Readonly<{ changed: boolean; revision: number; position: Cell; changedBy: string | null }>;
+export type FixtureState = Fixture & Readonly<{ changed: boolean; revision: number; position: Cell; changedBy: string | null; doorMotion?:DoorMotion }>;
 export type EnvironmentalClue = Readonly<{ id: string; cell: Cell; kind: 'disabled-light' | 'moved-object' | 'opened-door' | 'spent-decoy'; name: string; fixtureId: string; occurrences?: number; soundId?: string }>;
 export type GuardEnvironmentActions = Readonly<{
   routineLighting?: (cell:Cell,position:Vector,destination:Cell)=>import('../ai/actions/action-intent.ts').ActionIntent|undefined;
@@ -66,9 +68,10 @@ export function lightCoverage(grid: Grid, light: Extract<Fixture, {kind: 'light'
 /** Persistent physical state. Guard discovery is tracked separately from player actions. */
 export class Environment {
   private fixtures: FixtureState[];
-  // Every physical edit replaces fixtures. Identity invalidates all height layers,
-  // including door operations, switched lights, and replay relocations.
+  // Fixture identity detects edits; the physical signature keeps visual-only
+  // door animation from invalidating cached illumination height layers.
   private lightingFixtures?: readonly FixtureState[];
+  private lightingSignature='';
   private lighting = new Map<number, readonly number[]>();
   private disturbanceHistory = new Map<string, {tick: number; count: number}>();
   private discovered = new Map<string, Set<string>>();
@@ -103,13 +106,13 @@ export class Environment {
     const doorEdges=fixtures.filter(f=>f.kind==='door'&&f.edgeId).map(f=>f.kind==='door'?f.edgeId:undefined);
     if(new Set(doorEdges).size!==doorEdges.length||doorEdges.some(id=>!grid.boundaries.some(e=>e.id===id&&e.kind==='door'))||grid.boundaries.some(e=>e.kind==='door'&&!doorEdges.includes(e.id)))throw new Error('Every boundary door needs exactly one matching fixture.');
     if(fixtures.some(f=>f.kind==='door'&&f.edgeId&&Math.abs(distanceToEdge(cellCenter(grid,f.cell),grid.boundaries.find(e=>e.id===f.edgeId)!)-.5)>1e-9))throw new Error('Boundary door fixture cells must touch their edge.');
-    this.fixtures = fixtures.map(f => ({...f, changed: false, revision: 0, position: f.cell, changedBy: null}));
+    this.fixtures = fixtures.map(f => ({...f, changed: false, revision: 0, position: f.cell, changedBy: null,...(f.kind==='door'&&f.edgeId&&doorDuration(grid.boundaries.find(e=>e.id===f.edgeId)?.door)>0?{doorMotion:{phase:'closed' as const,progress:0}}:{})}));
   }
   reconcile(definitions:readonly Fixture[]):void {
     const checked=new Environment(this.grid,definitions);
     this.fixtures=checked.fixtures.map(f=>{
       const old=this.fixtures.find(o=>o.id===f.id&&o.kind===f.kind);
-      return old?{...f,changed:old.changed,revision:old.revision+1,changedBy:old.changedBy,
+      return old?{...f,changed:old.changed,revision:old.revision+1,changedBy:old.changedBy,...(f.doorMotion?{doorMotion:old.doorMotion??{phase:old.changed?'open' as const:'closed' as const,progress:old.changed?1:0}}:{}),
         ...(f.kind==='case'&&old.changed?{cell:f.movedCell,movedCell:f.cell}:{}),position:f.cell}:f;
     });
   }
@@ -139,7 +142,7 @@ export class Environment {
   private setLights(ids:readonly string[],off:boolean,by:string) {
     this.fixtures=this.fixtures.map(f=>f.kind==='light'&&ids.includes(f.id)&&f.changed!==off?{...f,changed:off,changedBy:by,revision:f.revision+1}:f);
   }
-  snapshot(): readonly FixtureState[] { return this.fixtures.map(f => ({...f,...(f.kind==='switch'?{changed:this.switchOff(f)}:{})})); }
+  snapshot(): readonly FixtureState[] { return this.fixtures.map(f => ({...f,...(f.doorMotion?{doorMotion:{...f.doorMotion}}:{}),...(f.kind==='switch'?{changed:this.switchOff(f)}:{})})); }
   interactions(player: Cell, position: Vector = cellCenter(this.grid, player)): readonly Interaction[] {
     const closed = this.closedDoors();
     return this.snapshot().flatMap(f => {
@@ -162,11 +165,12 @@ export class Environment {
     const fixture = this.fixtures.find(f => f.id === id)!;
     if(fixture.kind==='switch'){const off=!this.switchOff(fixture);this.setLights(fixture.lightIds,off,'player');return `${fixture.name}: lights switched ${off?'off':'on'}.`;}
     if (fixture.kind === 'door' && fixture.changed && this.doorOccupied(fixture,occupied,positions)) return 'Cannot close an occupied doorway.';
+    if(fixture.kind==='door'&&fixture.doorMotion)return this.operateDoor(fixture,!fixture.changed,'player');
     const changed = !fixture.changed;
     this.fixtures = this.fixtures.map(f => f.id === id ? {...f,changed,changedBy:'player',revision:f.revision+1,position:f.kind === 'case' && changed ? f.movedCell : f.cell} : f);
     return `${fixture.name}: ${fixture.kind === 'door' ? (changed ? 'door opened' : 'door closed') : fixture.kind === 'light' ? (changed ? 'light switched off' : 'light restored') : (changed ? 'case moved' : 'case put back')}.`;
   }
-  closedDoors(): ReadonlySet<Cell> { return new Set(this.fixtures.filter(f => (f.kind === 'door' && !f.changed)||f.kind==='furniture').flatMap(f => f.kind==='door'&&f.edgeId?[this.grid.edgeToken(f.edgeId)]:fixtureCells(f,this.grid.width))); }
+  closedDoors(): ReadonlySet<Cell> { return new Set(this.fixtures.filter(f => (f.kind === 'door' && !doorIsPassable(f.doorMotion,f.changed))||f.kind==='furniture').flatMap(f => f.kind==='door'&&f.edgeId?[this.grid.edgeToken(f.edgeId)]:fixtureCells(f,this.grid.width))); }
   private matchingDoor(cell:Cell,from?:Cell,id?:string) {
     return this.fixtures.find(f=>f.kind==='door' && (id?f.id===id:f.edgeId?from!==undefined?this.grid.edgeBetween(from,cell)?.id===f.edgeId:this.edgeAdjacent(f.edgeId,cell):f.cell===cell));
   }
@@ -183,11 +187,11 @@ export class Environment {
     const door=this.matchingDoor(cell,undefined,id);return !!door&&this.doorOccupied(door,occupied,positions);
   }
   doorAt(cell: Cell,from?:Cell): Readonly<{ id: string; name: string }> | undefined {
-    const door=this.matchingDoor(cell,from);return door&&!door.changed?{id:door.id,name:door.name}:undefined;
+    const door=this.matchingDoor(cell,from);return door&&!doorIsPassable(door.doorMotion,door.changed)?{id:door.id,name:door.name}:undefined;
   }
   doorState(cell: Cell,from?:Cell,id?:string): Readonly<{id:string;open:boolean;edge?:boolean}> | undefined {
     const door=this.matchingDoor(cell,from,id);
-    return door&&{id:door.id,open:door.changed,edge:door.kind==='door'&&!!door.edgeId};
+    return door&&{id:door.id,open:doorIsPassable(door.doorMotion,door.changed),edge:door.kind==='door'&&!!door.edgeId};
   }
   guardAction(id: string, from: Cell, guardId: string, kind: 'restore-light' | 'replace-bulb' | 'open-door' | 'close-door', occupied: ReadonlySet<Cell> = new Set([from]), positions?:readonly Vector[]): string | null {
     const fixture = this.fixtures.find(f => f.id === id);
@@ -196,13 +200,35 @@ export class Environment {
     if(fixture.kind==='door'&&fixture.edgeId){if(!this.edgeAdjacent(fixture.edgeId,from))return null;}
     else if(from!==target&&!this.grid.neighbours[from].includes(target))return null;
     if (kind === 'restore-light' || kind === 'replace-bulb' ? fixture.kind !== 'light' || !fixture.changed : fixture.kind !== 'door' || (kind === 'open-door' ? fixture.changed : !fixture.changed || this.doorOccupied(fixture,occupied,positions))) return null;
+    if(fixture.kind==='door'&&fixture.doorMotion)return this.operateDoor(fixture,kind==='open-door',guardId);
     if(kind==='restore-light'){const control=this.controller(id);if(control?.kind==='switch'){this.setLights(control.lightIds,false,guardId);return `Guard ${guardId} restored ${fixture.name} using ${control.name}.`;}}
     this.fixtures = this.fixtures.map(f => f.id === id ? {...f,changed:kind === 'open-door',changedBy:guardId,revision:f.revision+1} : f);
     return `Guard ${guardId} ${kind === 'replace-bulb' ? 'replaced the bulb in' : kind === 'restore-light' ? 'restored' : kind === 'open-door' ? 'opened' : 'closed'} ${fixture.name}.`;
   }
+  private operateDoor(fixture:FixtureState,open:boolean,by:string):string {
+    this.fixtures=this.fixtures.map(f=>f.id===fixture.id?{...f,changed:open,changedBy:by,revision:f.revision+1,doorMotion:requestDoorMotion(fixture.doorMotion!,open)}:f);
+    return `${fixture.name}: door ${open?'opening':'closing'}.`;
+  }
+  /** Called once per simulation frame, with all occupants before movement. */
+  advanceDoors(seconds:number,occupied:ReadonlySet<Cell>,positions?:readonly Vector[]):string[] {
+    const messages:string[]=[];let updated=false;
+    const next=this.fixtures.map(f=>{
+      if(f.kind!=='door'||!f.doorMotion||!f.edgeId)return f;
+      const duration=doorDuration(this.grid.boundaries.find(e=>e.id===f.edgeId)?.door);
+      const motion=advanceDoorMotion(f.doorMotion,seconds,duration,this.doorOccupied(f,occupied,positions));
+      if(motion===f.doorMotion)return f;
+      updated=true;
+      if(motion.phase==='obstructed')messages.push(`${f.name}: doorway obstructed; reopened safely.`);
+      return {...f,doorMotion:motion,changed:motion.phase==='obstructed'?true:f.changed};
+    });
+    if(updated)this.fixtures=next;
+    return messages;
+  }
   illumination(targetHeight:number=HEIGHTS.floor): readonly number[] {
     if (this.lightingFixtures !== this.fixtures) {
-      this.lighting.clear();
+      const signature=JSON.stringify(this.fixtures.map(f=>f.kind==='door'?[f.id,doorIsPassable(f.doorMotion,f.changed)]:f));
+      if(signature!==this.lightingSignature)this.lighting.clear();
+      this.lightingSignature=signature;
       this.lightingFixtures = this.fixtures;
     }
     const cached = this.lighting.get(targetHeight);

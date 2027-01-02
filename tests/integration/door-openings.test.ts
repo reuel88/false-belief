@@ -23,7 +23,7 @@ function garage(s=scene(),preset:'garage'|'sliding-glass'='garage'){
  return setDoorOpening(s,{...wall,kind:'door',length:3,door:{preset,direction:'start'}});
 }
 function world(preset:'garage'|'sliding-glass'){
- const edge:Boundary={id:'opening',axis:'x',x:5,y:2,length:4,kind:'door',door:{preset}};
+ const edge:Boundary={id:'opening',axis:'x',x:5,y:2,length:4,kind:'door',door:{preset,durationSeconds:0}};
  const grid=new Grid(Array(10).fill('.'.repeat(10)),[edge]);
  const env=new Environment(grid,[{kind:'door',id:'door',name:'Door',edgeId:edge.id,cell:24},{kind:'light',id:'light',name:'Light',cell:34,radius:8,mounting:'ceiling'}]);
  return {grid,env,edge};

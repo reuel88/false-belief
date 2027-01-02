@@ -65,7 +65,7 @@ export function IsometricPieces({ level, state, playerFacing, interactionId, inv
   for(const edge of grid.boundaries){
     const middle=edgeMidpoint(edge),point=project(middle),door=state.fixtures.find(f=>f.kind==='door'&&f.edgeId===edge.id);
     const faded=actors.some(p=>Math.abs(p.x-point.x)<40&&p.y<point.y+18&&p.y>point.y-28);
-    pieces.push({key:`edge-${edge.id}`,depth:middle.x+middle.y,node:<BoundaryPiece wallView={wallView} edge={edge} project={project} open={door?.changed} selected={!!door&&door.id===interactionId} faded={faded}/>});
+    pieces.push({key:`edge-${edge.id}`,depth:middle.x+middle.y,node:<BoundaryPiece wallView={wallView} edge={edge} project={project} open={door?.changed} motion={door?.doorMotion} selected={!!door&&door.id===interactionId} faded={faded}/>});
   }
   for (const fixture of state.fixtures) {
     if(fixture.kind==='door'&&fixture.edgeId)continue;
