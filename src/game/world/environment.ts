@@ -1,3 +1,4 @@
+import type {SearchArea} from '../ai/room-search.ts';
 import { fixtureCells } from './fixture-footprint.ts';
 import { HEIGHTS, furnitureOccludes } from './elevation.ts';
 import { distanceToEdge, edgeMidpoint } from './edge-geometry.ts';
@@ -11,6 +12,7 @@ export type Fixture = Readonly<{
 export type FixtureState = Fixture & Readonly<{ changed: boolean; revision: number; position: Cell; changedBy: string | null }>;
 export type EnvironmentalClue = Readonly<{ id: string; cell: Cell; kind: 'disabled-light' | 'moved-object' | 'opened-door' | 'spent-decoy'; name: string; fixtureId: string; occurrences?: number; soundId?: string }>;
 export type GuardEnvironmentActions = Readonly<{
+  routineLighting?: (cell:Cell,position:Vector,destination:Cell)=>import('../ai/actions/action-intent.ts').ActionIntent|undefined;
   furniture?:ReadonlySet<Cell>;
   doorAt: (cell: Cell, from?: Cell) => Readonly<{ id: string; name: string }> | undefined;
   doorState?: (cell: Cell, from?: Cell, id?: string) => Readonly<{id: string; open: boolean; edge?: boolean}> | undefined;
@@ -71,6 +73,30 @@ export class Environment {
   private disturbanceHistory = new Map<string, {tick: number; count: number}>();
   private discovered = new Map<string, Set<string>>();
   private readonly grid: Grid;
+  private lightingRooms:readonly SearchArea[]=[];
+  private people:readonly {id:string;cell:Cell}[]=[];
+  configureRooms(rooms:readonly SearchArea[]=[]){this.lightingRooms=rooms;}
+  observeOccupancy(people:readonly {id:string;cell:Cell}[]){this.people=people;}
+  roomLightingRequest(actor:string,cell:Cell,destination:Cell):{id:string;off:boolean}|undefined {
+    const room=this.lightingRooms.find(r=>r.cells.includes(cell));
+    if(!room||!room.lighting||room.lighting==='manual')return;
+    const leaving=!room.cells.includes(destination);
+    const remaining=this.people.filter(p=>p.id!==actor&&room.cells.includes(p.cell));
+    const off=room.lighting==='occupied'&&leaving&&remaining.length===0;
+    // A departing resident should not turn an empty room on first.
+    if(leaving&&!off)return;
+    const light=this.fixtures.find(f=>f.kind==='light'&&room.cells.includes(f.cell)&&f.changed!==off);
+    return light?{id:light.id,off}:undefined;
+  }
+  operateRoomLight(id:string,from:Cell,actor:string,off:boolean,destination:Cell):string|null {
+    const request=this.roomLightingRequest(actor,from,destination);
+    if(!request||request.id!==id||request.off!==off)return null;
+    const target=this.lightTarget(id);
+    if(from!==target&&!this.grid.neighbours[from].includes(target))return null;
+    const control=this.controller(id);
+    this.setLights(control?.kind==='switch'?control.lightIds:[id],off,`routine:${actor}`);
+    return `${actor} turned lights ${off?'off before leaving':'on'} in the room.`;
+  }
   constructor(grid: Grid, fixtures: readonly Fixture[] = []) {
     this.grid = grid;
     if (new Set(fixtures.map(f => f.id)).size !== fixtures.length || fixtures.some(f => !grid.isWalkable(f.cell) || (f.kind === 'case' && !grid.isWalkable(f.movedCell)))) throw new Error('Environmental fixtures need unique IDs and valid floor positions.');
@@ -205,6 +231,8 @@ export class Environment {
     const clues: EnvironmentalClue[] = [];
     for (const f of this.fixtures) {
       const id = `environment:${f.id}:${f.revision}`;
+      if (f.kind==='light'&&f.changedBy?.startsWith('routine:')) continue;
+      if(f.kind==='light'&&this.lightingRooms.some(r=>r.lighting==='occupied'&&r.cells.includes(f.cell)&&!this.people.some(p=>r.cells.includes(p.cell))))continue;
       if (!f.changed || (f.kind === 'door' && f.changedBy !== 'player') || !visible.has(f.position) || known.has(id)) continue;
       known.add(id);
       let occurrences: number | undefined;

@@ -1,3 +1,4 @@
+import {mansionExample} from '../scenarios/mansion-example.ts';
 import { deleteEditorObject } from './delete-editor-object.ts';
 import { EDITOR_MODES, type EditorMode } from './editor-mode.ts';
 import { ObjectPalette } from './object-palette.tsx';
@@ -6,7 +7,7 @@ import { loadPrefabs, savePrefabs, makePrefab, parsePrefab, placePrefab, type Pr
 import { FixtureInspector } from './fixture-inspector.tsx';
 import { isObjectTool, type ObjectTool } from './object-catalog.ts';
 import { placeObject, removeObjects } from './object-commands.ts';
-import { CivilianEditor } from './civilian-editor.tsx';
+import {PersonEditor} from './person-editor.tsx';
 import { BoundaryEditor } from './boundary-editor.tsx';
 import type { Snapshot } from '../game/simulation/snapshot.ts';
 import type { Level } from '../game/world/level.ts';
@@ -25,10 +26,10 @@ const angleOf=(v:{x:number;y:number})=>Math.round(Math.atan2(v.y,v.x)*180/Math.P
 
 type Tool='resize-canvas'|'floor-rectangle'|'template'|ObjectTool|'edge-wall'|'edge-door'|'erase-edge'|'move'|'wall'|'floor'|'erase-floor'|'player'|'exit'|'data'|'guard'|'patrol'|'door'|'light'|'switch'|'case'|'erase-fixture';
 export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onExport,onImport,onUndo,onRedo,canUndo,canRedo,timeline,frame,onPause}: {active?:boolean;mode:EditorMode;onModeChange:(mode:EditorMode)=>void;timeline?:ReactNode;frame?:{level:Level;state:Snapshot};onPause?:()=>void;onUndo:()=>void;onRedo:()=>void;canUndo:boolean;canRedo:boolean;draft:Scenario;setDraft:(s:Scenario)=>void;onPlay:(s:Scenario)=>void;onExport:()=>void;onImport:(file:File)=>void}) {
-  const [tool,setTool]=useState<Tool>('move'), [guardId,setGuardId]=useState(draft.guards[0].id), [error,setError]=useState('');
+  const [tool,setTool]=useState<Tool>('move'), [guardId,setGuardId]=useState(draft.guards[0]?.id??''), [error,setError]=useState('');
   const [templates,setTemplates]=useState<Prefab[]>(()=>{try{return loadPrefabs(localStorage);}catch{return [];}}),[template,setTemplate]=useState<Prefab|null>(null);
   const [width,setWidth]=useState(15), [height,setHeight]=useState(11);
-  const selected=draft.guards.find(g=>g.id===guardId) ?? draft.guards[0];
+  const selected=draft.guards.find(g=>g.id===guardId) ?? draft.guards[0]??{id:'',name:'',spawn:-1,facing:{x:1,y:0},patrol:[] as number[],patrolSettings:undefined};
   const [selectedKey,setSelectedKey]=useState('');
   useEffect(()=>{setTool('move');setSelectedKey('');setSelectedIds([]);},[mode]);
   const objects=editorObjects(draft);
@@ -72,7 +73,7 @@ export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onEx
   function blank() {
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<5||width>32||height<5||height>24){setError('Choose a width of 5–32 and a height of 5–24.');return;}
     const rows=Array.from({length:height},()=> ' '.repeat(width));
-    setDraft({schemaVersion:2,boundaries:[],name:'New scenario',seed:42,rows,spawn:-1,exit:-1,objective:-1,guards:[{id:'A',name:'Guard A',spawn:-1,facing:{x:-1,y:0},patrol:[-1],personality:'balanced'}],fixtures:[]});
+    setDraft({schemaVersion:2,boundaries:[],name:'New scenario',seed:42,rows,spawn:-1,exit:-1,objective:-1,guards:[],fixtures:[]});
     setTool('floor-rectangle');setGuardId('A');setStopIndex(0);setSelectedKey('');setSelectedIds([]);setError('');
   }
   function addGuard() {
@@ -115,7 +116,7 @@ export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onEx
     <details><summary>Object selection and preset files</summary><p>Select several objects to duplicate, save or remove together. Copies are placed relative to the first object.</p>{draft.fixtures.map(f=><label className="toggle" key={f.id}><input type="checkbox" checked={selectedIds.includes(f.id)} onChange={e=>setSelectedIds(ids=>e.target.checked?[...ids,f.id]:ids.filter(id=>id!==f.id))}/>{f.name}</label>)}<button onClick={()=>setSelectedIds([])}>Clear selection</button><button disabled={!chosen.length} onClick={()=>{setDraft(removeObjects(draft,chosen.map(f=>f.id)));setSelectedIds([]);}}>Remove selected group</button><label>Import prefab<input type="file" accept=".json" onChange={async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;try{const p=parsePrefab(JSON.parse(await file.text()));storeTemplates([...templates,p]);}catch(error){setError((error as Error).message);}}}/></label>{templates.map((p,i)=><button key={i} onClick={()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='prefab.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),0);}}>Export {p.name}</button>)}</details>
 </details></>}
     <label>Selected object<select value={objects.some(o=>objectKey(o)===selectedKey)?selectedKey:''} onChange={e=>{const o=objects.find(o=>objectKey(o)===e.target.value);if(o){selectObject(o);setTool('move');}}}><option value="">Select an object…</option>{objects.map(o=><option key={objectKey(o)} value={objectKey(o)}>{o.label}</option>)}</select></label>
-    {(mode==='actors'||mode==='test')&&<><h2>Actor routines</h2><CivilianEditor draft={draft} onChange={setDraft} frame={!!frame} selectedId={activeObject?.kind==='civilian'?activeObject.id:undefined}/><h2>Guard route</h2><label>Selected guard<select value={selected.id} onChange={e=>{setGuardId(e.target.value);setStopIndex(0);}}>{draft.guards.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><label>{frame?'Facing now':'Starting direction'}<select value={Math.round(Math.atan2(selected.facing.y,selected.facing.x)*180/Math.PI)} onChange={e=>{const a=Number(e.target.value)*Math.PI/180;updateGuard({facing:{x:Math.cos(a),y:Math.sin(a)}});}}>{[[0,'Right'],[45,'Down-right'],[90,'Down'],[135,'Down-left'],[180,'Left'],[-135,'Up-left'],[-90,'Up'],[-45,'Up-right']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+    {(mode==='actors'||mode==='test')&&<><h2>Actor routines</h2><PersonEditor draft={draft} onChange={setDraft} frame={!!frame} selectedId={activeObject&&(activeObject.kind==='civilian'||activeObject.kind==='guard')?activeObject.id:undefined}/>{draft.guards.length>0&&<details><summary>Advanced patrol controls</summary><h2>Patrol route</h2><label>Selected guard<select value={selected.id} onChange={e=>{setGuardId(e.target.value);setStopIndex(0);}}>{draft.guards.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><label>{frame?'Facing now':'Starting direction'}<select value={Math.round(Math.atan2(selected.facing.y,selected.facing.x)*180/Math.PI)} onChange={e=>{const a=Number(e.target.value)*Math.PI/180;updateGuard({facing:{x:Math.cos(a),y:Math.sin(a)}});}}>{[[0,'Right'],[45,'Down-right'],[90,'Down'],[135,'Down-left'],[180,'Left'],[-135,'Up-left'],[-90,'Up'],[-45,'Up-right']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
     <p>Use the patrol tool to add or remove stops in click order. Each guard needs at least one stop.</p><button onClick={()=>updateGuard({patrol:[selected.spawn],patrolSettings:undefined})}>Reset patrol to spawn</button><div className="lab-actions"><button disabled={draft.guards.length>=4} onClick={addGuard}>Add guard</button><button disabled={draft.guards.length===1} onClick={()=>setDraft({...draft,guards:draft.guards.filter(g=>g.id!==selected.id)})}>Remove guard</button></div>
     {activeStop>=0&&<fieldset className="patrol-stop-controls"><legend>Patrol stop settings</legend>
       <label>Patrol stop<select value={activeStop} onChange={e=>setStopIndex(Number(e.target.value))}>{selected.patrol.map((cell,i)=><option key={i} value={i}>{cell<0?'Place the guard to start its route':`Stop ${i+1} · (${cell%columns}, ${Math.floor(cell/columns)})`}</option>)}</select></label>
@@ -125,10 +126,10 @@ export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onEx
       {settings?.waitTicks!==undefined&&<label>Wait (seconds)<input type="number" min="0.44" max="59.84" step="0.44" value={Number((settings.waitTicks*RULES.tickMs/1000).toFixed(2))} onChange={e=>{const ticks=Math.round(Number(e.target.value)*1000/RULES.tickMs);if(ticks>=1&&ticks<=136)updateStop({waitTicks:ticks});}}/><span>At normal speed; rounded to the nearest 0.44 seconds.</span></label>}
       <p>{settings?.behavior==='face'?'The guard turns to the arrow, then waits before continuing.':'The guard scans left and right based on its arrival direction.'} Without a custom wait, the standard guard wait duration applies. Sounds and sightings can interrupt.</p>
     </fieldset>}
-</>}
+</details>}</>}
     </aside></div>
     {(error||(!frame&&validation))&&<p role="alert" className="lab-error">{error||validation}</p>}
-    {mode==='layout'&&!frame&&<details><summary>Start a different draft</summary><div className="lab-fields"><label>Canvas width<input type="number" min="5" max="32" value={width} onChange={e=>setWidth(Number(e.target.value))}/></label><label>Canvas height<input type="number" min="5" max="24" value={height} onChange={e=>setHeight(Number(e.target.value))}/></label><button onClick={blank}>Create empty canvas</button><button onClick={()=>{setDraft(structuredClone(DEFAULT_SCENARIO));setError('');}}>Restore original draft</button></div><p>Dimensions set the canvas size, not the room shape. Paint any connected footprint within it. These buttons replace the current draft. Export it first if you want to keep a copy.</p></details>
+    {mode==='layout'&&!frame&&<details><summary>Start a different draft</summary><div className="lab-fields"><label>Canvas width<input type="number" min="5" max="32" value={width} onChange={e=>setWidth(Number(e.target.value))}/></label><label>Canvas height<input type="number" min="5" max="24" value={height} onChange={e=>setHeight(Number(e.target.value))}/></label><button onClick={blank}>Create empty canvas</button><button onClick={()=>{setDraft(mansionExample());setError('');}}>Load mansion behaviour example</button><button onClick={()=>{setDraft(structuredClone(DEFAULT_SCENARIO));setError('');}}>Restore original draft</button></div><p>Dimensions set the canvas size, not the room shape. Paint any connected footprint within it. These buttons replace the current draft. Export it first if you want to keep a copy.</p></details>
     }
   </section>;
 }

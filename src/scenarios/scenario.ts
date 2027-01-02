@@ -1,3 +1,4 @@
+import {peopleFromLevel,compilePeople,validatePeople} from '../game/people/person-definition.ts';
 import { floorAreaRows, type FloorArea } from './floor-area.ts';
 import { validateEntities } from '../game/world/validate-entities.ts';
 import { Environment } from '../game/world/environment.ts';
@@ -35,7 +36,12 @@ const shortText = (value: unknown) => typeof value==='string' && value.trim().le
 
 /** Validate imported data before constructing a grid, actor, or editable scenario. */
 export function parseScenario(value: unknown): Scenario {
-  const s=object(value);
+  let s=object(value);
+  if(s.schemaVersion===3){
+    validatePeople(s.people);
+    const {people,...rest}=s;
+    s={...rest,...compilePeople(people as import('../game/people/person-definition.ts').PersonDefinition[]),schemaVersion:2,boundaries:s.boundaries??[]};
+  }
   requireValid(s.schemaVersion===1||s.schemaVersion===2,'Unsupported scenario version.');
   requireValid(s.schemaVersion===2||s.boundaries===undefined,'Boundary geometry requires scenario version 2.');
   if(s.schemaVersion===2)requireValid(Array.isArray(s.boundaries)&&s.boundaries.length<=2048,'Version 2 needs a boundary list (at most 2048).');
@@ -67,7 +73,7 @@ export function parseScenario(value: unknown): Scenario {
     requireValid(Array.isArray(s.searchAreas) && s.searchAreas.length>0 && s.searchAreas.length<=32,'Use 1–32 search areas.');
     const covered=new Set<number>(), names=new Set<string>();
     for(const entry of s.searchAreas) {
-      const a=object(entry);requireValid(shortText(a.name) && !names.has(String(a.name)),'Search areas need unique names.');names.add(String(a.name));
+      const a=object(entry);requireValid(a.lighting===undefined||['manual','occupied','always-on'].includes(String(a.lighting)),'Unknown room lighting policy.');requireValid(shortText(a.name) && !names.has(String(a.name)),'Search areas need unique names.');names.add(String(a.name));
       requireValid(Array.isArray(a.cells) && a.cells.length>0,'Search areas need floor tiles.');
       for(const c of a.cells){cell(c,'Search area');requireValid(!covered.has(Number(c)),'Search areas cannot overlap.');covered.add(Number(c));}
       for(const key of ['entrances','viewpoints'])if(a[key]!==undefined){requireValid(Array.isArray(a[key]),`Invalid ${key}.`);(a[key] as unknown[]).forEach(c=>cell(c,key));}
@@ -80,5 +86,11 @@ export function parseScenario(value: unknown): Scenario {
 export function levelFromScenario(value: Scenario): Level {
   const s=parseScenario(value), first=s.guards[0];
   return {grid:new Grid(s.rows,s.boundaries),spawn:s.spawn,exit:s.exit,objective:s.objective,guards:s.guards,civilians:s.civilians,fixtures:s.fixtures,searchAreas:s.searchAreas,
-    guardSpawn:first.spawn,guardFacing:first.facing,patrol:first.patrol,patrolSettings:first.patrolSettings};
+    guardSpawn:first?.spawn??s.spawn,guardFacing:first?.facing??{x:1,y:0},patrol:first?.patrol??[],patrolSettings:first?.patrolSettings};
+}
+
+/** Version 3 is the public person-based format; versions 1/2 remain readable. */
+export function serializeScenario(value:Scenario){
+ const s=parseScenario(value);const {guards,civilians,...rest}=s;
+ return {...rest,schemaVersion:3,boundaries:s.boundaries??[],people:peopleFromLevel({guards,civilians})};
 }

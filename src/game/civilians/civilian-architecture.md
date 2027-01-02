@@ -1,3 +1,7 @@
+> This is the legacy routine behaviour adapter. Author new characters through
+> [the shared person system](../people/person-architecture.md). Its legacy array
+> and controller names remain for replay and rendering compatibility.
+
 # Civilians
 
 `CivilianDefinition` supplies a job, spawn/facing, reporting point, safe location,

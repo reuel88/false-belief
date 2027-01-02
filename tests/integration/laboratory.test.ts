@@ -26,7 +26,7 @@ test('default scenario round-trips authored rooms, fixtures, personalities, and 
 test('scenario import rejects invalid topology, actors, fixtures, seeds, and malformed rooms',()=>{
   const mutations:((s:Record<string,any>)=>void)[]=[
     s=>s.schemaVersion=2,s=>s.seed=-1,s=>s.rows=['.'],s=>s.rows[1]='?',
-    s=>s.spawn=0,s=>s.guards=[],s=>s.guards[0].spawn=s.spawn,
+    s=>s.spawn=0,s=>s.guards[0].spawn=s.spawn,
     s=>s.guards[1].id=s.guards[0].id,s=>s.guards[0].facing={x:0,y:0},
     s=>s.guards[0].personality='unknown',s=>s.guards[0].patrol=[-1],
     s=>s.fixtures[0].radius=Infinity,s=>s.fixtures[1].id=s.fixtures[0].id,

@@ -189,3 +189,46 @@ test('civilian abandons an outage task already restored by another actor',()=>{
  env.guardAction('lamp',at(6,2),'A','restore-light');
  const result=c.step(empty,2,env);assert.equal(c.snapshot().activity,'Working at desk');assert.equal(result.effects.length,0);
 });
+
+test('a configured witness yells once and keeps seeking help without an acknowledgement',()=>{
+ const c=new CivilianAgent(grid,{...definition,yell:{range:8,recipientId:'A'}}),env=environment();
+ const first=c.step({...empty,seen:at(5,2),exposed:true},1,env);
+ assert.equal(first.warning?.recipientId,'A');
+ assert.deepEqual(first.warning?.report.cells,[at(5,2)]);
+ assert.equal(c.snapshot().activity,'! Yelling for help');
+ assert.equal(c.step({...empty,seen:at(5,2),exposed:true},2,env).warning,undefined);
+ for(let tick=3;tick<=6;tick++)c.step(empty,tick,env);
+ assert.equal(c.snapshot().mode,'seeking-help');
+});
+
+test('the perception system delivers a yell only to the selected responder in earshot',()=>{
+ const env=environment();
+ const system=new CivilianSystem(grid,[{...definition,yell:{range:8,recipientId:'A'}}]);
+ const guards=[{id:'A',cell:at(1,2),position:{x:1.5,y:2.5}},{id:'B',cell:at(2,2),position:{x:2.5,y:2.5}}];
+ const reports=system.step(1,at(4,2),{x:4.5,y:2.5},false,[],true,guards,env,()=>{},{gradual:false});
+ assert.equal(reports.length,1);
+ assert.equal(reports[0].guardId,'A');
+ assert.deepEqual(reports[0].report.cells,[at(4,2)]);
+ assert.equal(system.step(2,at(4,2),{x:4.5,y:2.5},false,[],true,guards,env,()=>{},{gradual:false}).length,0);
+});
+
+test('a brave investigator can yell, cry, and retreat after personally seeing danger',()=>{
+ const c=new CivilianAgent(grid,{...definition,responses:{onDisturbance:'investigate',onDanger:[{kind:'yell'},{kind:'cry',seconds:.5},{kind:'retreat'}]}}),env=environment();
+ c.step({...empty,heard:at(5,2),heardKind:'decoy'},1,env);
+ assert.equal(c.snapshot().activity,'Investigating disturbance');
+ const sight=c.step({...empty,seen:at(5,2),exposed:true},2,env);
+ assert.ok(sight.warning);
+ c.step(empty,3,env);assert.equal(c.snapshot().activity,'Crying — frightened');
+ c.step(empty,4,env);c.step(empty,5,env);
+ assert.equal(c.snapshot().mode,'sheltering');
+});
+
+test('a yell brings a responder toward reported evidence and an audible reply releases the witness',()=>{
+ const l={...level,spawn:at(5,2),fixtures:[{id:'light',name:'light',kind:'light' as const,cell:at(5,2),radius:6}],civilians:[{...definition,yell:{range:8,recipientId:'A'}}]};
+ const game=new Game(createGuardController(),l);
+ try{
+  const first=game.step({gradualDetection:false,radioEnabled:false});
+  assert.equal(first.guards[0].intrusionConfirmed,true);assert.notEqual(first.guards[0].mode,'patrol');
+  const second=game.step({gradualDetection:false,radioEnabled:false});assert.equal(second.civilians![0].mode,'sheltering');
+ }finally{game.dispose();}
+});

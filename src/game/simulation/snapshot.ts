@@ -10,7 +10,7 @@ import type { StepRipple } from '../world/sound.ts';
 export type GameStatus = 'playing' | 'won' | 'caught';
 export type GameInput = Readonly<{ civiliansEnabled?: boolean; longRangeRecognition?: boolean; darknessDetectionSpeed?: number; detectionFillSpeed?: number; speeds?: Partial<SpeedSettings>; freeMovement?: boolean; deceptionEnabled?: boolean; decoyDelay?: number; playerPrediction?: boolean; soundThroughWalls?: boolean; footstepRange?: number; sneakRange?: number; decoyRange?: number; move?: Vector; sneak?: boolean; audibleSneaking?: boolean; gradualDetection?: boolean; radioEnabled?: boolean; decoy?: Cell; interact?: string }>;
 export type LogEntry = Readonly<{ tick: number; kind: 'intel' | 'state' | 'player'; text: string; guardId?: string }>;
-export type Snapshot = GuardSnapshot & Readonly<{
+export type Snapshot = GuardSnapshot & Readonly<{ people?:ReturnType<import('../people/person-system.ts').PersonSystem['snapshot']>;
   civilians?: readonly CivilianSnapshot[]; civiliansEnabled?:boolean;
   guards: readonly (GuardSnapshot & { detection: DetectionSnapshot })[];
   fixtures: readonly FixtureState[]; interactions: readonly Interaction[]; illumination: readonly number[]; playerIllumination?:number; darkCells: ReadonlySet<Cell>; closedDoors: ReadonlySet<Cell>;

@@ -27,7 +27,7 @@ export function validateTimelineEdit(value:unknown,level:Level):asserts value is
   }
   for(const k of ['player','objective','exit'])if(e[k]!==undefined)cell(e[k]);
   if(e.guards!==undefined){
-    if(!Array.isArray(e.guards)||e.guards.length>4)fail('invalid guards');
+    if(!Array.isArray(e.guards)||e.guards.length>16)fail('invalid guards');
     const ids=new Set();
     for(const entry of e.guards as unknown[]){const g=obj(entry);keys(g,['id','cell','facing','patrol','patrolSettings']);
       if(!level.guards?.some(a=>a.id===g.id)||ids.has(g.id))fail('unknown or duplicate guard');ids.add(g.id);
@@ -38,7 +38,7 @@ export function validateTimelineEdit(value:unknown,level:Level):asserts value is
         for(const entry of g.patrolSettings as unknown[]){if(entry===null)continue;const s=obj(entry);keys(s,['behavior','facing','waitTicks']);
           if(s.behavior!=='face'&&s.behavior!=='look-around')fail('unknown stop behavior');
           if(s.behavior==='face'||s.facing!==undefined)facing(s.facing);
-          if(s.waitTicks!==undefined&&(!Number.isInteger(s.waitTicks)||Number(s.waitTicks)<1||Number(s.waitTicks)>136))fail('wait must be 1–136 ticks');
+          if(s.waitTicks!==undefined&&(!Number.isInteger(s.waitTicks)||Number(s.waitTicks)<1||Number(s.waitTicks)>600))fail('wait must be 1–600 ticks');
         }
       }
     }

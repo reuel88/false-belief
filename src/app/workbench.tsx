@@ -1,3 +1,5 @@
+import {serializeRecording} from '../replay/recording.ts';
+import {serializeScenario} from '../scenarios/scenario.ts';
 import { createEdgeTestLevel } from '../scenarios/edge-test-level.ts';
 import { editHistory, undoHistory, redoHistory } from '../editor/editor-model.ts';
 import type { DraftHistory } from '../editor/editor-model.ts';
@@ -81,6 +83,6 @@ export function Workbench() {
   {error&&<p role="alert" className="lab-error workspace-error">{error}</p>}
   {tab==='missions'?<MissionSelect progress={progress} onLaunch={launch} onSandbox={()=>sandbox()} storageWarning={storageWarning}/>:tab==='play'?<PlayScreen key={playKey} level={level} seed={scenario.seed} onStart={start} onInput={record} onTick={observe} mission={mission} summary={summary} onNextMission={nextMission&&progress.completed[missionId!]?()=>launch(nextMission):undefined} onMissions={()=>navigate('missions')} onReview={()=>{navigate('editor');}}/>:null}
   {tab==='edge-test'&&<><div className="editor-test-bar"><strong>Walls on tile edges</strong><span>Both sides of the partition are usable floor. Use E at the shared door; watch the guard open and close it. Take the data and return. Campaign maps and the editor also support edge walls.</span></div><PlayScreen level={edgeLevel}/></>}
-  <div hidden={tab!=='editor'}><TimelineEditor active={tab==='editor'} saved={saved} draft={draft} setDraft={setDraft} onUndo={()=>setHistory(undoHistory)} onRedo={()=>setHistory(redoHistory)} canUndo={history.past.length>0} canRedo={history.future.length>0} onPlay={s=>sandbox(s,true)} onExport={()=>download('false-belief-scenario.json',parseScenario(draft))} onImport={file=>{void importFile(file,'scenario');}} onImportRecording={file=>{void importFile(file,'recording');}} onExportRecording={r=>download('false-belief-take.json',r)}/></div>
+  <div hidden={tab!=='editor'}><TimelineEditor active={tab==='editor'} saved={saved} draft={draft} setDraft={setDraft} onUndo={()=>setHistory(undoHistory)} onRedo={()=>setHistory(redoHistory)} canUndo={history.past.length>0} canRedo={history.future.length>0} onPlay={s=>sandbox(s,true)} onExport={()=>download('false-belief-scenario.json',serializeScenario(draft))} onImport={file=>{void importFile(file,'scenario');}} onImportRecording={file=>{void importFile(file,'recording');}} onExportRecording={r=>download('false-belief-take.json',serializeRecording(r))}/></div>
   </>;
 }

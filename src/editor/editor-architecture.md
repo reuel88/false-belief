@@ -16,7 +16,7 @@ Object identities are stable IDs, independent of their tile. Catalog entries are
 - fixture-template.ts: copying a fixture with fresh identity, valid case destination and no external links.
 - prefab-library.ts: versioned group files, validation, persistence and translated placement. Internal switch/light links are remapped to fresh IDs; external links are cleared. Group placement publishes atomically.
 - fixture-inspector.tsx: names, cover, lighting and switch properties.
-- civilian-editor.tsx: civilian definition and routine inspector.
+- person-editor.tsx: shared person identity, appearance, routines, response presets, reporting, and room-lighting inspector.
 - editor.tsx: composition, palette, object selection and guard route inspector.
 - editor-canvas.tsx / edge-canvas-tools.tsx: projection, input and edge strokes. A stroke commits on pointer-up; cancellation discards it.
 - timeline-editor.tsx: takes, scrubbing and edit orchestration.

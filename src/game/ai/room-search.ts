@@ -4,7 +4,7 @@ import { DIRECTIONS } from '../world/grid.ts';
 import type { Belief } from './belief.ts';
 import { facingMatches } from './turning.ts';
 
-export type SearchArea = Readonly<{ name: string; cells: readonly Cell[]; entrances?: readonly Cell[]; viewpoints?: readonly Cell[]; }>;
+export type SearchArea = Readonly<{ lighting?: 'manual'|'occupied'|'always-on'; name: string; cells: readonly Cell[]; entrances?: readonly Cell[]; viewpoints?: readonly Cell[]; }>;
 
 /** Sequential area coverage; only actual empty visual observations mark tiles checked. */
 export class RoomSearch {

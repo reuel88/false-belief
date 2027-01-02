@@ -102,7 +102,7 @@ export function EditorCanvas({resizeCanvas=false,floorRectangle=false,terrainToo
           const x=p.x+(patrol?10:o.kind==='exit'?-10:0),y=p.y+(patrol?-10:o.kind==='exit'?10:0);
           const active=group.includes(key)||key===selectedKey||(patrol&&o.index===stopIndex);
           const fixture=o.kind==='fixture'?draft.fixtures.find(f=>f.id===o.id):undefined;
-          const setting=patrol?route.patrolSettings?.[o.index]:undefined;
+          const setting=patrol?route?.patrolSettings?.[o.index]:undefined;
           return <g key={key} data-object-key={key} role="button" tabIndex={moveMode?0:-1} aria-label={`Move ${o.label}`} aria-pressed={active} className={moveMode?'editor-handle':''} pointerEvents={moveMode?'all':'none'}
             onPointerDown={e=>begin(e,o)}
             onKeyDown={e=>{

@@ -13,7 +13,7 @@ const shortText = (value: unknown) => typeof value==='string' && value.trim().le
 
 export function validateEntities(s:Record<string,unknown>,grid:Grid):void {
   const cell=(v:unknown,label:string)=>requireValid(Number.isInteger(v)&&grid.isWalkable(Number(v)),`${label} must be on a floor tile.`);
-  requireValid(Array.isArray(s.guards) && s.guards.length>=1 && s.guards.length<=4,'Use 1–4 guards.');
+  requireValid(Array.isArray(s.guards) && s.guards.length>=0 && s.guards.length<=16,'Use at most 16 pursuing people.');
   const ids=new Set<string>(), spawns=new Set<number>();
   for(const entry of s.guards) {
     const g=object(entry);
@@ -29,7 +29,7 @@ export function validateEntities(s:Record<string,unknown>,grid:Grid):void {
         if(value===null)continue;
         const stop=object(value);
         requireValid(stop.behavior==='look-around' || stop.behavior==='face','Unknown patrol stop behavior.');
-        if(stop.waitTicks!==undefined)requireValid(Number.isInteger(stop.waitTicks) && Number(stop.waitTicks)>=1 && Number(stop.waitTicks)<=136,'Patrol waits must be 1–136 ticks (up to 30 seconds).');
+        if(stop.waitTicks!==undefined)requireValid(Number.isInteger(stop.waitTicks) && Number(stop.waitTicks)>=1 && Number(stop.waitTicks)<=600,'Routine waits must be 1–600 ticks.');
         if(stop.behavior==='face' || stop.facing!==undefined) {
           const direction=object(stop.facing);
           requireValid(typeof direction.x==='number' && typeof direction.y==='number' && Number.isFinite(direction.x) && Number.isFinite(direction.y) && Math.abs(Math.hypot(direction.x,direction.y)-1)<1e-8,'Patrol facing must be a unit vector.');
@@ -60,8 +60,11 @@ export function validateEntities(s:Record<string,unknown>,grid:Grid):void {
     const reachable=grid.distances(Number(s.spawn),furniture);
     requireValid(grid.walkable.every(c=>furniture.has(c)||reachable[c]>=0),'Furniture must leave the floor connected.');
   }
+  for(const g of s.guards as NonNullable<Level['guards']>)if(g.routine)validateCivilians([{id:g.id,name:g.name,spawn:g.spawn,facing:g.facing,role:'office-worker',routine:g.routine,reportPost:g.spawn,safeCell:g.spawn}],grid);
   validateCivilians(s.civilians,grid,new Set([Number(s.spawn),...(s.guards as NonNullable<Level['guards']>).map(g=>g.spawn)]));
   for(const c of (s.civilians??[]) as NonNullable<Level['civilians']>)if([c.spawn,c.safeCell,c.reportPost,...c.routine.map(r=>r.cell)].some(cell=>furniture.has(cell)))throw new Error('Civilian locations cannot overlap furniture.');
+  const people=[...(s.guards as NonNullable<Level['guards']>),...((s.civilians??[]) as NonNullable<Level['civilians']>)];
+  requireValid(people.length<=16&&new Set(people.map(p=>p.id)).size===people.length,'Use at most 16 people with unique IDs.');
   const controlled=new Set<string>();
   for(const f of s.fixtures)if(f.kind==='switch'){
     requireValid(Array.isArray(f.lightIds)&&new Set(f.lightIds).size===f.lightIds.length,'Switch links must be a unique list of lights.');

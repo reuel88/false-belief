@@ -1,6 +1,8 @@
+import {YellBehaviour} from '../people/behaviours/yell-behaviour.ts';
+import {PersonSystem} from '../people/person-system.ts';
+import {RoomLightingBehaviour} from '../people/behaviours/room-lighting-behaviour.ts';
 import {fixtureCells} from '../world/fixture-footprint.ts';
 import { createGuardController } from '../ai/guard-machine.ts';
-import { CivilianSystem } from '../civilians/civilian-system.ts';
 import type { CivilianEffect } from '../civilians/civilian-agent.ts';
 import { HEIGHTS } from '../world/elevation.ts';
 import { coverBlockers } from '../world/cover.ts';
@@ -31,8 +33,11 @@ const soundRange = (value: number | undefined, fallback: number, minimum = 1) =>
 export class Game {
   level: Level;
   private seed:number;
-  private readonly civilians: CivilianSystem;
-  private agents: readonly GuardAgent[];
+  private readonly people:PersonSystem;
+  private get civilians(){return this.people.routines;}
+  private get agents(){return this.people.responders;}
+  private set agents(value:readonly GuardAgent[]){this.people.responders=value;}
+  private emptyTelemetry:ReturnType<GuardAgent['snapshot']>;
   private readonly detection = new Map<string, VisualDetection>();
   private readonly environment: Environment;
   private readonly decoyDevices = new DecoyDevices();
@@ -52,6 +57,8 @@ export class Game {
   private pendingActions: {decoy?:Cell;interact?:string} = {};
   private status: GameStatus = 'playing';
   private disposed = false;
+  private yells=new Map<string,YellBehaviour>();
+  private roomLighting=new Map<string,RoomLightingBehaviour>();
   private player: Cell;
   private sneaking = false;
   private hasObjective = false;
@@ -63,32 +70,41 @@ export class Game {
   constructor(controller: GuardController | readonly GuardController[], level: Level, seed: number = AI.seed, freeMovement = false) {
     this.seed=seed;this.level = level; this.player = level.spawn; this.playerPosition=cellCenter(level.grid,level.spawn);
     this.environment = new Environment(level.grid, level.fixtures);
-    this.civilians = new CivilianSystem(level.grid,level.civilians,seed);
+    this.environment.configureRooms(level.searchAreas);
     const definitions = level.guards ?? [{ id: 'A', name: 'Guard A', spawn: level.guardSpawn, facing: level.guardFacing, patrol: level.patrol, patrolSettings: level.patrolSettings }];
+    this.level={...level,guards:definitions};
     const controllers = Array.isArray(controller) ? controller : [controller as GuardController];
-    if (!definitions.length || new Set(controllers).size !== controllers.length || controllers.length !== definitions.length || new Set(definitions.map(g => g.id)).size !== definitions.length) {
+    if (new Set(controllers).size !== controllers.length || controllers.length !== definitions.length || new Set(definitions.map(g => g.id)).size !== definitions.length) {
       new Set(controllers).forEach(c => c.dispose());
       throw new Error('Each uniquely identified guard requires its own controller.');
     }
     definitions.forEach(guard => this.detection.set(guard.id, new VisualDetection()));
-    this.agents = definitions.map((guard, i) => new GuardAgent(controllers[i], {
-      ...level, guardSpawn: guard.spawn, guardFacing: guard.facing, patrol: guard.patrol, patrolSettings: guard.patrolSettings,
-    }, seed + [...guard.id].reduce((hash, ch) => (hash * 31 + ch.charCodeAt(0)) >>> 0, 0) - 65, guard.id, guard.name, guard.trust, guard.reportReliability));
+    this.people=new PersonSystem({...level,guards:definitions},controllers,seed);
+    const telemetry=new GuardAgent(createGuardController(),{...level,guardSpawn:level.spawn,guardFacing:{x:1,y:0},patrol:[level.spawn]},seed,'','');
+    this.emptyTelemetry=telemetry.snapshot();telemetry.dispose();
     this.setFreeMovement(freeMovement);
   }
   applyTimelineEdit(edit:TimelineEdit):void {
     validateTimelineEdit(edit,this.level);
     if(edit.entities){
       const entities=edit.entities;
+      const oldKnowledge=new Map([
+        ...this.agents.map(a=>{const s=a.snapshot();return [a.id,{confirmed:s.intrusionConfirmed,cell:s.lastConfirmed}] as const;}),
+        ...this.civilians.snapshot().map(s=>[s.id,{confirmed:s.confirmed,cell:s.lastSeen}] as const)
+      ]);
       this.environment.reconcile(entities.fixtures);
       for(const a of this.agents)if(!entities.guards.some(g=>g.id===a.id)){a.dispose();this.detection.delete(a.id);this.radio.removeSource(a.id);}
       this.agents=entities.guards.map(g=>{
-        const existing=this.agents.find(a=>a.id===g.id);if(existing)return existing;
+        const existing=this.agents.find(a=>a.id===g.id);if(existing){existing.configureRoutine(g.routine,g.appearance,g.name);existing.editTimeline({id:g.id,patrol:[...g.patrol],patrolSettings:g.patrolSettings?[...g.patrolSettings]:undefined},this.level.objective,this.level.exit);return existing;}
         this.detection.set(g.id,new VisualDetection());
-        return new GuardAgent(createGuardController(),{...this.level,fixtures:entities.fixtures,guardSpawn:g.spawn,guardFacing:g.facing,patrol:g.patrol,patrolSettings:g.patrolSettings},this.seed+[...g.id].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0)-65,g.id,g.name,g.trust,g.reportReliability);
+        return new GuardAgent(createGuardController(),{...this.level,fixtures:entities.fixtures,personRoutine:g.routine,personAppearance:g.appearance,guardSpawn:g.spawn,guardFacing:g.facing,patrol:g.patrol,patrolSettings:g.patrolSettings},this.seed+[...g.id].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0)-65,g.id,g.name,g.trust,g.reportReliability);
       });
       this.civilians.reconcile(entities.civilians);
       this.level={...this.level,...entities};
+      for(const [id,knowledge] of oldKnowledge)if(knowledge.confirmed&&knowledge.cell!==null){
+        const responder=this.agents.find(a=>a.id===id);if(responder&&!responder.sensorState().intrusionConfirmed)responder.adoptKnowledge(knowledge.cell,this.tick);
+        const resident=this.civilians.agents.find(a=>a.definition.id===id);if(resident&&!resident.snapshot().confirmed)resident.receiveReport({id:`edit:${id}:${this.tick}`,sourceId:id,observedAt:this.tick,deliverAt:this.tick,reliability:1,kind:'sight',cells:[knowledge.cell]});
+      }
     }
     // Validate fixture relocation on a temporary copy before changing any live state.
     const check=new Environment(this.level.grid,this.environment.snapshot().map(f=>({...f,cell:f.position,...(f.kind==='case'?{movedCell:f.changed?f.cell:f.movedCell}:{})})));
@@ -108,6 +124,7 @@ export class Game {
       if(update||edit.entities||edit.fixtures?.length)civilian.edit(update??civilian.definition,!!update);
     }
     if(edit.civilians)this.level={...this.level,civilians:this.civilians.agents.map(c=>c.definition)};
+    this.people.updateDefinitions(this.level);
     this.status='playing';
     this.addLog('player','Timeline edit applied. Continuing this take from the edited moment.');
   }
@@ -123,7 +140,8 @@ export class Game {
       const guard = agent.snapshot(visible);
       return { ...guard, detection: this.detection.get(agent.id)!.snapshot() };
     });
-    return { ...guards[0], guards, civilians:this.civilians.snapshot(), civiliansEnabled:this.civilians.enabled, decoyRipples:this.decoyRipples.map(r=>({...r})), decoyDevices:this.decoyDevices.snapshot(), fixtures: this.environment.snapshot(), interactions: this.environment.interactions(this.player,this.playerPosition), illumination:this.environment.illumination(),playerIllumination:this.environment.illumination(this.sneaking?HEIGHTS.crouching:HEIGHTS.standing)[this.player], darkCells, closedDoors, longRangeRecognition:this.longRangeRecognition, radioPending: this.radio.pending, tick: this.tick, frame:this.frame,elapsedMs:this.elapsedMs,freeMovement:this.freeMovement,playerPosition:{...this.playerPosition}, status: this.status, player: this.player,
+    const civilians=this.civilians.snapshot();
+    return { ...(guards[0]??this.emptyTelemetry), people:this.people.snapshot([...guards,...civilians]), guards, civilians, civiliansEnabled:this.civilians.enabled, decoyRipples:this.decoyRipples.map(r=>({...r})), decoyDevices:this.decoyDevices.snapshot(), fixtures: this.environment.snapshot(), interactions: this.environment.interactions(this.player,this.playerPosition), illumination:this.environment.illumination(),playerIllumination:this.environment.illumination(this.sneaking?HEIGHTS.crouching:HEIGHTS.standing)[this.player], darkCells, closedDoors, longRangeRecognition:this.longRangeRecognition, radioPending: this.radio.pending, tick: this.tick, frame:this.frame,elapsedMs:this.elapsedMs,freeMovement:this.freeMovement,playerPosition:{...this.playerPosition}, status: this.status, player: this.player,
       sneaking: this.sneaking, hasObjective: this.hasObjective, decoys: this.decoys,
       throwTargets: this.level.grid.walkable.filter(cell => this.throwError(cell,closedDoors) === null),
       steps: this.steps.map(step => ({...step})), lastNoise: this.lastNoise ? {...this.lastNoise} : null,
@@ -151,6 +169,7 @@ export class Game {
     this.agents.forEach(agent=>agent.setFreeMovement(enabled));
   }
   private civilianEffect(id:string,e:CivilianEffect):void {
+    if(e.roomLighting){const message=this.environment.operateRoomLight(e.id,e.from,id,e.roomLighting.off,e.roomLighting.destination);if(message)this.addLog('intel',message);return;}
     const civilians=this.civilians.snapshot(),positions=[this.playerPosition,...this.agents.map(a=>a.sensorState().position),...civilians.map(c=>c.position)];
     const message=this.environment.guardAction(e.id,e.from,id,e.kind,new Set([...this.occupied(),...civilians.map(c=>c.cell)]),positions);
     if(message)this.addLog('intel',message.replace(`Guard ${id}`,this.civilians.agents.find(c=>c.definition.id===id)?.definition.name??id));
@@ -276,6 +295,9 @@ export class Game {
 
     // Every observation is sampled before any guard moves, preventing order-dependent sensing.
     const darkCells = this.environment.darkCells(), closedDoors = this.environment.closedDoors();
+    this.environment.observeOccupancy([...this.agents.map(a=>({id:a.id,cell:a.sensorState().guard})),...this.civilians.snapshot().map(c=>({id:c.id,cell:c.cell}))]);
+    const lightingEffects:(()=>void)[]=[];
+    for(const agent of this.agents)if(agent.sensorState().intrusionConfirmed)this.roomLighting.get(agent.id)?.cancel();
     const observations = this.agents.map(agent => {
       const guard = agent.sensorState();
       const raw = perceive(grid, guard.guard, guard.facing, this.player, sounds, agent.random, this.tick,
@@ -285,6 +307,19 @@ export class Game {
       return this.detection.get(agent.id)!.update(grid, guard.guard, observed, this.tick, input.gradualDetection ?? true, guard.intrusionConfirmed, this.environment.illumination(this.sneaking?HEIGHTS.crouching:HEIGHTS.standing)[this.player], this.darknessDetectionSpeed/100, this.detectionFillSpeed);
     });
     const witnesses=this.civilians.step(this.tick,this.player,this.playerPosition,this.sneaking,sounds,input.soundThroughWalls??false,this.agents.map(a=>{const g=a.sensorState();return {id:a.id,cell:g.guard,position:g.position};}),this.environment,(id,e)=>this.civilianEffect(id,e),{gradual:input.gradualDetection??true,longRange:this.longRangeRecognition,darknessSpeed:this.darknessDetectionSpeed/100,fillSpeed:this.detectionFillSpeed});
+    const contacts=[...this.agents.map(a=>({id:a.id,cell:a.sensorState().guard})),...this.civilians.snapshot().map(c=>({id:c.id,cell:c.cell}))];
+    this.agents.forEach((agent,i)=>{
+      if(agent.sensorState().intrusionConfirmed)return;
+      const config=this.level.guards?.find(g=>g.id===agent.id)?.yell;
+      let behaviour=this.yells.get(agent.id);if(!behaviour){behaviour=new YellBehaviour();this.yells.set(agent.id,behaviour);}
+      const warning=behaviour.propose(agent.id,agent.sensorState().guard,observations[i].seen,this.tick,this.tick,config);
+      if(!warning)return;
+      this.addLog('intel',`${agent.name} yelled an intruder warning.`);
+      for(const recipient of this.people.communication.sendWarning(grid,warning,contacts,input.soundThroughWalls??false,this.tick)){
+        const resident=this.civilians.agents.find(c=>c.definition.id===recipient.recipientId);
+        if(resident)resident.receiveReport(warning.report);else witnesses.push({guardId:recipient.recipientId,report:warning.report});
+      }
+    });
     const radioEnabled = input.radioEnabled ?? true;
     if(radioEnabled&&this.agents.length>1)for(const witness of witnesses)this.radio.relayWitness(witness.guardId,witness.report,this.tick);
     if (!radioEnabled) { this.radio.clear(); this.agents.forEach(agent => agent.clearRadio()); }
@@ -294,7 +329,13 @@ export class Game {
     this.agents.forEach((agent, i) => agent.step(observations[i], this.tick, {...delivery,reports:[...delivery.reports,...witnesses.filter(w=>w.guardId===agent.id).map(w=>w.report)]},
       (presence, confirmed) => radioEnabled && this.agents.length > 1
         ? this.radio.publish(agent.id, observations[i], this.tick, agent.reportReliability, presence, confirmed, agent.personality.policy.radioThreshold) || witnesses.some(w=>w.guardId===agent.id) : false,
-      {furniture:new Set(this.environment.snapshot().filter(f=>f.kind==='furniture').flatMap(f=>fixtureCells(f,this.level.grid.width,f.position))),doorAt: (cell,from) => this.environment.doorAt(cell,from),
+      {routineLighting:(cell,position,destination)=>{
+          let behaviour=this.roomLighting.get(agent.id);if(!behaviour){behaviour=new RoomLightingBehaviour();this.roomLighting.set(agent.id,behaviour);}
+          const task=behaviour.plan(grid,agent.id,cell,position,destination,this.environment);
+          if(!task)return;
+          if(task.operate)lightingEffects.push(()=>{const message=this.environment.operateRoomLight(task.id,cell,agent.id,task.off,destination);if(message)this.addLog('intel',message);});
+          return {source:'maintenance',kind:task.arrived?'hold':'move',target:task.target,activity:task.off?'Switching lights off before leaving':'Switching room lights on'};
+        },furniture:new Set(this.environment.snapshot().filter(f=>f.kind==='furniture').flatMap(f=>fixtureCells(f,this.level.grid.width,f.position))),doorAt: (cell,from) => this.environment.doorAt(cell,from),
         doorState: (cell,from,id) => this.environment.doorState(cell,from,id),
         doorOccupied: (cell,id) => this.environment.isDoorOccupied(cell,id,occupiedBefore,[this.playerPosition,...this.agents.map(a=>a.sensorState().position),...this.civilians.snapshot().map(c=>c.position)]),
         closeDoor: (id,from) => actions.push({id,from,guardId:agent.id,kind:'close-door'}),
@@ -304,6 +345,7 @@ export class Game {
         openDoor: (id,from) => actions.push({id,from,guardId:agent.id,kind:'open-door'})}, input.playerPrediction ?? false, input.deceptionEnabled ?? false, this.civilians.snapshot().some(c=>c.listenerId===agent.id)));
     // Commit shared changes only after every guard has sensed and acted this tick.
     if(!this.freeMovement)this.civilians.advance(RULES.tickMs/1000,this.environment,(id,e)=>this.civilianEffect(id,e));
+    for(const effect of lightingEffects)effect();
     const occupiedAfter = this.occupied();
     for (const action of actions.sort((a,b) => a.guardId.localeCompare(b.guardId))) {
       const message = this.environment.guardAction(action.id,action.from,action.guardId,action.kind,occupiedAfter,[this.playerPosition,...this.agents.map(a=>a.sensorState().position),...this.civilians.snapshot().map(c=>c.position)]);

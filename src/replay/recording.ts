@@ -1,8 +1,9 @@
+import {compilePeople,peopleFromLevel,validatePeople} from '../game/people/person-definition.ts';
 import { validateSpeeds } from '../game/config/speed-settings.ts';
 import { validateTimelineEdit } from '../game/simulation/timeline-edit.ts';
 import type { TimelineEdit } from '../game/simulation/timeline-edit.ts';
 import type { GameInput } from '../game/simulation/snapshot.ts';
-import { levelFromScenario, parseScenario } from '../scenarios/scenario.ts';
+import { levelFromScenario, parseScenario, serializeScenario } from '../scenarios/scenario.ts';
 import type { Scenario } from '../scenarios/scenario.ts';
 
 export const MAX_RECORDING_TICKS=1000;
@@ -11,6 +12,10 @@ export const recordingLimit=(recording:Recording)=>['1.3','1.4'].includes(record
 export function parseRecording(value: unknown): Recording {
   if(!value || typeof value!=='object')throw new Error('Invalid recording.');
   const r=structuredClone(value) as Recording;
+  for(const edit of Array.isArray(r.edits)?r.edits:[]){
+    const entities=edit.patch?.entities as (NonNullable<TimelineEdit['entities']>&{people?:unknown})|undefined;
+    if(entities?.people!==undefined){validatePeople(entities.people);edit.patch.entities={fixtures:entities.fixtures,...compilePeople(entities.people)};}
+  }
   const legacySpeedUnits = r.engineVersion === '1.2';
   if (legacySpeedUnits) r.engineVersion = '1.3';
   if(![1,2].includes(r.schemaVersion) || !['0.9','1.0','1.1','1.3','1.4'].includes(r.engineVersion))throw new Error('This recording needs a compatible simulation version (0.9, 1.0, 1.1, 1.2, 1.3 or 1.4).');
@@ -57,4 +62,9 @@ export function parseRecording(value: unknown): Recording {
     return {...input,speeds};
   });
   return structuredClone({...r,scenario});
+}
+
+export function serializeRecording(recording:Recording){
+ const checked=parseRecording(recording);
+ return {...checked,schemaVersion:2,scenario:serializeScenario(checked.scenario),edits:checked.edits?.map(edit=>edit.patch.entities?{...edit,patch:{...edit.patch,entities:{fixtures:edit.patch.entities.fixtures,people:peopleFromLevel(edit.patch.entities)}}}:edit)};
 }

@@ -14,7 +14,7 @@ export function GuardMarker({ state, selected, grid, isometric = false }: { isom
   const reactionLabel = state.reaction?.kind === 'environment' ? 'Guard discovered an environmental clue' : state.reaction?.kind === 'glimpse' ? 'Guard glimpsed movement' : state.reaction?.kind === 'sound' ? 'Guard heard a sound' : state.reaction?.kind === 'sight' ? 'Guard spotted you' : 'Guard discovered the theft';
   return <g aria-label={state.name}>
     {selected && <circle cx={guard.x} cy={guard.y} r="17" fill="none" stroke="#ffe0a0" strokeWidth="1" />}
-        {isometric ? <PixelCharacter position={feet} facing={projectDirection(state.facing)} colour={state.intrusionConfirmed ? "#d96861" : "#cc965a"} guard step={Math.floor((state.position.x+state.position.y)*8)} /> : <g transform={`translate(${guard.x} ${guard.y}) rotate(${rotation})`}>
+        {isometric ? <PixelCharacter position={feet} facing={projectDirection(state.facing)} colour={state.intrusionConfirmed ? "#d96861" : (state.appearance==='resident'?'#d7a1e8':state.appearance==='worker'?'#79bce7':'#cc965a')} guard={!state.appearance||state.appearance==='uniform'} step={Math.floor((state.position.x+state.position.y)*8)} /> : <g transform={`translate(${guard.x} ${guard.y}) rotate(${rotation})`}>
           <circle r="15" fill="#ed7977" fillOpacity=".12" /><path d="M 12 0 L -9 -10 L -9 10 Z" fill="#ed7977" stroke="#ffd0cc" strokeWidth="1.3" />
         </g>}
     {state.mode==='suspicious'&&<g role="img" aria-label="Suspicious guard"><circle cx={guard.x} cy={guard.y} r="19" fill="none" stroke="#f9d48c" strokeWidth="2" strokeDasharray="3 3"/><text x={guard.x} y={guard.y+32} textAnchor="middle" fill="#f9d48c" stroke="#111719" strokeWidth="3" paintOrder="stroke" fontSize="10">Suspicious</text></g>}

@@ -16,7 +16,8 @@ export function framePatch(before:Scenario,after:Scenario):TimelineEdit {
   const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
   if(!same(before.boundaries,after.boundaries)||!same(before.rows,after.rows)||before.seed!==after.seed)throw new Error('Edit terrain in the base layout.');
   const patch:TimelineEdit={};
-  const lifecycle=!same(before.guards.map(g=>g.id),after.guards.map(g=>g.id))||!same((before.civilians??[]).map(c=>c.id),(after.civilians??[]).map(c=>c.id))||!same(before.fixtures,after.fixtures);
+  const metadata=(g:Scenario['guards'][number])=>{const {spawn:_s,facing:_f,patrol:_p,patrolSettings:_ps,...rest}=g;return rest;};
+  const lifecycle=!same(before.guards.map(metadata),after.guards.map(metadata))||!same((before.civilians??[]).map(c=>c.id),(after.civilians??[]).map(c=>c.id))||!same(before.fixtures,after.fixtures);
   if(lifecycle)patch.entities={fixtures:after.fixtures,guards:after.guards,civilians:after.civilians??[]};
   const civilians=(after.civilians??[]).filter(c=>!same(c,before.civilians?.find(old=>old.id===c.id)));if(civilians.length)patch.civilians=civilians;
   if(before.spawn!==after.spawn)patch.player=after.spawn;

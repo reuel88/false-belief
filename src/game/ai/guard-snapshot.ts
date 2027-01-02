@@ -18,6 +18,7 @@ import type { RoomSearch } from './room-search.ts';
 export type RadioActivity = Readonly<{ kind: 'sending' | 'receiving' | 'both'; tick: number; }>;
 
 export type GuardSnapshot = Readonly<{
+  appearance?:'uniform'|'worker'|'resident';
   investigationTrail?: InvestigationTrail;
   deception: DeceptionSnapshot;
   prediction: PredictionSnapshot;
@@ -40,6 +41,7 @@ export function buildGuardSnapshot(input: { visible?: ReadonlySet<Cell>; memory:
   const { memory, motion, roomSearch, deception, playerPrediction, trail, personality, activity, looking, environmentActivity, tick, visualContact, id, name, level, mode } = input;
   const path = level.grid.path(motion.guard, motion.target);
   return {
+    appearance:level.personAppearance,
     deception: deception.snapshot(tick),
     investigationTrail: trail ? { ...trail, cells: [...trail.cells] } : undefined,
     prediction: playerPrediction.snapshot(tick),

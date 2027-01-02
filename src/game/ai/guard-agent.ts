@@ -59,7 +59,7 @@ export class GuardAgent {
   private looking = false;
   private readonly planner = new BehaviourPlanner();
   readonly id: string;
-  readonly name: string;
+  name: string;
   constructor(controller: GuardController, level: Level, seed: number, id: string, name: string, trust: Readonly<Record<string, number>> = {}, reliability: number = AI.radioReliability, personality: PersonalityId = 'balanced') {
     this.personality = PERSONALITIES[personality];
     this.memory = new GuardMemory(level.grid, this.personality);
@@ -87,6 +87,13 @@ export class GuardAgent {
     if (edit.patrol) { this.patrol.index = Math.min(this.patrol.index, edit.patrol.length - 1); if (this.controller.mode === 'patrol') this.motion.target = edit.patrol[this.patrol.index]; }
     if (edit.cell !== undefined || edit.facing || edit.patrol || fixtures) { this.cancelTransientWork(); this.memory.invalidateSpatial(); this.roomSearch.reset(this.motion.guard); if (fixtures) this.maintenance.reset(); this.motion.target = this.controller.mode === 'patrol' ? (this.level.patrol[this.patrol.index] ?? this.motion.guard) : this.motion.guard; this.activity = 'Timeline edit applied'; }
   }
+  adoptKnowledge(cell:Cell,tick:number){
+    this.memory.suspicion={...this.memory.suspicion,presence:1,intrusionConfirmed:true};
+    this.memory.lastConfirmed=cell;this.memory.lastEvidence=tick;this.memory.belief=sight(this.level.grid,cell);
+    this.motion.target=cell;
+    this.controller.evaluate({seesPlayer:false,intrusionConfirmed:true,reported:true,heardNoise:false,reachedTarget:false,evidenceExpired:false});
+  }
+  configureRoutine(routine:Level['personRoutine'],appearance:Level['personAppearance'],name=this.name){this.name=name;this.level={...this.level,personRoutine:routine,personAppearance:appearance};}
   configureBehaviours(features: Partial<GuardFeatures>): void {
     this.features = { ...this.features, ...features };
     if (!this.features.maintenance) {
@@ -277,7 +284,7 @@ export class GuardAgent {
     if (this.memory.suspicion.intrusionConfirmed) { this.doors.closeTask = null; this.doors.crossingDoor = null; }
     if (this.doors.closeTask && !environment?.doorState?.(this.doors.closeTask.cell, undefined, this.doors.closeTask.id)?.open) this.doors.closeTask = null;
     const canMaintain = this.investigation.glimpseTarget === null && !this.doors.closeTask && environment && observation.seen === null && !observation.heard && !observation.acquiring && !glimpse && !radioHolding;
-    const maintenanceIntent = this.maintenance.plan(grid, this.motion.guard, this.personality.policy, environment, !!canMaintain && this.features.maintenance);
+    const maintenanceIntent = (previousMode==='patrol'&&!listening&&canMaintain&&!this.memory.suspicion.intrusionConfirmed ? environment?.routineLighting?.(this.motion.guard,this.motion.position,this.level.patrol[this.patrol.index]??this.motion.target):undefined) ?? this.maintenance.plan(grid, this.motion.guard, this.personality.policy, environment, !!canMaintain && this.features.maintenance);
     if (maintenanceIntent) { this.investigation.cancel(); this.lookAround.cancel(); this.roomSearch.interrupt(); this.motion.target = maintenanceIntent.target; inspection = maintenanceIntent.kind === 'move' ? undefined : { target: maintenanceIntent.target, hold: true, facing: maintenanceIntent.facing }; this.environmentActivity = maintenanceIntent.activity; }
 
     if (observation.acquiring && observation.seen === null) inspection = { target: this.motion.guard, hold: true };

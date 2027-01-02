@@ -8,7 +8,9 @@ export class PatrolBehaviour {
   stop(level: Level, guard: Cell, facing: Vector, look: LookAround, id: string, pauseTicks: number): void {
     if (guard !== level.patrol[this.index]) return;
     const stop = level.patrolSettings?.[this.index];
-    look.start(stop?.behavior === 'face' ? 'Watching chosen patrol direction' : 'Looking around at patrol stop', stop?.behavior === 'face' ? stop.facing! : facing, stop?.waitTicks ?? pauseTicks + guardTiming.stagger(id), stop?.behavior === 'face');
+    const activity=level.personRoutine?.[this.index]?.activity;
+    const label=activity&&({work:'Working at desk','watch-tv':'Watching TV',drink:'Getting a drink',snack:'Making a snack',clean:'Cleaning',wait:'Taking a break'})[activity];
+    look.start(stop?.behavior === 'face' ? label??'Watching chosen patrol direction' : 'Looking around at patrol stop', stop?.behavior === 'face' ? stop.facing! : facing, stop?.waitTicks ?? pauseTicks + guardTiming.stagger(id), stop?.behavior === 'face');
   }
   target(level: Level, guard: Cell): Cell {
     if (guard === level.patrol[this.index]) this.index = (this.index + 1) % Math.max(1, level.patrol.length);
