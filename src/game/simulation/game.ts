@@ -15,7 +15,7 @@ import { GuardAgent } from '../ai/guard-agent.ts';
 import type { GuardController } from '../ai/guard.ts';
 import { AI } from '../config/ai-config.ts';
 import type { Level } from '../world/level.ts';
-import { MOVEMENT, cellCenter, positionCell, moveBody, distance, occupiedCells, lineClearPoints, visibleFromPoint } from '../world/movement.ts';
+import { MOVEMENT, seesPoint, cellCenter, positionCell, moveBody, distance, occupiedCells, lineClearPoints, visibleFromPoint } from '../world/movement.ts';
 import type { Vector } from '../world/grid.ts';
 import type { Cell } from '../world/grid.ts';
 import { RULES } from '../config/game-config.ts';
@@ -196,11 +196,20 @@ export class Game {
       }
       if(this.status==='playing'){
         const dark = this.environment.darkCells(), blocked = this.environment.closedDoors();
+        const cover=coverBlockers(blocked,this.environment.snapshot(),this.sneaking);
+        const brightness=this.environment.illumination(this.sneaking?HEIGHTS.crouching:HEIGHTS.standing)[this.player];
         for (const agent of this.agents) {
           const guard = agent.sensorState();
-          if (!guard.intrusionConfirmed) continue;
+          if(!guard.intrusionConfirmed&&(brightness<RULES.recognitionBrightness||!(
+            seesPoint(this.level.grid,guard.position,guard.facing,this.playerPosition,RULES.visionRange,cover)||
+            this.longRangeRecognition&&seesPoint(this.level.grid,guard.position,guard.facing,this.playerPosition,RULES.recognitionRange,cover,RULES.recognitionAngle))))continue;
           const observation = perceive(this.level.grid,guard.guard,guard.facing,this.player,[],agent.random,this.tick,
-            undefined,dark,coverBlockers(blocked,this.environment.snapshot(),this.sneaking),false,{guard:guard.position,player:this.playerPosition},{enabled:this.longRangeRecognition,brightness:this.environment.illumination(this.sneaking?HEIGHTS.crouching:HEIGHTS.standing)[this.player]});
+            undefined,dark,cover,false,{guard:guard.position,player:this.playerPosition},{enabled:this.longRangeRecognition,brightness});
+          if(!guard.intrusionConfirmed&&observation.instantRecognition){
+            agent.step(observation,this.tick,undefined,(presence,confirmed)=>(input.radioEnabled??true)&&this.agents.length>1
+              ?this.radio.publish(agent.id,observation,this.tick,agent.reportReliability,presence,confirmed,agent.personality.policy.radioThreshold):false,
+              undefined,input.playerPrediction??false,input.deceptionEnabled??false);
+          }
           agent.trackConfirmedSight(observation);
         }
         for(const agent of this.agents)agent.advanceMotion(MOVEMENT.frameMs/1000,this.environment.closedDoors(),(cell,from,id)=>this.environment.doorState(cell,from,id));

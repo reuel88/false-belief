@@ -46,3 +46,34 @@ export function moveBoundary(draft:Scenario,id:string,x:number,y:number):Scenari
   delete next.searchAreas;
   return next;
 }
+
+export function removeBoundaries(draft:Scenario,ids:readonly string[]):Scenario {
+  const selected=new Set(ids);
+  return {...draft,boundaries:draft.boundaries?.filter(e=>!selected.has(e.id)),fixtures:draft.fixtures.filter(f=>!(f.kind==='door'&&f.edgeId&&selected.has(f.edgeId))),searchAreas:undefined};
+}
+/** Translate the selection as one transaction; selected edges may occupy each other's old locations. */
+export function moveBoundaries(draft:Scenario,ids:readonly string[],dx:number,dy:number):Scenario {
+  if(!Number.isInteger(dx)||!Number.isInteger(dy))throw new Error('Move by whole tiles.');
+  const selected=new Set(ids),edges=draft.boundaries?.filter(e=>selected.has(e.id))??[];
+  if(edges.length!==selected.size)throw new Error('Select the walls and doors again.');
+  if(!edges.length||dx===0&&dy===0)return draft;
+  const width=draft.rows[0].length,height=draft.rows.length;
+  const moved=edges.map(e=>({...e,x:e.x+dx,y:e.y+dy}));
+  for(const e of moved){
+    if(e.x<0||e.y<0||e.x>(e.axis==='x'?width:width-1)||e.y>(e.axis==='y'?height:height-1))throw new Error('Keep every selected wall and door inside the map.');
+    if(draft.boundaries?.some(o=>!selected.has(o.id)&&o.axis===e.axis&&o.x===e.x&&o.y===e.y))throw new Error('That edge already contains a wall or door.');
+  }
+  const doors=draft.fixtures.filter(f=>f.kind==='door'&&f.edgeId&&selected.has(f.edgeId));
+  if(doors.length!==edges.filter(e=>e.kind==='door').length)throw new Error('Door fixture is missing.');
+  const doorIds=new Set(doors.map(f=>f.id)),occupied=new Set(draft.fixtures.filter(f=>!doorIds.has(f.id)).map(f=>f.cell));
+  const candidates=doors.map(f=>{
+    const e=moved.find(e=>f.kind==='door'&&e.id===f.edgeId)!;
+    const points=[{x:f.cell%width+dx,y:Math.floor(f.cell/width)+dy},...(e.axis==='x'?[{x:e.x-1,y:e.y},{x:e.x,y:e.y}]:[{x:e.x,y:e.y-1},{x:e.x,y:e.y}])];
+    return [...new Set(points.filter(p=>p.x>=0&&p.x<width&&p.y>=0&&p.y<height&&draft.rows[p.y][p.x]==='.').map(p=>p.y*width+p.x))].filter(c=>!occupied.has(c));
+  });
+  const owners=new Map<number,number>();
+  const assign=(door:number,visited:Set<number>):boolean=>{for(const cell of candidates[door]){if(visited.has(cell))continue;visited.add(cell);const previous=owners.get(cell);if(previous===undefined||assign(previous,visited)){owners.set(cell,door);return true;}}return false;};
+  for(let i=0;i<doors.length;i++)if(!assign(i,new Set()))throw new Error('Each door needs an adjacent unoccupied floor tile.');
+  const destinations=new Map([...owners].map(([cell,i])=>[doors[i].id,cell]));
+  return {...draft,boundaries:draft.boundaries?.map(e=>moved.find(m=>m.id===e.id)??e),fixtures:draft.fixtures.map(f=>destinations.has(f.id)?{...f,cell:destinations.get(f.id)!}:f),searchAreas:undefined};
+}

@@ -52,3 +52,17 @@ test('exposed players instantly identify in the normal cone without enabling the
     assert.equal(new VisualDetection().update(grid,at(2,4),shadow,1,true,false,.199).seen,null);
   }
 });
+
+test('free-moving exposed player is identified between AI ticks in the narrow cone',()=>{
+ const level={grid,spawn:at(10,4),exit:at(14,7),objective:at(14,1),guardSpawn:at(2,4),guardFacing:{x:1,y:0},patrol:[at(2,4)],fixtures:[{id:'lamp',name:'Lamp',kind:'light' as const,cell:at(10,4),radius:2}]};
+ const game=new Game(createGuardController(),level,42,true);
+ try{
+  assert.equal(game.snapshot().intrusionConfirmed,false);
+  const state=game.step({freeMovement:true,longRangeRecognition:true});
+  assert.equal(state.tick,0);assert.equal(state.intrusionConfirmed,true);assert.equal(state.mode,'chase');
+  const recording=parseRecording({schemaVersion:1,engineVersion:'1.3',initialFreeMovement:true,scenario:scenarioFromLevel(level),inputs:[{freeMovement:true,longRangeRecognition:true}]});
+  assert.deepEqual(replayAt(recording,1),state);
+ }finally{game.dispose();}
+ const off=new Game(createGuardController(),level,42,true);
+ try{assert.equal(off.step({freeMovement:true,longRangeRecognition:false}).intrusionConfirmed,false);}finally{off.dispose();}
+});
