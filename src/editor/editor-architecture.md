@@ -213,3 +213,17 @@ safe/report destinations rotate with the room. Destinations outside its floor
 remain fixed. Neighbouring rooms stay in place and keep their shared walls;
 conflicting door arrangements are rejected. This is an edit of the base layout,
 not a replay-time topology edit.
+
+### Shared room selection and names
+
+Editor owns the selected room cell. Canvas selection, room presets, lighting and
+rotation all read and update this selection. The canvas resolves the cell against
+current boundary-aware room geometry; completing a room move updates the selected
+cell to its destination. Choosing an object clears room selection and choosing a
+room closes stale object context. Mode changes and new blank drafts clear it.
+
+RoomDetails displays the selected room's dimensions and a rename action.
+`room-details-commands.ts` creates/reconciles complete search-area metadata when
+needed, preserves lighting policies, and checks trimmed, case-insensitive unique
+names. Renaming is one history entry and uses the existing saved room metadata;
+there is no parallel naming store or save-format change.

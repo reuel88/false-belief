@@ -5,9 +5,10 @@ import {buildingRooms,drawRoom,resizeRoom,moveRoom,deleteRoom,roomBounds} from '
 
 type Point={x:number;y:number};
 type Drag={pointer:number;start:Point;cells:number[];edge?:FloorEdge;kind:'new'|'move'|'edge'|'corner';corner?:string};
-export function RoomCanvasTools({active,selectOnly=false,draft,onChange,onError,onInfo}:{onInfo?:(info:string)=>void;active:boolean;selectOnly?:boolean;draft:Scenario;onChange:(s:Scenario)=>void;onError:(s:string)=>void}) {
+export function RoomCanvasTools({active,selectOnly=false,draft,onChange,onError,onInfo,selectedCell,onSelectRoom}:{selectedCell?:number;onSelectRoom:(cell:number|undefined)=>void;onInfo?:(info:string)=>void;active:boolean;selectOnly?:boolean;draft:Scenario;onChange:(s:Scenario)=>void;onError:(s:string)=>void}) {
   const root=useRef<SVGGElement>(null),drag=useRef<Drag|null>(null);
-  const [selected,setSelected]=useState<number>(),[preview,setPreview]=useState<number[]>();
+  const selected=selectedCell,setSelected=onSelectRoom;
+  const [preview,setPreview]=useState<number[]>();
   const width=draft.rows[0].length,height=draft.rows.length,shapes=buildingRooms(draft);
   const current=preview??shapes.find(c=>selected!==undefined&&c.includes(selected));
   function point(e:PointerEvent<SVGElement>):Point {
