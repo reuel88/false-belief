@@ -1,3 +1,4 @@
+import { CarPiece } from './car-piece.tsx';
 import { CivilianVision } from './civilian-vision.tsx';
 import { CivilianMarker } from './civilian-marker.tsx';
 import { InvestigationTrails } from './investigation-trails.tsx';
@@ -45,8 +46,9 @@ export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, hea
       <BoardGround level={level} state={state} aiming={aiming} heatmap={heatmap} showVision={showVision} overlays={overlays} onThrow={onThrow} isometric={isometric} lightingId={lightingId} interaction={interaction}/>
       {children}
       </g>
-      {isometric && <MemoIsometricPieces level={level} state={state} playerFacing={playerFacing} interactionId={interaction?.id}/>}
-      {overlays.investigationGhosts && <InvestigationTrails grid={grid} guards={state.guards} project={p=>isometric?projectIsometric({x:p.x*tile,y:p.y*tile},grid.height):{x:p.x*tile,y:p.y*tile}}/>}
+      {isometric&&overlays.investigationGhosts&&<InvestigationTrails grid={grid} guards={state.guards} project={p=>projectIsometric({x:p.x*tile,y:p.y*tile},grid.height)} layer="footsteps"/>}
+      {isometric && <MemoIsometricPieces investigationGhosts={overlays.investigationGhosts} level={level} state={state} playerFacing={playerFacing} interactionId={interaction?.id}/>}
+      {!isometric&&overlays.investigationGhosts && <InvestigationTrails grid={grid} guards={state.guards} project={p=>isometric?projectIsometric({x:p.x*tile,y:p.y*tile},grid.height):{x:p.x*tile,y:p.y*tile}}/>}
       </g>
     </svg>
     {!aiming&&state.status==='playing'&&onInteract&&state.interactions.length>0&&<InteractionPrompt svg={camera} point={promptPoint} choices={[...state.interactions].sort((a,b)=>a.id.localeCompare(b.id))} selected={interactionId} onInteract={onInteract} onHighlight={setHoverInteraction}/>}
@@ -68,7 +70,7 @@ const BoardGround = memo(function BoardGround({level,state,aiming,heatmap,showVi
   const center = centerFor(grid), coord = coordFor(grid);
   const exposure = playerLight(state.playerIllumination??state.illumination[state.player]);
   const player = {x:state.playerPosition.x*tile,y:state.playerPosition.y*tile};
-  const standingBlockers=coverBlockers(state.closedDoors,state.fixtures,false),crouchingBlockers=coverBlockers(state.closedDoors,state.fixtures,true);
+  const standingBlockers=coverBlockers(state.closedDoors,state.fixtures,false,grid.width),crouchingBlockers=coverBlockers(state.closedDoors,state.fixtures,true,grid.width);
   const coverHidden=state.sneaking&&state.guards.some(g=>seesPoint(grid,g.position,g.facing,state.playerPosition,RULES.visionRange,standingBlockers))&&!state.guards.some(g=>seesPoint(grid,g.position,g.facing,state.playerPosition,RULES.recognitionRange,crouchingBlockers));
   const fixture = interaction && state.fixtures.find(item=>item.id===interaction.id);
   const fixtureWorld = fixture ? worldFixturePoint(grid,fixture) : null;
@@ -101,11 +103,11 @@ const BoardGround = memo(function BoardGround({level,state,aiming,heatmap,showVi
       })}
       {showVision && <CivilianVision grid={grid} civilians={state.civilians??[]} blocked={standingBlockers} crouchingBlocked={crouchingBlockers} longRange={state.longRangeRecognition}/>}
       {showVision && state.longRangeRecognition && <g pointerEvents="none" aria-label="Long-range light recognition cones">
-        {state.guards.map(agent=><polygon key={agent.id} points={visionShape(grid,agent.position,agent.facing,RULES.recognitionRange,coverBlockers(state.closedDoors,state.fixtures,false),RULES.recognitionAngle)} fill="#ed7977" fillOpacity=".05" stroke="#ed7977" strokeOpacity=".4" strokeDasharray="3 4" strokeWidth=".8"><title>Long-range recognition: instant identification at 20% illumination or brighter</title></polygon>)}
+        {state.guards.map(agent=><polygon key={agent.id} points={visionShape(grid,agent.position,agent.facing,RULES.recognitionRange,coverBlockers(state.closedDoors,state.fixtures,false,grid.width),RULES.recognitionAngle)} fill="#ed7977" fillOpacity=".05" stroke="#ed7977" strokeOpacity=".4" strokeDasharray="3 4" strokeWidth=".8"><title>Long-range recognition: instant identification at 20% illumination or brighter</title></polygon>)}
       </g>}
       {showVision && (state.freeMovement||state.fixtures.some(f=>f.kind==='furniture')) && state.guards.map(agent=>{
-        const shape=visionShape(grid,agent.position,agent.facing,RULES.visionRange,coverBlockers(state.closedDoors,state.fixtures,false));
-        const crouchShape=visionShape(grid,agent.position,agent.facing,RULES.visionRange,coverBlockers(state.closedDoors,state.fixtures,true));
+        const shape=visionShape(grid,agent.position,agent.facing,RULES.visionRange,coverBlockers(state.closedDoors,state.fixtures,false,grid.width));
+        const crouchShape=visionShape(grid,agent.position,agent.facing,RULES.visionRange,coverBlockers(state.closedDoors,state.fixtures,true,grid.width));
         return <g key={agent.id} pointerEvents="none">
           <defs>
             <mask id={`${lightingId}-cover-${agent.id}`} maskUnits="userSpaceOnUse" x="0" y="0" width={grid.width*tile} height={grid.height*tile}><polygon points={shape} fill="white"/><polygon points={crouchShape} fill="black"/></mask>
@@ -138,7 +140,7 @@ const BoardGround = memo(function BoardGround({level,state,aiming,heatmap,showVi
         const world=worldFixturePoint(grid,f), p={x:world.x*tile,y:world.y*tile}, origin=center(f.cell);
         return <g key={f.id} role="img" aria-label={`${f.name}: ${f.kind === 'door' ? (f.changed ? 'open' : 'closed') : (f.kind === 'light'||f.kind==='switch') ? (f.changed ? 'off' : 'on') : (f.changed ? 'moved' : 'in place')}`}>
           <title>{`${f.name} · ${f.kind === 'door' ? (f.changed ? 'Open doorway' : 'Closed: blocks sight and movement') : f.changed ? 'Changed: guards can discover this clue' : 'Undisturbed'} · Stand nearby and press E`}</title>
-          {f.kind==='furniture'?<g><rect x={p.x-15} y={p.y-15} width="30" height="30" fill={f.cover==='tall'?'#655449':'#ad9272'} stroke="#d4b791"/><text x={p.x} y={p.y+4} textAnchor="middle" fontSize="10">{f.cover==='tall'?'Tall':f.cover==='low'?'Low':'Chair'}</text></g>:f.kind === 'switch' ? <>
+          {f.kind==='furniture'&&f.style==='car'?<g transform={`translate(${p.x} ${p.y})`}><CarPiece rotation={f.rotation}/></g>:f.kind==='furniture'?<g><rect x={p.x-15} y={p.y-15} width="30" height="30" fill={f.cover==='tall'?'#655449':'#ad9272'} stroke="#d4b791"/><text x={p.x} y={p.y+4} textAnchor="middle" fontSize="10">{f.cover==='tall'?'Tall':f.cover==='low'?'Low':'Chair'}</text></g>:f.kind === 'switch' ? <>
             <rect x={p.x-7} y={p.y-10} width="14" height="20" rx="2" fill="#25343a" stroke="#dce7e3" strokeWidth="1.5" />
             <rect x={p.x-3} y={p.y+(f.changed?1:-7)} width="6" height="6" rx="1" fill={f.changed?'#819398':'#f9d48c'} />
           </> : f.kind === 'door' ? <>

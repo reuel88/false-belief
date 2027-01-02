@@ -1,3 +1,4 @@
+import { fixtureCells } from './fixture-footprint.ts';
 import { HEIGHTS, furnitureOccludes } from './elevation.ts';
 import { distanceToEdge, edgeMidpoint } from './edge-geometry.ts';
 import { cellCenter, lineClearPoints, MOVEMENT } from './movement.ts';
@@ -6,7 +7,7 @@ import type { Cell, Grid, Vector } from './grid.ts';
 
 export type Fixture = Readonly<{
   id: string; name: string; cell: Cell;
-} & ({ kind: 'light'; radius: number; mounting?: 'ceiling' | 'lamp' } | { kind: 'case'; movedCell: Cell } | { kind: 'door'; edgeId?: string } | { kind:'furniture'; cover:'none'|'low'|'tall'; style:'chair'|'counter'|'desk'|'cabinet' } | { kind: 'switch'; lightIds: readonly string[] })>;
+} & ({ kind: 'light'; radius: number; mounting?: 'ceiling' | 'lamp' } | { kind: 'case'; movedCell: Cell } | { kind: 'door'; edgeId?: string } | { kind:'furniture'; cover:'none'|'low'|'tall'; rotation?:0|90|180|270; style:'chair'|'counter'|'desk'|'cabinet'|'car' } | { kind: 'switch'; lightIds: readonly string[] })>;
 export type FixtureState = Fixture & Readonly<{ changed: boolean; revision: number; position: Cell; changedBy: string | null }>;
 export type EnvironmentalClue = Readonly<{ id: string; cell: Cell; kind: 'disabled-light' | 'moved-object' | 'opened-door' | 'spent-decoy'; name: string; fixtureId: string; occurrences?: number; soundId?: string }>;
 export type GuardEnvironmentActions = Readonly<{
@@ -53,7 +54,7 @@ export function fixturePoint(grid:Grid,fixture:FixtureState):Vector {
 /** Shared tile coverage for lamp rendering and darkness rules. */
 export function lightCoverage(grid: Grid, light: Extract<Fixture, {kind: 'light'}>, blocked: ReadonlySet<Cell>, fixtures:readonly FixtureState[]=[], targetHeight:number=HEIGHTS.floor): Cell[] {
   const origin = grid.point(light.cell);
-  const sight=new Set(blocked);for(const f of fixtures)if(f.kind==='furniture')sight.delete(f.position);
+  const sight=new Set(blocked);for(const f of fixtures)if(f.kind==='furniture')for(const cell of fixtureCells(f,grid.width,f.position))sight.delete(cell);
   return grid.walkable.filter(cell => {
     const p = grid.point(cell);
     return Math.hypot(p.x-origin.x,p.y-origin.y) <= light.radius && grid.lineClear(light.cell,cell,sight)&&!furnitureOccludes(grid,cellCenter(grid,light.cell),cellCenter(grid,cell),light.mounting==='ceiling'?HEIGHTS.ceiling:HEIGHTS.lamp,targetHeight,fixtures);
@@ -137,7 +138,7 @@ export class Environment {
     this.fixtures = this.fixtures.map(f => f.id === id ? {...f,changed,changedBy:'player',revision:f.revision+1,position:f.kind === 'case' && changed ? f.movedCell : f.cell} : f);
     return `${fixture.name}: ${fixture.kind === 'door' ? (changed ? 'door opened' : 'door closed') : fixture.kind === 'light' ? (changed ? 'light switched off' : 'light restored') : (changed ? 'case moved' : 'case put back')}.`;
   }
-  closedDoors(): ReadonlySet<Cell> { return new Set(this.fixtures.filter(f => (f.kind === 'door' && !f.changed)||f.kind==='furniture').map(f => f.kind==='door'&&f.edgeId?this.grid.edgeToken(f.edgeId):f.cell)); }
+  closedDoors(): ReadonlySet<Cell> { return new Set(this.fixtures.filter(f => (f.kind === 'door' && !f.changed)||f.kind==='furniture').flatMap(f => f.kind==='door'&&f.edgeId?[this.grid.edgeToken(f.edgeId)]:fixtureCells(f,this.grid.width))); }
   private matchingDoor(cell:Cell,from?:Cell,id?:string) {
     return this.fixtures.find(f=>f.kind==='door' && (id?f.id===id:f.edgeId?from!==undefined?this.grid.edgeBetween(from,cell)?.id===f.edgeId:this.edgeAdjacent(f.edgeId,cell):f.cell===cell));
   }

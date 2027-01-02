@@ -1,3 +1,5 @@
+import {fixtureCells} from '../game/world/fixture-footprint.ts';
+import {validateCarPlacement} from './validate-car-placement.ts';
 import type { Fixture } from '../game/world/environment.ts';
 import type { Scenario } from '../scenarios/scenario.ts';
 import { OBJECT_CATALOG, type ObjectTool } from './object-catalog.ts';
@@ -7,7 +9,7 @@ export const floor = (s: Scenario, cell: number) => Number.isInteger(cell) && ce
 export function reserved(s: Scenario): Set<number> {
   return new Set([s.spawn, s.exit, s.objective, ...s.guards.flatMap(g => [g.spawn, ...g.patrol]),
     ...(s.civilians ?? []).flatMap(c => [c.spawn, c.safeCell, c.reportPost, ...c.routine.map(r => r.cell)]),
-    ...s.fixtures.flatMap(f => f.kind === 'case' ? [f.cell, f.movedCell] : [f.cell])]);
+    ...s.fixtures.flatMap(f => f.kind === 'case' ? [f.cell, f.movedCell] : fixtureCells(f,s.rows[0].length))]);
 }
 /** Atomic, immutable command. Never silently replaces another object. */
 export function placeObject(s: Scenario, tool: ObjectTool, cell: number): Scenario {
@@ -26,7 +28,7 @@ export function placeObject(s: Scenario, tool: ObjectTool, cell: number): Scenar
     if (neighbour === undefined) throw new Error('A supply case needs an unoccupied adjacent floor tile.');
     fixture = {...fixture, movedCell: neighbour};
   }
-  return { ...s, fixtures: [...s.fixtures, fixture] };
+  const next={ ...s, fixtures: [...s.fixtures, fixture] };validateCarPlacement(next);return next;
 }
 /** Remove dependent links in the same undoable operation. */
 export function removeObjects(s: Scenario, ids: readonly string[]): Scenario {

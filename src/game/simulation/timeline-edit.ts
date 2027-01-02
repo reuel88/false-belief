@@ -1,3 +1,4 @@
+import {fixtureCells} from '../world/fixture-footprint.ts';
 import { validateEntities } from '../world/validate-entities.ts';
 import { validateCivilians } from '../civilians/civilian-types.ts';
 import type { CivilianDefinition } from '../civilians/civilian-types.ts';
@@ -44,7 +45,7 @@ export function validateTimelineEdit(value:unknown,level:Level):asserts value is
   }
   if(e.civilians!==undefined){
     validateCivilians(e.civilians,level.grid);
-    for(const c of e.civilians as CivilianDefinition[]){if(!level.civilians?.some(old=>old.id===c.id))fail('unknown civilian');const furniture=new Set(level.fixtures?.filter(f=>f.kind==='furniture').map(f=>f.cell));if([c.spawn,c.safeCell,c.reportPost,...c.routine.map(r=>r.cell)].some(cell=>furniture.has(cell)))fail('civilian location overlaps furniture');}
+    for(const c of e.civilians as CivilianDefinition[]){if(!level.civilians?.some(old=>old.id===c.id))fail('unknown civilian');const furniture=new Set(level.fixtures?.filter(f=>f.kind==='furniture').flatMap(f=>fixtureCells(f,level.grid.width)));if([c.spawn,c.safeCell,c.reportPost,...c.routine.map(r=>r.cell)].some(cell=>furniture.has(cell)))fail('civilian location overlaps furniture');}
   }
   if(e.fixtures!==undefined){
     if(!Array.isArray(e.fixtures)||e.fixtures.length>100)fail('invalid fixtures');const ids=new Set();

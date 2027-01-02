@@ -1,3 +1,4 @@
+import {fixtureCells as occupiedFixtureCells,assertCarFootprints} from './fixture-footprint.ts';
 import { validateCivilians } from '../civilians/civilian-types.ts';
 import { PERSONALITIES } from '../ai/personality.ts';
 import { Environment } from './environment.ts';
@@ -46,12 +47,14 @@ export function validateEntities(s:Record<string,unknown>,grid:Grid):void {
     requireValid(shortText(f.id) && !fixtureIds.has(String(f.id)) && shortText(f.name),'Fixtures need unique IDs and names.');fixtureIds.add(String(f.id));
     requireValid(!fixtureCells.has(Number(f.cell)),'Place fixtures on separate tiles.');fixtureCells.add(Number(f.cell));
     requireValid(['door','light','case','switch','furniture'].includes(String(f.kind)),'Unknown fixture type.');
-    if(f.kind==='furniture')requireValid(['none','low','tall'].includes(String(f.cover))&&['chair','counter','desk','cabinet'].includes(String(f.style)),'Invalid furniture.');
+    if(f.kind==='furniture')requireValid(['none','low','tall'].includes(String(f.cover))&&['chair','counter','desk','cabinet','car'].includes(String(f.style)),'Invalid furniture.');
+    if(f.kind==='furniture')requireValid(f.rotation===undefined||[0,90,180,270].includes(Number(f.rotation))&&typeof f.rotation==='number','Furniture rotation must be 0, 90, 180 or 270 degrees.');
     if(f.kind==='light')requireValid(f.mounting===undefined||['ceiling','lamp'].includes(String(f.mounting)),'Unknown light mounting.');
     if(f.kind==='light')requireValid(Number.isInteger(f.radius) && Number(f.radius)>=1 && Number(f.radius)<=15,'Light radius must be 1–15.');
     if(f.kind==='case'){cell(f.movedCell,'Moved case');requireValid(f.movedCell!==f.cell,'A case needs a different moved position.');}
   }
-  const furniture=new Set((s.fixtures as NonNullable<Level['fixtures']>).filter(f=>f.kind==='furniture').map(f=>f.cell));
+  const furniture=new Set((s.fixtures as NonNullable<Level['fixtures']>).filter(f=>f.kind==='furniture').flatMap(f=>occupiedFixtureCells(f,grid.width)));
+  assertCarFootprints(grid,s.fixtures as NonNullable<Level['fixtures']>,new Set([Number(s.spawn),Number(s.exit),Number(s.objective),...(s.guards as NonNullable<Level['guards']>).flatMap(g=>[g.spawn,...g.patrol])]));
   if(furniture.size){
     requireValid(![s.spawn,s.exit,s.objective,...(s.guards as NonNullable<Level['guards']>).flatMap(g=>[g.spawn,...g.patrol])].some(c=>furniture.has(Number(c))),'Furniture must not overlap actors, objectives or patrol stops.');
     const reachable=grid.distances(Number(s.spawn),furniture);

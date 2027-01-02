@@ -1,3 +1,4 @@
+import {validateCarPlacement} from './validate-car-placement.ts';
 import type {Scenario} from '../scenarios/scenario.ts';
 import {editorObjects,objectKey} from './editor-model.ts';
 import {deleteEditorObject} from './delete-editor-object.ts';
@@ -22,7 +23,7 @@ export function moveObjectGroup(s:Scenario,keys:readonly string[],dx:number,dy:n
   if((a.kind==='player'&&b.kind==='exit')||(a.kind==='exit'&&b.kind==='player'))continue;
   throw new Error('The selection would overlap another object.');
  }
- return next;
+ validateCarPlacement(next);return next;
 }
 export function deleteObjectGroup(s:Scenario,keys:readonly string[]):Scenario {
  let next=s;const objects=editorObjects(s).filter(o=>keys.includes(objectKey(o))).sort((a,b)=>(b.kind==='patrol'?b.index:-1)-(a.kind==='patrol'?a.index:-1));

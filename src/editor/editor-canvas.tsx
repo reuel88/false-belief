@@ -1,3 +1,4 @@
+import {fixtureCells} from '../game/world/fixture-footprint.ts';
 import { moveObjectGroup, deleteObjectGroup } from './object-group.ts';
 import { CanvasResizeTools } from './canvas-resize-tools.tsx';
 import { FloorRectangleTools } from './floor-rectangle-tools.tsx';
@@ -98,6 +99,7 @@ export function EditorCanvas({resizeCanvas=false,floorRectangle=false,terrainToo
           const p=position?{x:position.x*32,y:position.y*32}:point(o.cell), key=objectKey(o), patrol=o.kind==='patrol';
           const x=p.x+(patrol?10:o.kind==='exit'?-10:0),y=p.y+(patrol?-10:o.kind==='exit'?10:0);
           const active=group.includes(key)||key===selectedKey||(patrol&&o.index===stopIndex);
+          const fixture=o.kind==='fixture'?draft.fixtures.find(f=>f.id===o.id):undefined;
           const setting=patrol?route.patrolSettings?.[o.index]:undefined;
           return <g key={key} data-object-key={key} role="button" tabIndex={moveMode?0:-1} aria-label={`Move ${o.label}`} aria-pressed={active} className={moveMode?'editor-handle':''} pointerEvents={moveMode?'all':'none'}
             onPointerDown={e=>begin(e,o)}
@@ -108,6 +110,7 @@ export function EditorCanvas({resizeCanvas=false,floorRectangle=false,terrainToo
               if(delta[e.key]){onPause?.();e.preventDefault();const [dx,dy]=delta[e.key],x=o.cell%width+dx,y=Math.floor(o.cell/width)+dy;try{onMove(group.length>1&&group.includes(key)?moveObjectGroup(draft,group,dx,dy):moveEditorObject(draft,o,x<0||x>=width||y<0||y>=level.grid.height?-1:y*width+x));onSelect({...o,cell:y*width+x});onError('');}catch(error){onError((error as Error).message);}}
             }}>
             <title>{o.label} · Drag to move; click to select</title>
+            {fixture?.kind==='furniture'&&fixture.style==='car'&&fixtureCells(fixture,width).map(cell=><rect key={cell} x={cell%width*32} y={Math.floor(cell/width)*32} width="32" height="32" fill="#52e0aa" fillOpacity={active?.1:0} stroke={active?'#52e0aa':'none'} strokeWidth=".6"/>)}
             <circle cx={x} cy={y} r={patrol||o.kind==='exit'?7:14} fill={patrol?'#172126':'transparent'} stroke={active?'#52e0aa':patrol?'#ffcd82':'transparent'} strokeWidth="1.5"/>
             {patrol&&<text x={x} y={y+3} textAnchor="middle" fontSize="9" fill="#ffcd82" pointerEvents="none">{o.index+1}</text>}
             {setting?.behavior==='face'&&<path d="M 0 0 L 12 0 M 8 -3 L 12 0 L 8 3" transform={`translate(${p.x} ${p.y}) rotate(${Math.atan2(setting.facing!.y,setting.facing!.x)*180/Math.PI})`} stroke="#52e0aa" strokeWidth="2" fill="none" pointerEvents="none"/>}

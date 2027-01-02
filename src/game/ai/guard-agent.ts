@@ -22,7 +22,7 @@ import { guardReaction } from './guard-reaction.ts';
 import type { GuardSnapshot } from './guard-snapshot.ts';
 import { buildGuardSnapshot } from './guard-snapshot.ts';
 import type { GuardController } from './guard.ts';
-import { investigationTrail } from './investigation-trail.ts';
+import { investigationTrail, reachableInvestigationCell } from './investigation-trail.ts';
 import { LookAround } from './look-around.ts';
 import type { Observation } from './perception.ts';
 import { seededRandom } from './perception.ts';
@@ -264,12 +264,14 @@ export class GuardAgent {
     if (decision.resetMotion && this.motion.freeMovement) { this.motion.guard = positionCell(grid, this.motion.position); this.motion.motionTarget = null; }
     if (decision.intent.kind === 'move') this.motion.target = decision.intent.target;
     let inspection: Inspection | undefined = decision.intent.kind === 'move' ? undefined : { target: decision.intent.target, hold: true, facing: decision.intent.facing };
+    if(mode==='investigate'||mode==='search')this.motion.target=reachableInvestigationCell(grid,this.motion.target,this.motion.guard,environment?.furniture??new Set());
     if (!this.features.investigationTrails || (mode !== 'investigate' && mode !== 'search')) this.investigation.cancel();
-    else if (!this.investigation.trail || (mode === 'search' && reached && !look.hold) || (this.investigation.trail.role !== 'watch-exit' && delivery.claims.some(c => c.sourceId.localeCompare(this.id) < 0 && c.origin === this.investigation.trail?.origin))) {
+    else if (!this.investigation.trail || this.investigation.trail.cells.some(c=>environment?.furniture?.has(c)||!grid.isWalkable(c)) || (mode === 'search' && reached && !look.hold) || (this.investigation.trail.role !== 'watch-exit' && delivery.claims.some(c => c.sourceId.localeCompare(this.id) < 0 && c.origin === this.investigation.trail?.origin))) {
       const origin = this.investigation.trail && delivery.claims.some(c => c.origin === this.investigation.trail?.origin && c.sourceId.localeCompare(this.id) < 0) ? this.investigation.trail.origin : mode === 'search' && previousMode === 'chase' ? (this.memory.lastConfirmed ?? this.motion.target) : this.motion.target;
       const assignment = searchAssignment(grid, this.id, origin, this.tick, this.features.coordination ? this.memory.claims.values() : []);
       this.investigation.start(investigationTrail(grid, origin, this.memory.belief, this.motion.facing, environment?.furniture, { fixtures: this.level.fixtures, areas: this.level.searchAreas, observer: this.motion.guard, visited: this.memory.visited, tick: this.tick, cleared: this.memory.clearedSpots, openDoors: this.memory.knownOpenDoors, ...assignment }));
-      this.motion.target = origin;
+      this.motion.target = this.investigation.trail!.origin;
+      this.motion.motionTarget = null;
     }
 
     if (this.memory.suspicion.intrusionConfirmed) { this.doors.closeTask = null; this.doors.crossingDoor = null; }

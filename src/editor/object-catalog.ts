@@ -4,6 +4,7 @@ type Defaults<T> = T extends unknown ? Omit<T, 'id' | 'name' | 'cell'> : never;
 
 /** Authored presets, not runtime behaviours. New presets automatically enter the palette. */
 export const OBJECT_CATALOG = {
+  car: { label: 'Car', defaults: { kind: 'furniture', style: 'car', cover: 'low' } },
   chair: { label: 'Chair', defaults: { kind: 'furniture', style: 'chair', cover: 'none' } },
   counter: { label: 'Counter', defaults: { kind: 'furniture', style: 'counter', cover: 'low' } },
   desk: { label: 'Desk', defaults: { kind: 'furniture', style: 'desk', cover: 'low' } },

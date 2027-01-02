@@ -1,3 +1,4 @@
+import {validateCarPlacement} from './validate-car-placement.ts';
 import { floor as isFloor, reserved } from './object-commands.ts';
 import type { Scenario } from '../scenarios/scenario.ts';
 
@@ -47,7 +48,7 @@ export function moveEditorObject(s:Scenario,object:EditorObject,cell:number):Sce
     if(movedCell===undefined)throw new Error('A case needs a free adjacent tile to move onto.');
     return {...f,cell,movedCell};
   });
-  return next;
+  validateCarPlacement(next);return next;
 }
 export type DraftHistory={past:Scenario[];present:Scenario;future:Scenario[]};
 export function editHistory(h:DraftHistory,next:Scenario):DraftHistory {

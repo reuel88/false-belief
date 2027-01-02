@@ -1,3 +1,4 @@
+import {fixtureCells} from '../world/fixture-footprint.ts';
 import { VisualDetection } from '../ai/visual-detection.ts';
 import { RULES } from '../config/game-config.ts';
 import { cellCenter, distance, moveBody, positionCell, seesPoint, lineClearPoints } from '../world/movement.ts';
@@ -85,7 +86,7 @@ export class CivilianAgent {
   if(this.opened&&this.cell===this.opened.crossTo&&distance(this.position,cellCenter(this.grid,this.cell))<.02){const door=this.opened;this.opened=null;return {id:door.id,from:this.cell,kind:'close-door'};}
   if(!this.moving)return;
   if(this.doorWait>0){this.doorWait=Math.max(0,this.doorWait-seconds);return;}
-  const fixtures=environment.snapshot(),furniture=new Set(fixtures.filter(f=>f.kind==='furniture').map(f=>f.position));
+  const fixtures=environment.snapshot(),furniture=new Set(fixtures.filter(f=>f.kind==='furniture').flatMap(f=>fixtureCells(f,this.grid.width,f.position)));
   const current=this.cell,next=this.grid.nextStep(current,this.target,furniture);
   if(next===current&&current!==this.target){this.stalled+=seconds;this.activity='Route blocked — waiting safely';if(this.stalled>8){if(this.mode==='routine'){this.index=(this.index+1)%this.definition.routine.length;this.taskTime=0;}else{this.mode='sheltering';this.target=this.definition.safeCell;}this.stalled=0;}return;}
   const centre=cellCenter(this.grid,current),aligned=distance(this.position,centre)<.02;

@@ -1,3 +1,4 @@
+import {fixtureCells} from '../world/fixture-footprint.ts';
 import type { Cell, Grid, Vector } from '../world/grid.ts';
 import type { Fixture } from '../world/environment.ts';
 import type { SearchArea } from './room-search.ts';
@@ -5,8 +6,23 @@ import type { SearchArea } from './room-search.ts';
 export type InvestigationTrail = { origin: Cell; cells: Cell[]; role?: 'search' | 'watch-exit'; goal?: 'door' | 'cover' | 'route'; lookAt?: Cell };
 type Context = { fixtures?: readonly Fixture[]; areas?: readonly SearchArea[]; observer?: Cell; visited?: ReadonlyMap<Cell,number>; tick?: number; cleared?: ReadonlySet<Cell>; openDoors?: ReadonlySet<string>; watchExit?: boolean; reserved?: ReadonlySet<Cell> };
 
+/** Project evidence onto a floor cell the guard can actually approach. */
+export function reachableInvestigationCell(grid:Grid,target:Cell,observer:Cell,blocked:ReadonlySet<Cell>):Cell {
+  const distances=grid.distances(observer,blocked);
+  if(grid.isWalkable(target)&&!blocked.has(target)&&distances[target]>=0)return target;
+  const desired=grid.point(target);
+  const candidates=grid.walkable.filter(c=>!blocked.has(c)&&distances[c]>=0);
+  candidates.sort((a,b)=>{
+    const p=grid.point(a),q=grid.point(b);
+    return Math.abs(p.x-desired.x)+Math.abs(p.y-desired.y)-Math.abs(q.x-desired.x)-Math.abs(q.y-desired.y)||distances[a]-distances[b]||a-b;
+  });
+  return candidates[0]??observer;
+}
+
 /** Choose a meaningful destination first, then a simple route to it. Never reads the hidden player. */
 export function investigationTrail(grid: Grid, origin: Cell, belief: ArrayLike<number>, facing: Vector, blocked: ReadonlySet<Cell> = new Set(), context: Context = {}): InvestigationTrail {
+  blocked=new Set([...blocked,...(context.fixtures??[]).filter(f=>f.kind==='furniture').flatMap(f=>fixtureCells(f,grid.width))]);
+  origin=reachableInvestigationCell(grid,origin,context.observer??origin,blocked);
   const parents = new Map<Cell,Cell>(), distances = new Map<Cell,number>([[origin,0]]), queue=[origin];
   for(let i=0;i<queue.length;i++){
     const cell=queue[i],d=distances.get(cell)!;
@@ -29,9 +45,9 @@ export function investigationTrail(grid: Grid, origin: Cell, belief: ArrayLike<n
       if(edge){const a=grid.cell(edge.x,edge.y),b=grid.cell(edge.x-(edge.axis==='x'?1:0),edge.y-(edge.axis==='y'?1:0));add(a,context.openDoors?.has(fixture.id)?7:5);add(b,context.openDoors?.has(fixture.id)?7:5);doorExits.set(a,b);doorExits.set(b,a);}
       else {add(fixture.cell,context.openDoors?.has(fixture.id)?7:5);entrances.add(fixture.cell);}
     }
-    if(!context.watchExit&&fixture.kind==='furniture'&&fixture.cover!=='none'&&!context.cleared?.has(fixture.cell)){
+    if(!context.watchExit&&fixture.kind==='furniture'&&(fixture.cover!=='none'||fixture.style==='car')&&!context.cleared?.has(fixture.cell)){
       const p=grid.point(fixture.cell),observer=grid.point(context.observer??origin);
-      for(const cell of grid.neighbours[fixture.cell]){
+      for(const cell of new Set(fixtureCells(fixture,grid.width).flatMap(c=>grid.neighbours[c]??[]))){
         const q=grid.point(cell);
         // The far side of cover relative to the guard is a plausible hiding place.
         if((q.x-p.x)*(p.x-observer.x)+(q.y-p.y)*(p.y-observer.y)>0){add(cell,4.5);coverTargets.set(cell,fixture.cell);}
@@ -51,7 +67,7 @@ export function investigationTrail(grid: Grid, origin: Cell, belief: ArrayLike<n
   const cells=[destination];
   while(cells[0]!==origin)cells.unshift(parents.get(cells[0])!);
   const exit=doorExits.get(destination);
-  const append=(next:Cell)=>{const last=cells.at(-1)!;if(!cells.includes(next)&&grid.neighbours[last].includes(next)&&!blocked.has(next))cells.push(next);};
+  const append=(next:Cell)=>{const last=cells.at(-1)!;if(!cells.includes(next)&&grid.neighbours[last].includes(next)&&!blocked.has(next)&&!(grid.edgeBetween(last,next)&&grid.edgeBlocked(grid.edgeBetween(last,next)!,blocked)))cells.push(next);};
   if(exit!==undefined&&!context.watchExit)append(exit);
   else if(!context.watchExit&&entrances.has(destination)&&cells.length>1){
     const previous=grid.point(cells[cells.length-2]),last=grid.point(destination);

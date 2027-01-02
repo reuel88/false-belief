@@ -19,7 +19,7 @@ export class CivilianSystem {
  snapshot(){return this.enabled?this.agents.map(c=>c.snapshot()):[];}
  step(tick:number,player:Cell,position:Vector,sneaking:boolean,sounds:readonly Sound[],throughWalls:boolean,guards:readonly {id:string;cell:Cell;position:Vector}[],environment:Environment,apply:(actor:string,e:CivilianEffect)=>void,settings:{gradual?:boolean;longRange?:boolean;darknessSpeed?:number;fillSpeed?:number}={}):WitnessDelivery[]{
   if(!this.enabled||!this.agents.length)return [];
-  const blocked=environment.closedDoors(),cover=coverBlockers(blocked,environment.snapshot(),sneaking);
+  const blocked=environment.closedDoors(),cover=coverBlockers(blocked,environment.snapshot(),sneaking,this.grid.width);
   const brightness=environment.illumination(sneaking?HEIGHTS.crouching:HEIGHTS.standing)[player];
   const outcomes=this.agents.map(agent=>{
    const raw=perceive(this.grid,agent.cell,agent.facing,player,sounds,this.random,tick,undefined,environment.darkCells(),cover,throughWalls,{guard:agent.position,player:position},{enabled:settings.longRange??false,brightness});
