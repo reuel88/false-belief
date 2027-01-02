@@ -183,3 +183,17 @@ and defaults off.
 `room-preset-preview.tsx` displays floor, wall and furnishing outlines before an
 atomic placement. The library supports naming, saving, deleting and repeatedly
 placing presets. This rotates new preset copies, not existing rooms in place.
+
+### Room lighting setup
+
+Layout's Set up room lighting panel creates 1–4 ceiling lights and links them to
+an entrance switch in one history transaction. The selected door must border the
+room, with a free interior tile beside an adjacent solid wall. A switch already
+at that location is reused without replacing its existing links. New lights use
+free floor cells, spread away from existing ceiling lights and each other.
+Placement respects the ordinary object and route reservations.
+
+`room-lighting.ts` computes the complete proposed document before it is applied;
+capacity or doorway conflicts do not publish partial edits. The panel shows
+planned coordinates and exposes radius and occupancy policy. It preserves room
+names and other rooms' policies. Existing lights are not moved or relinked.
