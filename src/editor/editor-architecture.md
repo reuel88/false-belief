@@ -197,3 +197,19 @@ Placement respects the ordinary object and route reservations.
 capacity or doorway conflicts do not publish partial edits. The panel shows
 planned coordinates and exposes radius and occupancy policy. It preserves room
 names and other rooms' policies. Existing lights are not moved or relinked.
+
+### Rotating existing rooms
+
+Layout's Rotate an existing room panel supports clockwise, counterclockwise and
+half-turn rotations around the bounding-box top-left corner. It computes the
+whole result before enabling Apply, including canvas limits and neighbouring
+floor/wall conflicts. Width and depth swap on quarter turns. One history entry
+contains the complete edit.
+
+`rotate-room.ts` reuses preset geometry transforms while retaining original
+fixture identities and restoring external switch links. Player/exit/objective
+positions, people, local routine points, explicit facing directions and local
+safe/report destinations rotate with the room. Destinations outside its floor
+remain fixed. Neighbouring rooms stay in place and keep their shared walls;
+conflicting door arrangements are rejected. This is an edit of the base layout,
+not a replay-time topology edit.
