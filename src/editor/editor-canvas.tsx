@@ -1,3 +1,4 @@
+import type {Fixture} from '../game/world/environment.ts';
 import {DoorControls,DoorInspector} from './door-controls.tsx';
 import type {DoorDefinition} from '../game/world/door-definition.ts';
 import {ReadinessOverlay} from './readiness-overlay.tsx';
@@ -28,7 +29,7 @@ import type { EditorObject } from './editor-model.ts';
 const editorOverlays={patrol:true};
 const ignoreThrow=()=>{};
 
-export function EditorCanvas({diagnosticCells,selectedRoom,onSelectRoom=()=>{},roomPreset,roomTurns=0,placementTool,placementRotation=0,roomTool=false,resizeCanvas=false,floorRectangle=false,terrainTool,moveBoundaries=false,view='top-down',context,onPlace,edgeTool,draft,moveMode,selectedKey,guardId,stopIndex,onSelect,onDelete,onMove,onPaint,onError,frame,onPause}: {diagnosticCells?:number[];selectedRoom?:number;onSelectRoom?:(cell:number|undefined)=>void;roomPreset?:RoomPreset;roomTurns?:number;placementTool?:ObjectTool;placementRotation?:0|90|180|270;roomTool?:boolean;resizeCanvas?:boolean;floorRectangle?:boolean;terrainTool?:'floor'|'wall'|'erase-floor';moveBoundaries?:boolean;view?:'top-down'|'isometric';context?:ReactNode;onPlace?:(tool:ObjectTool,cell:number)=>void;edgeTool?:'edge-wall'|'edge-door'|'erase-edge';frame?:{level:Level;state:Snapshot};onPause?:()=>void;
+export function EditorCanvas({copySource,diagnosticCells,selectedRoom,onSelectRoom=()=>{},roomPreset,roomTurns=0,placementTool,placementRotation=0,roomTool=false,resizeCanvas=false,floorRectangle=false,terrainTool,moveBoundaries=false,view='top-down',context,onPlace,edgeTool,draft,moveMode,selectedKey,guardId,stopIndex,onSelect,onDelete,onMove,onPaint,onError,frame,onPause}: {copySource?:Fixture;diagnosticCells?:number[];selectedRoom?:number;onSelectRoom?:(cell:number|undefined)=>void;roomPreset?:RoomPreset;roomTurns?:number;placementTool?:ObjectTool;placementRotation?:0|90|180|270;roomTool?:boolean;resizeCanvas?:boolean;floorRectangle?:boolean;terrainTool?:'floor'|'wall'|'erase-floor';moveBoundaries?:boolean;view?:'top-down'|'isometric';context?:ReactNode;onPlace?:(tool:ObjectTool,cell:number)=>void;edgeTool?:'edge-wall'|'edge-door'|'erase-edge';frame?:{level:Level;state:Snapshot};onPause?:()=>void;
   draft:Scenario;moveMode:boolean;selectedKey:string;guardId:string;stopIndex:number;
   onSelect:(o:EditorObject)=>void;onDelete:(o:EditorObject)=>void;onMove:(s:Scenario)=>void;onPaint:(cell:number)=>void;onError:(message:string)=>void;
 }) {
@@ -136,10 +137,10 @@ export function EditorCanvas({diagnosticCells,selectedRoom,onSelectRoom=()=>{},r
 
       {resizeCanvas&&<CanvasResizeTools draft={draft} onChange={onMove} onError={onError}/>}
       {roomPreset&&<RoomPresetPreview draft={draft} preset={roomPreset} turns={roomTurns} onChange={onMove} onInfo={setPlacementInfo} onError={onError}/>}
-      {placementTool&&onPlace&&<ObjectPlacementPreview draft={draft} tool={placementTool} rotation={placementRotation} onPlace={onPlace} onInfo={setPlacementInfo}/>}
+      {placementTool&&onPlace&&<ObjectPlacementPreview source={copySource} draft={draft} tool={placementTool} rotation={placementRotation} onPlace={onPlace} onInfo={setPlacementInfo}/>}
       {edgeTool&&<EdgeCanvasTools doorDefinition={doorDefinition} doorWidth={doorWidth} draft={draft} tool={edgeTool} onChange={onMove} onError={onError}/>}
   </>,[doorDefinition,doorWidth,draft,state,level,moveMode,selectedKey,guardId,stopIndex,group,drag,stroke,
-    selectedRoom,onSelectRoom,roomPreset,roomTurns,placementTool,placementRotation,onPlace,terrainTool,roomTool,floorRectangle,moveBoundaries,resizeCanvas,edgeTool,view,wallView,
+    selectedRoom,onSelectRoom,roomPreset,roomTurns,copySource,placementTool,placementRotation,onPlace,terrainTool,roomTool,floorRectangle,moveBoundaries,resizeCanvas,edgeTool,view,wallView,
     onPause,onSelect,onDelete,onMove,onPaint,onError]);
   return <div ref={wrapper} tabIndex={0} className={`editor-canvas board-wrap${panning?' is-panning':space?' pan-ready':''}`} style={{cursor:panning?'grabbing':space?'grab':undefined}}
     onKeyDownCapture={e=>{if(e.code!=='Space'||(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable="true"]')))return;e.preventDefault();e.stopPropagation();spaceHeld.current=true;setSpace(true);}}

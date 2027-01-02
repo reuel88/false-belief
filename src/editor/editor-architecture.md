@@ -278,3 +278,20 @@ Opening uses DraftRecoveryBar's restore path, returning to Layout and preserving
 undo. The library changes only on explicit actions; autosave remains the current
 working draft. Library deletion does not remove or edit the open layout and is not
 part of layout undo. Saved copies and autosave are local to the browser/profile.
+
+### Repeated single-object copying
+
+The contextual Duplicate action and single-item Duplicate selected action capture a
+fixture template directly, so unfinished drafts do not need to pass playable-level
+validation before furnishing. Copy mode uses the same ObjectPlacementPreview as the
+palette, but both its validation and commit call `placeFixtureTemplate`. Each click
+is a separate undoable placement. V, Escape or Finish copying exits without placing.
+Replay-time duplication is disabled; base-layout editing owns object creation.
+
+Fixture copies retain authored properties with fresh IDs. Switch links are cleared
+and cases receive a new adjacent moved position. Boundary doors continue to use the
+Door tool. Car template placement validates the copied rotation from the beginning,
+then checks the final footprint; copying no longer tests the unrotated default first.
+R rotates a car placement clockwise; Shift+R rotates counterclockwise. Shortcuts
+ignore text fields and modifiers used by undo/redo. Group prefab capture and saved
+object presets retain their existing workflow and validation requirements.
