@@ -1,4 +1,4 @@
-import {doorDuration} from './door-definition.ts';
+import {doorDuration,canOperateDoor} from './door-definition.ts';
 import {advanceDoorMotion,requestDoorMotion,doorIsPassable,type DoorMotion} from './door-motion.ts';
 import type {SearchArea} from '../ai/room-search.ts';
 import { fixtureCells } from './fixture-footprint.ts';
@@ -158,13 +158,14 @@ export class Environment {
       if(f.kind==='door')blocked.delete(f.edgeId?this.grid.edgeToken(f.edgeId):f.cell);
       const reach=edge?{x:target.x+(position.x-target.x)*1e-6,y:target.y+(position.y-target.y)*1e-6}:target;
       if(!lineClearPoints(this.grid,position,reach,blocked,'physical'))return [];
-      const label=f.kind==='door'?`${f.changed?'Close':'Open'} door`:(f.kind==='light'||f.kind==='switch')?`Light ${f.changed?'on':'off'}`:`${f.changed?'Put back':'Move'} case`;
+      const label=f.kind==='door'?(!canOperateDoor(edge?.door,'player',!f.changed)?'Locked door':`${f.changed?'Close':'Open'} door`):(f.kind==='light'||f.kind==='switch')?`Light ${f.changed?'on':'off'}`:`${f.changed?'Put back':'Move'} case`;
       return [{id:f.id,label,distance}];
     }).sort((a,b)=>a.distance-b.distance || a.id.localeCompare(b.id));
   }
   interact(id: string, player: Cell, occupied: ReadonlySet<Cell> = new Set([player]), position: Vector = cellCenter(this.grid, player), positions?:readonly Vector[]): string | null {
     if (!this.interactions(player,position).some(i => i.id === id)) return null;
     const fixture = this.fixtures.find(f => f.id === id)!;
+    if(fixture.kind==='door'&&!canOperateDoor(this.grid.boundaries.find(e=>e.id===fixture.edgeId)?.door,'player',!fixture.changed))return 'Locked door — residents only.';
     if(fixture.kind==='switch'){const off=!this.switchOff(fixture);this.setLights(fixture.lightIds,off,'player');return `${fixture.name}: lights switched ${off?'off':'on'}.`;}
     if (fixture.kind === 'door' && fixture.changed && this.doorOccupied(fixture,occupied,positions)) return 'Cannot close an occupied doorway.';
     if(fixture.kind==='door'&&fixture.doorMotion)return this.operateDoor(fixture,!fixture.changed,'player');

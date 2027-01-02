@@ -152,3 +152,23 @@ earlier; auto-close is a fallback, not a minimum-open guarantee.
 This additive field defaults to manual for existing files. Locks, credentials and
 remote controls remain future work; the automatic timer does not introduce a
 new door type or special-case actor behaviour.
+
+## Access policies
+
+**Access** selects **Everyone** (default) or **Residents only** for any door preset.
+This first access policy treats all NPC people as residents; individual credentials,
+keys, picking locks and remote releases are future extensions.
+
+`canOperateDoor` keeps permission separate from physical clearance. A restricted
+closed door displays **Locked door** to the player and rejects opening without
+changing revision or emitting an operation sound. Residents use their existing
+opening actions. Once someone opens it, anyone can pass through; the player may
+close it behind themselves but cannot reopen it or reverse its closing motion.
+Automatic closing still applies, making waiting for a resident a possible tactic.
+
+The additive `access` field is validated and travels with the door definition in
+levels, room transformations, presets and recordings. Missing access means public.
+This stage does not change pathfinding or add a locked-for-everyone state: NPCs
+retain access, so their routes do not deadlock on a new impassable door policy.
+Level validation checks physical connectivity, not whether a resident will open
+an essential entrance at a useful time. Authors must playtest restricted routes.

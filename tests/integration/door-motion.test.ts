@@ -143,3 +143,31 @@ test('instant doors support auto-close and absent policy stays manual',()=>{
   assert.equal(door(env).changed,autoCloseSeconds===0);
  }
 });
+
+test('resident-only doors reject player opening but permit resident operation and passage',()=>{
+ const {grid,fixtures}=world(1);
+ const edges=grid.boundaries.map(e=>e.kind==='door'?{...e,door:{...e.door!,access:'residents' as const}}:e);
+ const env=new Environment(new Grid(Array(14).fill('.'.repeat(12)),edges),fixtures);
+ assert.equal(env.interactions(29).find(i=>i.id==='door')?.label,'Locked door');
+ assert.match(env.interact('door',29)!,/Locked door/);
+ assert.equal(door(env).revision,0);assert.equal(door(env).changed,false);
+ assert.ok(env.guardAction('door',29,'resident','open-door'));
+ env.advanceDoors(1,new Set());assert.equal(env.doorState(29,undefined,'door')?.open,true);
+ assert.equal(env.interactions(29).find(i=>i.id==='door')?.label,'Close door');
+ assert.ok(env.interact('door',29,new Set(),{x:5.5,y:2.5},[]));
+ assert.equal(door(env).doorMotion?.phase,'closing');
+ assert.match(env.interact('door',29)!,/Locked door/);
+ env.advanceDoors(1,new Set());assert.equal(env.doorState(29,undefined,'door')?.open,false);
+});
+
+test('door access is validated and survives scenario serialization',()=>{
+ assert.equal(validDoorDefinition({preset:'hinged',access:'residents'}),true);
+ assert.equal(validDoorDefinition({preset:'hinged',access:'public'}),true);
+ assert.equal(validDoorDefinition({preset:'hinged',access:'unknown'}),false);
+ const {grid,fixtures}=world(0);
+ const edges=grid.boundaries.map(e=>e.kind==='door'?{...e,door:{...e.door!,access:'residents' as const}}:e);
+ const scenario=scenarioFromLevel({grid:new Grid(Array(14).fill('.'.repeat(12)),edges),spawn:29,exit:29,objective:100,guards:[],guardSpawn:0,guardFacing:{x:1,y:0},patrol:[],fixtures});
+ assert.equal(JSON.parse(JSON.stringify(scenario)).boundaries[0].door.access,'residents');
+ const game=new Game([],{grid:new Grid(scenario.rows,edges),spawn:29,exit:29,objective:100,guards:[],guardSpawn:0,guardFacing:{x:1,y:0},patrol:[],fixtures},1,false);
+ try{const state=game.step({interact:'door'});assert.equal(state.steps.length,0);assert.equal(state.fixtures[0].changed,false);}finally{game.dispose();}
+});
