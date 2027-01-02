@@ -1,3 +1,4 @@
+import { floorAreaRows, type FloorArea } from './floor-area.ts';
 import { validateEntities } from '../game/world/validate-entities.ts';
 import { Environment } from '../game/world/environment.ts';
 import type { Boundary } from '../game/world/edge-geometry.ts';
@@ -7,6 +8,7 @@ import { EDGE_SANDBOX_LEVEL } from './sandbox-levels.ts';
 import { AI } from '../game/config/ai-config.ts';
 
 export type Scenario = {
+  floorBaseRows?: string[]; floorAreas?: FloorArea[];
   schemaVersion: 1 | 2; boundaries?: Boundary[]; name: string; seed: number; rows: string[];
   spawn: number; exit: number; objective: number;
   guards: NonNullable<Level['guards']>[number][];
@@ -18,7 +20,7 @@ export function scenarioFromLevel(level: Level, name = 'Stealth laboratory', see
   const { grid } = level;
 
   return structuredClone({schemaVersion:grid.boundaries.length?2:1, ...(grid.boundaries.length?{boundaries:[...grid.boundaries]}:{}), name, seed,
-    rows:Array.from({length:grid.height},(_,y)=>Array.from({length:grid.width},(_,x)=>grid.walls.has(grid.cell(x,y))?'#':'.').join('')),
+    rows:Array.from({length:grid.height},(_,y)=>Array.from({length:grid.width},(_,x)=>grid.voids.has(grid.cell(x,y))?' ':grid.walls.has(grid.cell(x,y))?'#':'.').join('')),
     spawn:level.spawn,exit:level.exit,objective:level.objective,
     guards:[...(level.guards ?? [{id:'A',name:'Guard A',spawn:level.guardSpawn,facing:level.guardFacing,patrol:level.patrol,patrolSettings:level.patrolSettings,personality:'balanced'}])],
     fixtures:[...(level.fixtures ?? [])],...(level.civilians?{civilians:level.civilians}:{}),searchAreas:level.searchAreas});
@@ -42,7 +44,18 @@ export function parseScenario(value: unknown): Scenario {
   requireValid(Array.isArray(s.rows) && s.rows.length>=5 && s.rows.length<=24,'Use 5–24 map rows.');
   const rows=s.rows;
   requireValid(typeof rows[0]==='string' && rows[0].length>=5 && rows[0].length<=32,'Map width must be 5–32 tiles.');
-  requireValid(rows.every(r=>typeof r==='string' && r.length===rows[0].length && /^[.#]+$/.test(r)),'Map rows must have equal width and contain only . and #.');
+  requireValid(rows.every(r=>typeof r==='string' && r.length===rows[0].length && /^[.# ]+$/.test(r)),'Map rows must have equal width and contain only floor (.), wall (#), and empty space ( ).');
+  if(s.floorAreas!==undefined||s.floorBaseRows!==undefined){
+    requireValid(Array.isArray(s.floorAreas)&&s.floorAreas.length<=768,'Invalid floor rectangles.');
+    requireValid(Array.isArray(s.floorBaseRows)&&s.floorBaseRows.length===rows.length&&s.floorBaseRows.every(r=>typeof r==='string'&&r.length===rows[0].length&&/^[.# ]+$/.test(r)),'Invalid floor rectangle base.');
+    const ids=new Set<string>();
+    for(const value of s.floorAreas){
+      const a=object(value);
+      requireValid(shortText(a.id)&&!ids.has(String(a.id)),'Floor rectangles need unique IDs.');ids.add(String(a.id));
+      requireValid([a.x,a.y,a.width,a.height].every(Number.isInteger)&&Number(a.x)>=0&&Number(a.y)>=0&&Number(a.width)>0&&Number(a.height)>0&&Number(a.x)+Number(a.width)<=rows[0].length&&Number(a.y)+Number(a.height)<=rows.length,'Floor rectangle is outside the canvas.');
+    }
+    requireValid(floorAreaRows(s.floorBaseRows as string[],s.floorAreas as FloorArea[]).every((row,i)=>row===rows[i]),'Floor rectangles must match the painted floor.');
+  }
   const grid=new Grid(rows as string[],(s.boundaries??[]) as Boundary[]);
   const cell=(v:unknown,label:string) => requireValid(Number.isInteger(v) && grid.isWalkable(Number(v)),`${label} must be on a floor tile.`);
   cell(s.spawn,'Player');cell(s.exit,'Exit');cell(s.objective,'Data');

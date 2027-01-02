@@ -1,3 +1,4 @@
+import { deleteEditorObject } from './delete-editor-object.ts';
 import { EDITOR_MODES, type EditorMode } from './editor-mode.ts';
 import { ObjectPalette } from './object-palette.tsx';
 import { paintLayout, type LayoutTool } from './layout-commands.ts';
@@ -22,7 +23,7 @@ import { DEFAULT_SCENARIO, parseScenario } from '../scenarios/scenario.ts';
 const directions = [[-135,'Up-left','↖'],[-90,'Up','↑'],[-45,'Up-right','↗'],[180,'Left','←'],[0,'Right','→'],[135,'Down-left','↙'],[90,'Down','↓'],[45,'Down-right','↘']] as const;
 const angleOf=(v:{x:number;y:number})=>Math.round(Math.atan2(v.y,v.x)*180/Math.PI);
 
-type Tool='template'|ObjectTool|'edge-wall'|'edge-door'|'erase-edge'|'move'|'wall'|'floor'|'player'|'exit'|'data'|'guard'|'patrol'|'door'|'light'|'switch'|'case'|'erase-fixture';
+type Tool='resize-canvas'|'floor-rectangle'|'template'|ObjectTool|'edge-wall'|'edge-door'|'erase-edge'|'move'|'wall'|'floor'|'erase-floor'|'player'|'exit'|'data'|'guard'|'patrol'|'door'|'light'|'switch'|'case'|'erase-fixture';
 export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onExport,onImport,onUndo,onRedo,canUndo,canRedo,timeline,frame,onPause}: {active?:boolean;mode:EditorMode;onModeChange:(mode:EditorMode)=>void;timeline?:ReactNode;frame?:{level:Level;state:Snapshot};onPause?:()=>void;onUndo:()=>void;onRedo:()=>void;canUndo:boolean;canRedo:boolean;draft:Scenario;setDraft:(s:Scenario)=>void;onPlay:(s:Scenario)=>void;onExport:()=>void;onImport:(file:File)=>void}) {
   const [tool,setTool]=useState<Tool>('move'), [guardId,setGuardId]=useState(draft.guards[0].id), [error,setError]=useState('');
   const [templates,setTemplates]=useState<Prefab[]>(()=>{try{return loadPrefabs(localStorage);}catch{return [];}}),[template,setTemplate]=useState<Prefab|null>(null);
@@ -57,7 +58,7 @@ export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onEx
     const tool=paintTool;
     const next=structuredClone(draft);
     setError('');
-    if(['wall','floor','player','exit','data','guard','patrol'].includes(tool)) {
+    if(['wall','floor','erase-floor','player','exit','data','guard','patrol'].includes(tool)) {
       try{setDraft(paintLayout(draft,tool as LayoutTool,cell,selected.id));if(tool==='patrol')setStopIndex(0);}catch(e){setError((e as Error).message);}return;
     }
     else if(tool==='template'&&template){try{setDraft(placePrefab(next,template,cell));}catch(e){setError((e as Error).message);}return;}
@@ -70,8 +71,9 @@ export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onEx
   }
   function blank() {
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<5||width>32||height<5||height>24){setError('Choose a width of 5–32 and a height of 5–24.');return;}
-    const rows=Array.from({length:height},(_,y)=>Array.from({length:width},(_,x)=>x===0||y===0||x===width-1||y===height-1?'#':'.').join(''));
-    setDraft({schemaVersion:1,name:'New scenario',seed:42,rows,spawn:width+1,exit:width+1,objective:width*(height-2)+width-2,guards:[{id:'A',name:'Guard A',spawn:width+width-2,facing:{x:-1,y:0},patrol:[width+width-2],personality:'balanced'}],fixtures:[]});setError('');
+    const rows=Array.from({length:height},()=> ' '.repeat(width));
+    setDraft({schemaVersion:2,boundaries:[],name:'New scenario',seed:42,rows,spawn:-1,exit:-1,objective:-1,guards:[{id:'A',name:'Guard A',spawn:-1,facing:{x:-1,y:0},patrol:[-1],personality:'balanced'}],fixtures:[]});
+    setTool('floor-rectangle');setGuardId('A');setStopIndex(0);setSelectedKey('');setSelectedIds([]);setError('');
   }
   function addGuard() {
     if(draft.guards.length>=4)return;
@@ -85,7 +87,7 @@ export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onEx
   const [view,setView]=useState<'top-down'|'isometric'>('isometric');
   const changeMode=(next:EditorMode)=>{setTool('move');setSelectedKey('');setSelectedIds([]);setError('');onModeChange(next);};
   const context=activeObject?.kind==='fixture'&&tool==='move'?<div className="object-context" aria-label="Selected object controls"><div className="context-heading"><strong>{activeObject.label}</strong><button aria-label="Close object controls" onClick={()=>setSelectedKey('')}>×</button></div><div className="lab-actions"><button onClick={()=>{const p=capture();if(p){setTemplate(p);setTool('template');}}}>Duplicate</button><button onClick={()=>{setDraft(removeObjects(draft,[activeObject.id]));setSelectedKey('');}}>Delete</button></div><details><summary>Properties</summary><FixtureInspector draft={draft} setDraft={setDraft} selectedKey={selectedKey}/></details></div>:undefined;
-  const modeTools:Tool[]=mode==='layout'?['move','edge-wall','edge-door','erase-edge','wall','floor','player','exit','data']:mode==='actors'?['move','guard','patrol']:mode==='test'?['move','patrol','erase-fixture']:['move','erase-fixture'];
+  const modeTools:Tool[]=mode==='layout'?['move','resize-canvas','floor-rectangle','edge-wall','edge-door','erase-edge','wall','floor','erase-floor','player','exit','data']:mode==='actors'?['move','guard','patrol']:mode==='test'?['move','patrol','erase-fixture']:['move','erase-fixture'];
   useEffect(()=>{
     if(!active)return;
     const shortcut=(e:KeyboardEvent)=>{
@@ -101,11 +103,11 @@ export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onEx
     <header className="editor-header"><div><h1>{draft.name}</h1><span className="editor-subtitle">Level editor{frame?' · Editing a replay take':''}</span></div><div className="lab-actions"><button disabled={!canUndo} onClick={()=>{setError('');onUndo();}} title="Undo (⌘Z / Ctrl+Z)">Undo</button><button disabled={!canRedo} onClick={()=>{setError('');onRedo();}} title="Redo (⇧⌘Z / Ctrl+Shift+Z)">Redo</button>{!frame&&<button onClick={onExport} disabled={!!validation}>Export level</button>}<button className="primary" disabled={!!validation} onClick={()=>onPlay(parseScenario(draft))}>Play level</button></div></header>
     <nav className="editor-modes" aria-label="Editor modes">{EDITOR_MODES.map((m,i)=><button key={m.id} aria-pressed={mode===m.id} onClick={()=>changeMode(m.id)}><span>{i+1}</span>{m.label}</button>)}</nav>
     <div className="guided-workspace"><div className="editor-stage"><div className="canvas-toolbar"><div className="editor-tools" aria-label="Painting tools">{modeTools.map(t=><button key={t} aria-pressed={tool===t} onClick={()=>{setTool(t);setSelectedKey('');}}>{t==='move'?'Select / move':t.replaceAll('-',' ')}</button>)}</div><div className="lab-actions"><button aria-pressed={view==='isometric'} onClick={()=>setView('isometric')}>Isometric</button><button aria-pressed={view==='top-down'} onClick={()=>setView('top-down')}>Top-down</button></div></div>
-<EditorCanvas moveBoundaries={mode==='layout'&&!frame} edgeTool={!frame&&(tool==='edge-wall'||tool==='edge-door'||tool==='erase-edge')?tool:undefined} draft={draft} frame={frame} onPause={onPause} moveMode={tool==='move'} selectedKey={selectedKey} guardId={selected.id} stopIndex={activeStop} onSelect={selectObject} onMove={setDraft} onPaint={paint} onPlace={(t,cell)=>paint(cell,t)} view={view} context={context} onError={setError}/>
-    <div className="editor-status"><span>{tool==='move'?EDITOR_MODES.find(m=>m.id===mode)?.hint:`${tool==='template'?template?.name:tool} selected · Click a tile to place · Select / move to finish`}</span><span>{validation?'Layout needs attention':'✓ Ready to test'}</span></div>
+<EditorCanvas resizeCanvas={tool==='resize-canvas'&&!frame} floorRectangle={tool==='floor-rectangle'&&!frame} terrainTool={tool==='floor'||tool==='wall'||tool==='erase-floor'?tool:undefined} moveBoundaries={mode==='layout'&&!frame} edgeTool={!frame&&(tool==='edge-wall'||tool==='edge-door'||tool==='erase-edge')?tool:undefined} draft={draft} frame={frame} onPause={onPause} moveMode={tool==='move'} selectedKey={selectedKey} guardId={selected.id} stopIndex={activeStop} onSelect={selectObject} onDelete={o=>{try{const next=deleteEditorObject(draft,o);if(frame)parseScenario(next);setDraft(next);setSelectedKey('');setSelectedIds([]);setError('');}catch(e){setError((e as Error).message);}}} onMove={setDraft} onPaint={paint} onPlace={(t,cell)=>paint(cell,t)} view={view} context={context} onError={setError}/>
+    <div className="editor-status"><span>{tool==='resize-canvas'?'Drag the blue canvas edges or corners · Existing content is protected · Esc cancels':tool==='floor-rectangle'?'Drag to draw · Outer edges resize · Middle moves · Delete removes selection · Esc cancels':tool==='move'?EDITOR_MODES.find(m=>m.id===mode)?.hint:`${tool==='template'?template?.name:tool} selected · Click a tile to place · Select / move to finish`}</span><span>{validation?'Layout needs attention':'✓ Ready to test'}</span></div>
     {mode==='test'&&timeline}
     </div><aside className="guided-inspector" onPointerDown={onPause} onFocusCapture={onPause}>
-    {mode==='layout'&&<><h2>Build your level</h2><p>Draw edges for walls and doors. Paint floor tiles to expand the map.</p>    {!frame&&<>
+    {mode==='layout'&&<><h2>Build your level</h2><p>Drag a Floor Rectangle to create a room. Touching floor automatically merges into one shape. Click any part to select it; drag its outer edges to reshape or its middle to move. Rectangular shapes also have corner handles. Delete or Backspace removes the selected floor shape. Occupied floor is protected. Floor and Erase Floor let you touch up tiles. Resize Canvas expands or trims empty margins without replacing your draft. Place the player, exit, data and guard before testing.</p>    {!frame&&<>
     <div className="lab-fields"><label>Scenario name<input value={draft.name} maxLength={100} onChange={e=>setDraft({...draft,name:e.target.value})}/></label><label>Simulation seed<input type="number" min="0" max="4294967295" value={draft.seed} onChange={e=>setDraft({...draft,seed:Number(e.target.value)})}/></label><button onClick={onExport} disabled={!!validation}>Export scenario</button><label className="file-control">Import scenario<input type="file" accept=".json,application/json" onChange={e=>{if(e.target.files?.[0])onImport(e.target.files[0]);e.target.value='';}}/></label></div>
     </>}
 <BoundaryEditor draft={draft} onChange={setDraft}/></>}
@@ -116,7 +118,7 @@ export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onEx
     {(mode==='actors'||mode==='test')&&<><h2>Actor routines</h2><CivilianEditor draft={draft} onChange={setDraft} frame={!!frame} selectedId={activeObject?.kind==='civilian'?activeObject.id:undefined}/><h2>Guard route</h2><label>Selected guard<select value={selected.id} onChange={e=>{setGuardId(e.target.value);setStopIndex(0);}}>{draft.guards.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><label>{frame?'Facing now':'Starting direction'}<select value={Math.round(Math.atan2(selected.facing.y,selected.facing.x)*180/Math.PI)} onChange={e=>{const a=Number(e.target.value)*Math.PI/180;updateGuard({facing:{x:Math.cos(a),y:Math.sin(a)}});}}>{[[0,'Right'],[45,'Down-right'],[90,'Down'],[135,'Down-left'],[180,'Left'],[-135,'Up-left'],[-90,'Up'],[-45,'Up-right']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
     <p>Use the patrol tool to add or remove stops in click order. Each guard needs at least one stop.</p><button onClick={()=>updateGuard({patrol:[selected.spawn],patrolSettings:undefined})}>Reset patrol to spawn</button><div className="lab-actions"><button disabled={draft.guards.length>=4} onClick={addGuard}>Add guard</button><button disabled={draft.guards.length===1} onClick={()=>setDraft({...draft,guards:draft.guards.filter(g=>g.id!==selected.id)})}>Remove guard</button></div>
     {activeStop>=0&&<fieldset className="patrol-stop-controls"><legend>Patrol stop settings</legend>
-      <label>Patrol stop<select value={activeStop} onChange={e=>setStopIndex(Number(e.target.value))}>{selected.patrol.map((cell,i)=><option key={i} value={i}>Stop {i+1} · ({cell%columns}, {Math.floor(cell/columns)})</option>)}</select></label>
+      <label>Patrol stop<select value={activeStop} onChange={e=>setStopIndex(Number(e.target.value))}>{selected.patrol.map((cell,i)=><option key={i} value={i}>{cell<0?'Place the guard to start its route':`Stop ${i+1} · (${cell%columns}, ${Math.floor(cell/columns)})`}</option>)}</select></label>
       <label>Stop behaviour<select value={settings?.behavior??'look-around'} onChange={e=>updateStop(e.target.value==='face'?{behavior:'face',facing:settings?.facing??selected.facing}:{behavior:'look-around'})}><option value="look-around">Look around</option><option value="face">Face chosen direction</option></select></label>
       {settings?.behavior==='face'&&<div className="patrol-compass" role="group" aria-label="Facing at patrol stop">{directions.map(([angle,name,arrow])=><button key={angle} aria-label={name} title={name} aria-pressed={angleOf(settings.facing!)===angle} onClick={()=>{const a=angle*Math.PI/180;updateStop({facing:{x:Math.cos(a),y:Math.sin(a)}});}}>{arrow}</button>)}</div>}
       <label><input type="checkbox" checked={settings?.waitTicks!==undefined} onChange={e=>updateStop({waitTicks:e.target.checked?Math.round(2000/RULES.tickMs):undefined})}/> Custom wait duration</label>
@@ -126,7 +128,7 @@ export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onEx
 </>}
     </aside></div>
     {(error||(!frame&&validation))&&<p role="alert" className="lab-error">{error||validation}</p>}
-    {mode==='layout'&&!frame&&<details><summary>Start a different draft</summary><div className="lab-fields"><label>Width<input type="number" min="5" max="32" value={width} onChange={e=>setWidth(Number(e.target.value))}/></label><label>Height<input type="number" min="5" max="24" value={height} onChange={e=>setHeight(Number(e.target.value))}/></label><button onClick={blank}>Create blank draft</button><button onClick={()=>{setDraft(structuredClone(DEFAULT_SCENARIO));setError('');}}>Restore original draft</button></div><p>These buttons replace the current draft. Export it first if you want to keep a copy.</p></details>
+    {mode==='layout'&&!frame&&<details><summary>Start a different draft</summary><div className="lab-fields"><label>Canvas width<input type="number" min="5" max="32" value={width} onChange={e=>setWidth(Number(e.target.value))}/></label><label>Canvas height<input type="number" min="5" max="24" value={height} onChange={e=>setHeight(Number(e.target.value))}/></label><button onClick={blank}>Create empty canvas</button><button onClick={()=>{setDraft(structuredClone(DEFAULT_SCENARIO));setError('');}}>Restore original draft</button></div><p>Dimensions set the canvas size, not the room shape. Paint any connected footprint within it. These buttons replace the current draft. Export it first if you want to keep a copy.</p></details>
     }
   </section>;
 }

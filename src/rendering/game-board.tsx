@@ -24,11 +24,12 @@ import { GuardMarker } from './guard-marker.tsx';
 import { tile, centerFor, coordFor } from './board-geometry.ts';
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 
-export function GameBoard({ level, state, aiming, heatmap, showVision, overlays, onThrow, children, label, view = 'top-down', playerFacing = {x:0,y:1}, zoom = 1, cameraResetKey, onZoomChange, interactionId, onInteract }: { onInteract?:(id:string)=>void; interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
+export function GameBoard({ editorMargin=0, level, state, aiming, heatmap, showVision, overlays, onThrow, children, label, view = 'top-down', playerFacing = {x:0,y:1}, zoom = 1, cameraResetKey, onZoomChange, interactionId, onInteract }: { editorMargin?:number; onInteract?:(id:string)=>void; interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
   const { grid } = level;
   const [hoverInteraction,setHoverInteraction]=useState<string>();
   const isometric = view === 'isometric';
-  const bounds = isometric ? isometricBounds(grid.width, grid.height) : {width:grid.width*tile,height:grid.height*tile};
+  const boardBounds = isometric ? isometricBounds(grid.width, grid.height) : {width:grid.width*tile,height:grid.height*tile};
+  const bounds={width:boardBounds.width+editorMargin*2,height:boardBounds.height+editorMargin*2};
   const lightingId = useId().replace(/:/g, "");
   const floorId = `${lightingId}-floor`;
   const center = centerFor(grid), coord = coordFor(grid);
@@ -37,7 +38,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
   const standingBlockers=coverBlockers(state.closedDoors,state.fixtures,false),crouchingBlockers=coverBlockers(state.closedDoors,state.fixtures,true);
   const coverHidden=state.sneaking&&state.guards.some(g=>seesPoint(grid,g.position,g.facing,state.playerPosition,RULES.visionRange,standingBlockers))&&!state.guards.some(g=>seesPoint(grid,g.position,g.facing,state.playerPosition,RULES.recognitionRange,crouchingBlockers));
   const focus = isometric ? projectIsometric(player, grid.height) : player;
-  const camera = useFollowCamera({bounds,target:{x:focus.x,y:focus.y-(isometric?14:0)},zoom,locked:aiming,resetKey:cameraResetKey ?? level,onZoomChange});
+  const camera = useFollowCamera({bounds,target:{x:focus.x+editorMargin,y:focus.y+editorMargin-(isometric?14:0)},zoom,locked:aiming,resetKey:cameraResetKey ?? level,onZoomChange});
   const interaction = !aiming && state.status==='playing' ? (state.interactions.find(item=>item.id===hoverInteraction)??state.interactions.find(item=>item.id===interactionId)) : undefined;
   const fixture = interaction && state.fixtures.find(item=>item.id===interaction.id);
   const fixtureWorld = fixture ? worldFixturePoint(grid,fixture) : null;
@@ -50,6 +51,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
   return (
     <>
     <svg ref={camera} style={{aspectRatio:`${bounds.width} / ${bounds.height}`}} className={`board${isometric ? " board-isometric" : ""}`} viewBox={`0 0 ${bounds.width} ${bounds.height}`} aria-label={label ?? (isometric ? "Isometric stealth level. Mint or monochrome character is player; uniformed characters are guards. Press Q to aim, then click a highlighted diamond to throw a decoy." : "Stealth level. Outlined circle is player, red triangle is guard. Press Q to aim, then click a highlighted tile to throw a decoy.")}>
+      <g transform={`translate(${editorMargin} ${editorMargin})`}>
       <g transform={isometric ? isometricTransform(grid.height) : undefined}>
       <defs>
         <pattern id={floorId} width={tile} height={tile} patternUnits="userSpaceOnUse">
@@ -58,7 +60,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
           <path d={`M ${tile} 0 H 0 V ${tile}`} fill="none" stroke="#1b282e" strokeWidth="0.8" />
         </pattern>
       </defs>
-      <rect width={grid.width*tile} height={grid.height*tile} fill={`url(#${floorId})`} />
+      <path d={grid.walkable.map(cell=>`M${grid.point(cell).x*tile},${grid.point(cell).y*tile}h${tile}v${tile}h-${tile}z`).join(' ')} fill={`url(#${floorId})`}/>
       <g pointerEvents="none" aria-label="Floor lighting">
         {state.fixtures.map((light,index)=>{
           if(light.kind!=='light'||light.changed)return null;
@@ -128,9 +130,9 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
         {overlays.patrol && <polyline points={state.patrol.map(c => { const p = center(c); return `${p.x},${p.y}`; }).join(' ')} fill="none" stroke="#93a9ba" strokeDasharray="2 5" />}
         {overlays.path && <polyline points={state.path.map(c => { const p = center(c); return `${p.x},${p.y}`; }).join(' ')} fill="none" stroke="#ffbd7a" strokeDasharray="5 4" />}
         {overlays.lastSeen && state.lastConfirmed !== null && <circle cx={center(state.lastConfirmed).x} cy={center(state.lastConfirmed).y} r="13" fill="none" stroke="#52e0aa" strokeDasharray="4 3" />}
-        <rect x={exit.x - 12} y={exit.y - 12} width="24" height="24" rx="3" fill={state.hasObjective ? '#52e0aa' : '#78949b'} fillOpacity=".17" stroke={state.hasObjective ? '#52e0aa' : '#78949b'} strokeWidth="2" strokeDasharray="4 2" />
-        <path d={`M ${exit.x - 5} ${exit.y} h 10 m-4 -4 l4 4 -4 4`} fill="none" stroke={state.hasObjective ? '#52e0aa' : '#78949b'} strokeWidth="2" />
-        {!state.hasObjective && <g transform={`translate(${goal.x} ${goal.y})`}><rect x="-10" y="-10" width="20" height="20" rx="2" fill="#79b9f7" transform="rotate(45)" /><rect x="-5" y="-5" width="10" height="10" fill="#25394b" /></g>}
+        {grid.isWalkable(level.exit)&&<g><rect x={exit.x - 12} y={exit.y - 12} width="24" height="24" rx="3" fill={state.hasObjective ? '#52e0aa' : '#78949b'} fillOpacity=".17" stroke={state.hasObjective ? '#52e0aa' : '#78949b'} strokeWidth="2" strokeDasharray="4 2" />
+        <path d={`M ${exit.x - 5} ${exit.y} h 10 m-4 -4 l4 4 -4 4`} fill="none" stroke={state.hasObjective ? '#52e0aa' : '#78949b'} strokeWidth="2" /></g>}
+        {!state.hasObjective && grid.isWalkable(level.objective) && <g transform={`translate(${goal.x} ${goal.y})`}><rect x="-10" y="-10" width="20" height="20" rx="2" fill="#79b9f7" transform="rotate(45)" /><rect x="-5" y="-5" width="10" height="10" fill="#25394b" /></g>}
         {overlays.destination && !(overlays.investigationGhosts && state.mode === 'investigate') && <g opacity=".75"><circle cx={target.x} cy={target.y} r="10" stroke="#ffbd7a" strokeDasharray="3 3" strokeWidth="1.5" fill="none" /><path d={`M ${target.x - 4} ${target.y} h 8 M ${target.x} ${target.y - 4} v 8`} stroke="#ffbd7a" strokeWidth="1.3" /></g>}
         {overlays.sounds && [...state.steps.map(step => ({...step,id:`step-${step.elapsedMs??step.tick}`})), ...state.decoyRipples.map(ripple=>({...ripple,silent:false,id:ripple.id}))].map(step => {
           const origin = 'position' in step&&step.position?{x:step.position.x*tile,y:step.position.y*tile}:center(step.cell);
@@ -156,7 +158,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
             {!isometric && !device.spent && <text x={point.x} y={point.y-10} textAnchor="middle" fill="#f9d48c" stroke="#111719" strokeWidth="3" paintOrder="stroke" fontSize="11">{remaining}</text>}
           </g>;
         })}
-        {!isometric && <g className="player-marker" role="img" aria-label={`Player: ${exposure.label}, ${Math.round(exposure.brightness*100)}% illumination`}>
+        {!isometric && grid.isWalkable(state.player) && <g className="player-marker" role="img" aria-label={`Player: ${exposure.label}, ${Math.round(exposure.brightness*100)}% illumination`}>
           <title>{`${exposure.label} · ${Math.round(exposure.brightness*100)}% illumination. Darkness slows identification; it does not make you invisible.`}</title>
           <circle cx={player.x} cy={player.y} r="14" fill={exposure.body} fillOpacity={exposure.exposed?.1:0} />
           <circle cx={player.x} cy={player.y} r={state.sneaking?6:9} fill={exposure.body} stroke={exposure.outline} strokeWidth="1.5" />
@@ -171,6 +173,7 @@ export function GameBoard({ level, state, aiming, heatmap, showVision, overlays,
       </g>
       {isometric && <IsometricPieces level={level} state={state} playerFacing={playerFacing} interactionId={interaction?.id}/>}
       {overlays.investigationGhosts && <InvestigationTrails grid={grid} guards={state.guards} project={p=>isometric?projectIsometric({x:p.x*tile,y:p.y*tile},grid.height):{x:p.x*tile,y:p.y*tile}}/>}
+      </g>
     </svg>
     {!aiming&&state.status==='playing'&&onInteract&&state.interactions.length>0&&<InteractionPrompt svg={camera} point={promptPoint} choices={[...state.interactions].sort((a,b)=>a.id.localeCompare(b.id))} selected={interactionId} onInteract={onInteract} onHighlight={setHoverInteraction}/>}
     </>

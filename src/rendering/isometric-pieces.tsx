@@ -74,7 +74,7 @@ export function IsometricPieces({ level, state, playerFacing, interactionId }: {
     const p = grid.point(fixture.position), centre = {x:p.x+.5,y:p.y+.5};
     pieces.push({key:`fixture-${fixture.id}`,depth:centre.x+centre.y,node:<PixelFixture selected={fixture.id===interactionId} fixture={fixture} position={project(centre)}/>});
   }
-  pieces.push({key:'player',depth:state.playerPosition.x+state.playerPosition.y,node:<g role="img" aria-label={`Player: ${exposure.label}, ${Math.round(exposure.brightness*100)}% illumination`}>
+  if(grid.isWalkable(state.player)) pieces.push({key:'player',depth:state.playerPosition.x+state.playerPosition.y,node:<g role="img" aria-label={`Player: ${exposure.label}, ${Math.round(exposure.brightness*100)}% illumination`}>
     <title>{`${exposure.label} · Darkness slows identification; it does not make you invisible.`}</title>
     <PixelCharacter position={player} facing={projectDirection(playerFacing)} colour="#5acb9b" shadow={!exposure.exposed} crouched={state.sneaking} step={Math.floor(state.playerPosition.x*8+state.playerPosition.y*13)}/>
   </g>});

@@ -12,6 +12,7 @@ export class Grid {
   readonly height: number;
   readonly size: number;
   readonly walls: ReadonlySet<Cell>;
+  readonly voids: ReadonlySet<Cell>;
   readonly walkable: readonly Cell[];
   readonly neighbours: readonly (readonly Cell[])[];
 
@@ -38,12 +39,14 @@ export class Grid {
       this.boundaryTokens.set(edge.id,-2-index);
       (edge.axis==='x'?this.verticalEdges:this.horizontalEdges)[edge.y*(this.width+1)+edge.x]=edge;
     });
-    const walls = new Set<Cell>();
+    const walls = new Set<Cell>(), voids = new Set<Cell>();
     rows.forEach((row, y) => [...row].forEach((tile, x) => {
       if (tile === '#') walls.add(this.cell(x, y));
+      if (tile === ' ') voids.add(this.cell(x, y));
     }));
     this.walls = walls;
-    this.walkable = Array.from({ length: this.size }, (_, i) => i).filter(i => !walls.has(i));
+    this.voids = voids;
+    this.walkable = Array.from({ length: this.size }, (_, i) => i).filter(i => !walls.has(i) && !voids.has(i));
     this.neighbours = Array.from({ length: this.size }, (_, i) => {
       if (!this.isWalkable(i)) return [];
       const { x, y } = this.point(i);
@@ -59,7 +62,7 @@ export class Grid {
   point(cell: Cell): Vector { return { x: cell % this.width, y: Math.floor(cell / this.width) }; }
 
   isWalkable(cell: Cell): boolean {
-    return Number.isInteger(cell) && cell >= 0 && cell < this.size && !this.walls.has(cell);
+    return Number.isInteger(cell) && cell >= 0 && cell < this.size && !this.walls.has(cell) && !this.voids.has(cell);
   }
 
   /** Negative blocker tokens represent closed boundary doors without occupying either floor cell. */

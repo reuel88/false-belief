@@ -63,3 +63,50 @@ TimelineEditor owns the Layout / Objects / Actors / Test mode. Build modes alway
 ObjectPalette provides searchable categories and click/drag placement using catalog defaults. EditorCanvas transforms pointer/drop coordinates through the rendered surface matrix, so top-down and isometric views share placement rules. Context controls follow the selected fixture and offer duplicate/delete and expandable properties. Zoom and fit change only the camera.
 
 ReplayTracks displays player, guard and civilian rows with authored edit markers and the current playhead. These are edit tracks, not invented motion clips; movement is inspected by scrubbing the simulation. The timeline is mounted only in Test mode. Presets, import/export and group tools remain available under expandable panels.
+
+### Empty canvas and room footprints
+
+Scenario rows distinguish floor (`.`), solid wall (`#`), and empty space (` `).
+`Grid.voids` is impassable but is not rendered as a wall or floor. Round-tripping a
+level preserves empty cells. Canvas dimensions bound the drawing area; they no
+longer determine the room footprint. Existing scenarios remain compatible.
+
+New drafts leave required markers at `-1` until placed. `draft-preview.ts` keeps
+preview-only actor placeholders separate from authored data, so an empty or
+unfinished layout can render without satisfying playable-level validation.
+Testing/export still require valid actor placements and connected floor. Terrain
+strokes commit atomically on pointer release and use the ordinary undo history;
+erasing occupied floor is rejected rather than deleting its objects implicitly.
+
+Floor Rectangle is the default tool for a new canvas. Drawing adds floor to the
+terrain. `floor-shapes.ts` derives connected components from shared tile edges,
+so touching rectangles and brush-painted tiles form one selectable shape; diagonal
+contact alone does not merge them. Selection is available in both Floor Rectangle
+and Select / Move modes. The outline has no internal seams. Each straight outline
+segment has a resize handle, including the inset edges of L-shaped rooms; rectangular
+shapes also expose corner handles. Moving translates the footprint without filling
+its notches. Actors, objects and boundary walls stay in place, and edits cannot
+remove occupied floor.
+
+Shape identity is derived from rows rather than saved separately, so export/import,
+undo and tile touch-ups all use the same geometry. Legacy `floorAreas` and
+`floorBaseRows` documents still import; the first terrain edit bakes them into rows.
+`floor-rectangle-tools.tsx` owns pointer capture, grid snapping and transient previews.
+Only pointer release updates history. Escape and pointer cancellation discard the
+preview. A reshape that disconnects floor remains editable, with normal playable-
+level validation explaining the issue.
+
+### Resizing the canvas
+
+Layout's Resize Canvas tool edits the current base draft rather than creating a new
+one. `resize-canvas.ts` accepts bounds in the old map's coordinates and atomically
+remaps all cell indices, boundary coordinates, civilian routines, case destinations
+and search-area locations. IDs and links are preserved. Unplaced markers remain
+`-1`. Shrinking may remove only empty margins, including protection for boundaries
+that exist independently of floor. Current size limits remain 5–32 by 5–24 tiles.
+
+`canvas-resize-tools.tsx` provides eight handles, a live size preview, invalid-state
+colouring and Escape cancellation. GameBoard adds editor-only margin while this
+tool is active so border handles are reachable in either projection. The draft is
+updated once on release through normal history. Recorded takes keep their original
+scenario and dimensions; resizing is not offered while editing a replay frame.
