@@ -35,3 +35,10 @@ export function loadPrefabs(storage:Pick<Storage,'getItem'>):Prefab[]{
   return value.map(parsePrefab);
 }
 export function savePrefabs(storage:Pick<Storage,'setItem'>,prefabs:Prefab[]){if(prefabs.length>100)throw new Error('Keep at most 100 presets.');prefabs.forEach(parsePrefab);storage.setItem(PREFAB_STORAGE_KEY,JSON.stringify(prefabs));}
+
+/** Session-only capture from an authored draft; saved/imported presets retain strict validation. */
+export function captureDraftGroup(s:Scenario,ids:readonly string[]):Prefab {
+  if(!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!s.fixtures.some(f=>f.id===id)))throw new Error('Select existing objects to copy.');
+  if(s.fixtures.some(f=>ids.includes(f.id)&&f.kind==='door'&&f.edgeId))throw new Error('Use edge tools for boundary doors.');
+  return structuredClone({schemaVersion:1,name:'Object group',source:s,ids:[...ids]});
+}

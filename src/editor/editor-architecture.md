@@ -306,3 +306,16 @@ ignored. Storage failures leave favorites usable for the session and show a warn
 Favorite buttons are siblings of placement buttons so starring never places an object.
 Search/category changes do not change the active placement tool. Empty results provide
 an explicit Show all objects action. Existing click and drag placement remain intact.
+
+### Draft group duplication previews
+
+`captureDraftGroup` captures selected fixture IDs from the current authored draft
+without requiring a playable level. Saved/imported prefab validation is unchanged.
+Duplicate selected uses this path for multiple fixtures; single fixtures retain their
+customized-copy workflow. Boundary doors remain excluded.
+
+`PrefabPlacementPreview` displays all member footprints, including rotated cars,
+and identifies the first fixture as the placement anchor. Preview and commit both
+use `placePrefab`, preserving relative positions and remapping internal switch links.
+Any invalid member rejects the complete placement. Each accepted click is one history
+entry. V or Escape exits. The same preview is used when placing a saved object preset.
