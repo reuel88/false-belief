@@ -134,3 +134,21 @@ panel source. A future acoustic pass can refine this without changing geometry.
 
 Recordings now use engine 1.6. Older recordings explicitly silence door noise to
 preserve their outcomes. Legacy door definitions remain silent until converted.
+
+## Automatic closing
+
+**Auto-close delay · s** is an optional operation policy shared by all presets.
+Zero means manual; 1–30 seconds starts counting only after the panel is fully
+open. Occupancy resets the countdown, so people have the full delay after clearing
+the doorway. The same occupied-door safety applies if someone interrupts closing.
+Instant-operation doors also support this policy.
+
+The timer advances on simulation time, so pause and speed controls apply. Editing
+fixture definitions resets its countdown; replay rebuilds it from recorded inputs.
+Automatic operation is attributed to `automatic`, not the player, and does not
+emit the player-operation hearing event. NPCs can still deliberately close a door
+earlier; auto-close is a fallback, not a minimum-open guarantee.
+
+This additive field defaults to manual for existing files. Locks, credentials and
+remote controls remain future work; the automatic timer does not introduce a
+new door type or special-case actor behaviour.

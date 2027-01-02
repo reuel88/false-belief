@@ -71,6 +71,7 @@ export class Environment {
   // Fixture identity detects edits; the physical signature keeps visual-only
   // door animation from invalidating cached illumination height layers.
   private lightingFixtures?: readonly FixtureState[];
+  private doorOpenTimes=new Map<string,number>();
   private lightingSignature='';
   private lighting = new Map<number, readonly number[]>();
   private disturbanceHistory = new Map<string, {tick: number; count: number}>();
@@ -109,6 +110,7 @@ export class Environment {
     this.fixtures = fixtures.map(f => ({...f, changed: false, revision: 0, position: f.cell, changedBy: null,...(f.kind==='door'&&f.edgeId&&doorDuration(grid.boundaries.find(e=>e.id===f.edgeId)?.door)>0?{doorMotion:{phase:'closed' as const,progress:0}}:{})}));
   }
   reconcile(definitions:readonly Fixture[]):void {
+    this.doorOpenTimes.clear();
     const checked=new Environment(this.grid,definitions);
     this.fixtures=checked.fixtures.map(f=>{
       const old=this.fixtures.find(o=>o.id===f.id&&o.kind===f.kind);
@@ -212,8 +214,22 @@ export class Environment {
   /** Called once per simulation frame, with all occupants before movement. */
   advanceDoors(seconds:number,occupied:ReadonlySet<Cell>,positions?:readonly Vector[]):string[] {
     const messages:string[]=[];let updated=false;
+    if(!Number.isFinite(seconds)||seconds<=0)return messages;
     const next=this.fixtures.map(f=>{
-      if(f.kind!=='door'||!f.doorMotion||!f.edgeId)return f;
+      if(f.kind!=='door'||!f.edgeId)return f;
+      const definition=this.grid.boundaries.find(e=>e.id===f.edgeId)?.door;
+      const delay=definition?.autoCloseSeconds??0;
+      const occupiedDoor=this.doorOccupied(f,occupied,positions);
+      if(delay>0&&f.changed&&doorIsPassable(f.doorMotion,f.changed)&&!occupiedDoor){
+        const elapsed=(this.doorOpenTimes.get(f.id)??0)+seconds;
+        this.doorOpenTimes.set(f.id,elapsed);
+        if(elapsed+1e-9>=delay){
+          this.doorOpenTimes.delete(f.id);updated=true;
+          messages.push(`${f.name}: door closing automatically.`);
+          return {...f,changed:false,changedBy:'automatic',revision:f.revision+1,...(f.doorMotion?{doorMotion:requestDoorMotion(f.doorMotion,false)}:{})};
+        }
+      }else this.doorOpenTimes.delete(f.id);
+      if(!f.doorMotion)return f;
       const duration=doorDuration(this.grid.boundaries.find(e=>e.id===f.edgeId)?.door);
       const motion=advanceDoorMotion(f.doorMotion,seconds,duration,this.doorOccupied(f,occupied,positions));
       if(motion===f.doorMotion)return f;

@@ -120,3 +120,26 @@ test('player door operations emit one audible ripple and silent doors do not',()
   }finally{game.dispose();}
  }
 });
+
+test('auto-close waits for full opening and resets its delay while occupied',()=>{
+ const {grid,fixtures}=world(1);
+ const edges=grid.boundaries.map(e=>e.kind==='door'?{...e,door:{...e.door!,autoCloseSeconds:2}}:e);
+ const env=new Environment(new Grid(Array(14).fill('.'.repeat(12)),edges),fixtures);
+ env.guardAction('door',29,'A','open-door');
+ env.advanceDoors(1,new Set());assert.equal(door(env).doorMotion?.phase,'open');
+ env.advanceDoors(1,new Set());assert.equal(door(env).changed,true);
+ env.advanceDoors(3,new Set([29]),[{x:6,y:3.5}]);assert.equal(door(env).changed,true);
+ env.advanceDoors(1,new Set());assert.equal(door(env).changed,true);
+ env.advanceDoors(1,new Set());assert.equal(door(env).doorMotion?.phase,'closing');
+ env.advanceDoors(1,new Set());assert.equal(door(env).doorMotion?.phase,'closed');
+});
+
+test('instant doors support auto-close and absent policy stays manual',()=>{
+ for(const autoCloseSeconds of [0,2]){
+  const {grid,fixtures}=world(0);
+  const edges=grid.boundaries.map(e=>e.kind==='door'?{...e,door:{...e.door!,autoCloseSeconds}}:e);
+  const env=new Environment(new Grid(Array(14).fill('.'.repeat(12)),edges),fixtures);
+  env.guardAction('door',29,'A','open-door');env.advanceDoors(2,new Set());
+  assert.equal(door(env).changed,autoCloseSeconds===0);
+ }
+});
