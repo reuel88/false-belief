@@ -11,7 +11,7 @@ export function setupRoomLighting(s:Scenario,options:RoomLightingOptions):{scena
  const rooms=buildingRooms(s),cells=rooms.find(r=>r.includes(cell));if(!cells)throw new Error('Select a room.');
  const door=roomEntrances(s,cells).find(e=>e.id===doorId);if(!door)throw new Error('Add a door to this room first.');
  const set=new Set(cells),occupied=reserved(s),candidates:number[]=[];
- for(const edge of s.boundaries??[]){if(edge.kind!=='wall'||edge.axis!==door.axis||(edge.axis==='x'?edge.x!==door.x||Math.abs(edge.y-door.y)!==1:edge.y!==door.y||Math.abs(edge.x-door.x)!==1))continue;
+ for(const edge of s.boundaries??[]){if(edge.kind!=='wall'||edge.axis!==door.axis||(edge.axis==='x'?edge.x!==door.x||!(edge.y===door.y-1||edge.y===door.y+(door.length??1)):edge.y!==door.y||!(edge.x===door.x-1||edge.x===door.x+(door.length??1))))continue;
   const points=edge.axis==='x'?[{x:edge.x-1,y:edge.y},{x:edge.x,y:edge.y}]:[{x:edge.x,y:edge.y-1},{x:edge.x,y:edge.y}];
   for(const p of points){const c=p.y*w+p.x;if(p.x>=0&&p.x<w&&p.y>=0&&p.y<s.rows.length&&set.has(c)&&(!occupied.has(c)||s.fixtures.some(f=>f.kind==='switch'&&f.cell===c)))candidates.push(c);}
  }

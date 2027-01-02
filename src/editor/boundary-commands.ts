@@ -1,3 +1,5 @@
+import {setDoorOpening,restoreDoorWall} from './door-commands.ts';
+import {edgeContains} from '../game/world/edge-geometry.ts';
 import {reconcileRoomAreas} from './room-commands.ts';
 import type { Scenario } from '../scenarios/scenario.ts';
 import type { Boundary } from '../game/world/edge-geometry.ts';
@@ -5,7 +7,8 @@ import type { Boundary } from '../game/world/edge-geometry.ts';
 export function editBoundary(draft:Scenario,axis:'x'|'y',x:number,y:number,kind:'wall'|'door',remove=false):Scenario {
       const width=draft.rows[0].length,height=draft.rows.length;
       if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>(axis==='x'?width:width-1)||y>(axis==='y'?height:height-1))throw new Error('Edge is outside the map.');
-      const next=structuredClone(draft),existing=next.boundaries?.find(e=>e.axis===axis&&e.x===x&&e.y===y);
+      const next=structuredClone(draft),existing=next.boundaries?.find(e=>edgeContains(e,axis,x,y));
+      if(existing?.door){const restored=restoreDoorWall(draft,existing.id);return remove||kind==='wall'?reconcileRoomAreas(draft,restored):draft;}
       next.schemaVersion=2;next.boundaries=(next.boundaries??[]).filter(e=>e!==existing);
       next.fixtures=next.fixtures.filter(f=>!(f.kind==='door'&&f.edgeId===existing?.id&&f.edgeId));
       if(!remove){
@@ -28,6 +31,7 @@ export function editBoundary(draft:Scenario,axis:'x'|'y',x:number,y:number,kind:
 /** Move one boundary atomically, preserving door identity and authored metadata. */
 export function moveBoundary(draft:Scenario,id:string,x:number,y:number):Scenario {
   const edge=draft.boundaries?.find(e=>e.id===id);
+  if(edge?.door)return moveBoundaries(draft,[id],x-edge.x,y-edge.y);
   if(!edge)throw new Error('Select the wall or door again.');
   const width=draft.rows[0].length,height=draft.rows.length;
   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>(edge.axis==='x'?width:width-1)||y>(edge.axis==='y'?height:height-1))throw new Error('Keep the wall or door inside the map.');
@@ -49,7 +53,9 @@ export function moveBoundary(draft:Scenario,id:string,x:number,y:number):Scenari
 }
 
 export function removeBoundaries(draft:Scenario,ids:readonly string[]):Scenario {
-  const selected=new Set(ids);
+  let base=draft;for(const id of ids)if(base.boundaries?.find(e=>e.id===id)?.door)base=restoreDoorWall(base,id);
+  const restored=new Set(ids.filter(id=>draft.boundaries?.find(e=>e.id===id)?.door));
+  draft=base;const selected=new Set(ids.filter(id=>!restored.has(id)));
   return reconcileRoomAreas(draft,{...draft,boundaries:draft.boundaries?.filter(e=>!selected.has(e.id)),fixtures:draft.fixtures.filter(f=>!(f.kind==='door'&&f.edgeId&&selected.has(f.edgeId))),searchAreas:undefined});
 }
 /** Translate the selection as one transaction; selected edges may occupy each other's old locations. */
@@ -58,6 +64,13 @@ export function moveBoundaries(draft:Scenario,ids:readonly string[],dx:number,dy
   const selected=new Set(ids),edges=draft.boundaries?.filter(e=>selected.has(e.id))??[];
   if(edges.length!==selected.size)throw new Error('Select the walls and doors again.');
   if(!edges.length||dx===0&&dy===0)return draft;
+  const spanDoors=edges.filter(e=>e.kind==='door'&&(e.door||(e.length??1)>1));
+  if(spanDoors.length){
+    let next=draft;for(const e of spanDoors)next=restoreDoorWall(next,e.id);
+    const rest=ids.filter(id=>!spanDoors.some(e=>e.id===id));if(rest.length)next=moveBoundaries(next,rest,dx,dy);
+    for(const e of spanDoors)next=setDoorOpening(next,{...e,x:e.x+dx,y:e.y+dy},draft.fixtures.find(f=>f.kind==='door'&&f.edgeId===e.id));
+    return reconcileRoomAreas(draft,next);
+  }
   const width=draft.rows[0].length,height=draft.rows.length;
   const moved=edges.map(e=>({...e,x:e.x+dx,y:e.y+dy}));
   for(const e of moved){

@@ -1,3 +1,4 @@
+import {restoreDoorWall} from './door-commands.ts';
 import {fixtureCells} from '../game/world/fixture-footprint.ts';
 import {validateCarPlacement} from './validate-car-placement.ts';
 import type { Fixture } from '../game/world/environment.ts';
@@ -34,6 +35,7 @@ export function placeObject(s: Scenario, tool: ObjectTool, cell: number, rotatio
 /** Remove dependent links in the same undoable operation. */
 export function removeObjects(s: Scenario, ids: readonly string[]): Scenario {
   const removed = new Set(ids);
+  for(const f of s.fixtures)if(removed.has(f.id)&&f.kind==='door'&&f.edgeId&&s.boundaries?.some(e=>e.id===f.edgeId&&(e.door||(e.length??1)>1)))s=restoreDoorWall(s,f.edgeId);
   const edges = new Set(s.fixtures.flatMap(f => removed.has(f.id) && f.kind === 'door' && f.edgeId ? [f.edgeId] : []));
   return { ...s,
     fixtures: s.fixtures.filter(f => !removed.has(f.id)).map(f => f.kind === 'switch' ? { ...f, lightIds: f.lightIds.filter(id => !removed.has(id)) } : f),

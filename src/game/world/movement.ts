@@ -29,8 +29,8 @@ export function moveBody(grid:Grid,from:Vector,delta:Vector,blocked:ReadonlySet<
   return p;
 }
 /** Continuous segment versus solid tile bounds. Tangent wall corners block visibility. */
-export function lineClearPoints(grid:Grid,a:Vector,b:Vector,blocked:ReadonlySet<Cell>=new Set()):boolean {
-  if(!grid.edgeLineClear(a,b,blocked))return false;
+export function lineClearPoints(grid:Grid,a:Vector,b:Vector,blocked:ReadonlySet<Cell>=new Set(),purpose:'physical'|'optical'='optical'):boolean {
+  if(!grid.edgeLineClear(a,b,blocked,purpose))return false;
   if(!grid.isWalkable(positionCell(grid,a))||!grid.isWalkable(positionCell(grid,b)))return false;
   for(let y=Math.floor(Math.min(a.y,b.y));y<=Math.floor(Math.max(a.y,b.y));y++)for(let x=Math.floor(Math.min(a.x,b.x));x<=Math.floor(Math.max(a.x,b.x));x++){
     const c=grid.cell(x,y);if(grid.isWalkable(c)&&!blocked.has(c))continue;

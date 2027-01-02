@@ -1,3 +1,4 @@
+import {edgeEnds,edgeUnits} from '../game/world/edge-geometry.ts';
 import type {Scenario} from '../scenarios/scenario.ts';
 import {buildingRooms,roomBounds,roomEdgeKey,roomPerimeter,reconcileRoomAreas} from './room-commands.ts';
 import {fixtureCells,fixtureOffsets} from '../game/world/fixture-footprint.ts';
@@ -33,9 +34,9 @@ export function placeRoomPreset(s:Scenario,p:RoomPreset,cell:number,turns:number
  if(dest.some(c=>s.rows[Math.floor(c/w)][c%w]!==' '))throw new Error('Place the room on empty canvas.');
  const used=new Set([...(s.boundaries??[]).map(e=>e.id),...s.fixtures.map(f=>f.id)]),fresh=(base:string)=>{let id=base,n=2;while(used.has(id))id=`${base}-${n++}`;used.add(id);return id;};
  const edgeIds=new Map<string,string>(),objectIds=new Map(src.fixtures.map(f=>[f.id,fresh(f.id)]));
- const boundaries=src.boundaries!.map(e=>{const a=point(e.x,e.y),z=point(e.x+(e.axis==='y'?1:0),e.y+(e.axis==='x'?1:0)),axis=a.x===z.x?'x' as const:'y' as const;const next={...e,axis,x:Math.min(a.x,z.x),y:Math.min(a.y,z.y),id:fresh(e.id)};edgeIds.set(e.id,next.id);return next;});
- const existing=new Map((s.boundaries??[]).map(e=>[roomEdgeKey(e),e]));
- for(const e of boundaries){const old=existing.get(roomEdgeKey(e));if(old&&!(old.kind==='wall'&&e.kind==='wall'))throw new Error('A wall or door conflicts with this room.');if(old){for(const [id,freshId] of edgeIds)if(freshId===e.id)edgeIds.set(id,old.id);}}
+ const boundaries=src.boundaries!.map(e=>{const a=point(e.x,e.y),z=point(edgeEnds(e)[1].x,edgeEnds(e)[1].y),axis=a.x===z.x?'x' as const:'y' as const;const next={...e,axis,x:Math.min(a.x,z.x),y:Math.min(a.y,z.y),id:fresh(e.id),...(e.door?{door:{...e.door,direction:(a.x>z.x||a.y>z.y?(e.door.direction==='end'?'start':'end'):(e.door.direction??'start')) as 'start'|'end'}}:{})};edgeIds.set(e.id,next.id);return next;});
+ const existing=new Map((s.boundaries??[]).flatMap(e=>edgeUnits(e).map(u=>[roomEdgeKey(u),e] as const)));
+ for(const e of boundaries.flatMap(edgeUnits)){const old=existing.get(roomEdgeKey(e));if(old&&!(old.kind==='wall'&&e.kind==='wall'))throw new Error('A wall or door conflicts with this room.');if(old){for(const [id,freshId] of edgeIds)if(freshId===e.id)edgeIds.set(id,old.id);}}
  const fixtures=src.fixtures.map(f=>{let next={...f,id:objectIds.get(f.id)!,cell:map(f.cell)};
   if(f.kind==='furniture'&&f.style==='car'){
    const rotation=((f.rotation??0)+turns*90)%360 as 0|90|180|270,target=new Set(fixtureCells(f,sw).map(map));let anchor:number|undefined;

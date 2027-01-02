@@ -1,4 +1,5 @@
-import { segmentHitsEdge } from './edge-geometry.ts';
+import {doorProperties,validDoorDefinition} from './door-definition.ts';
+import { edgeUnits, segmentHitsEdge } from './edge-geometry.ts';
 import type { Boundary } from './edge-geometry.ts';
 import { AI } from '../config/ai-config.ts';
 export type Cell = number;
@@ -30,14 +31,17 @@ export class Grid {
     this.size = this.width * this.height;
     const ids=new Set<string>(),edges=new Set<string>();
     for(const edge of boundaries){
+      const length=edge.length??1;
+      if(!Number.isInteger(length)||length<1||length>Math.max(this.width,this.height))throw new Error('Invalid boundary length.');
+      const units=edgeUnits(edge);
       const key=`${edge.axis}:${edge.x}:${edge.y}`;
-      if(!edge.id||ids.has(edge.id)||edges.has(key)||!['wall','door'].includes(edge.kind)||!['x','y'].includes(edge.axis)||!Number.isInteger(edge.x)||!Number.isInteger(edge.y)||edge.x<0||edge.y<0||edge.x>this.width-(edge.axis==='y'?1:0)||edge.y>this.height-(edge.axis==='x'?1:0))throw new Error('Invalid or duplicate tile boundary.');
-      ids.add(edge.id);edges.add(key);
+      if(!validDoorDefinition(edge.door)||(edge.kind!=='door'&&edge.door!==undefined)||units.some(e=>edges.has(`${e.axis}:${e.x}:${e.y}`))||!edge.id||ids.has(edge.id)||edges.has(key)||!['wall','door'].includes(edge.kind)||!['x','y'].includes(edge.axis)||!Number.isInteger(edge.x)||!Number.isInteger(edge.y)||edge.x<0||edge.y<0||edge.x>this.width-(edge.axis==='y'?length:0)||edge.y>this.height-(edge.axis==='x'?length:0))throw new Error('Invalid or duplicate tile boundary.');
+      ids.add(edge.id);for(const e of units)edges.add(`${e.axis}:${e.x}:${e.y}`);
     }
     this.boundaries=boundaries.map(edge=>({...edge}));
     this.boundaries.forEach((edge,index)=>{
       this.boundaryTokens.set(edge.id,-2-index);
-      (edge.axis==='x'?this.verticalEdges:this.horizontalEdges)[edge.y*(this.width+1)+edge.x]=edge;
+      for(const unit of edgeUnits(edge))(edge.axis==='x'?this.verticalEdges:this.horizontalEdges)[unit.y*(this.width+1)+unit.x]=edge;
     });
     const walls = new Set<Cell>(), voids = new Set<Cell>();
     rows.forEach((row, y) => [...row].forEach((tile, x) => {
@@ -74,7 +78,7 @@ export class Grid {
     return (axis==='x'?this.verticalEdges:this.horizontalEdges)[y*(this.width+1)+x];
   }
   edgeBlocked(edge:Boundary,blocked:ReadonlySet<Cell>):boolean {return edge.kind==='wall'||blocked.has(this.edgeToken(edge.id));}
-  edgeLineClear(a:Vector,b:Vector,blocked:ReadonlySet<Cell>=new Set()):boolean {
+  edgeLineClear(a:Vector,b:Vector,blocked:ReadonlySet<Cell>=new Set(),purpose:'physical'|'optical'='optical'):boolean {
     // Visit integer grid lines crossed by the segment, rather than every wall.
     // Keep the exact intersection predicate for tangent and collinear corners.
     for (const axis of ['x','y'] as const) {
@@ -87,7 +91,7 @@ export class Grid {
         const high=parallel?Math.max(a[other],b[other]):along;
         for(let unit=Math.max(0,Math.floor(low-1e-10));unit<=Math.min((axis==='x'?this.height:this.width)-1,Math.floor(high+1e-10));unit++){
           const edge=axis==='x'?this.verticalEdges[unit*(this.width+1)+line]:this.horizontalEdges[line*(this.width+1)+unit];
-          if(edge&&this.edgeBlocked(edge,blocked)&&segmentHitsEdge(a,b,edge))return false;
+          if(edge&&!(purpose==='optical'&&edge.kind==='door'&&doorProperties(edge.door).material==='glass')&&this.edgeBlocked(edge,blocked)&&segmentHitsEdge(a,b,edge))return false;
         }
       }
     }
@@ -141,11 +145,11 @@ export class Grid {
   }
 
   /** Grid ray from centre to centre. No seeing diagonally through wall corners. */
-  lineClear(from: Cell, to: Cell, blocked: ReadonlySet<Cell> = new Set()): boolean {
+  lineClear(from: Cell, to: Cell, blocked: ReadonlySet<Cell> = new Set(),purpose:'physical'|'optical'='optical'): boolean {
     const clear = (cell: Cell) => this.isWalkable(cell) && !blocked.has(cell);
     if (!clear(from) || !clear(to)) return false;
     const a = this.point(from), b = this.point(to);
-    if(!this.edgeLineClear({x:a.x+.5,y:a.y+.5},{x:b.x+.5,y:b.y+.5},blocked))return false;
+    if(!this.edgeLineClear({x:a.x+.5,y:a.y+.5},{x:b.x+.5,y:b.y+.5},blocked,purpose))return false;
     let x = a.x, y = a.y;
     const dx = Math.abs(b.x - x), dy = Math.abs(b.y - y);
     const sx = Math.sign(b.x - x), sy = Math.sign(b.y - y);

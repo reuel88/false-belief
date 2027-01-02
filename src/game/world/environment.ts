@@ -1,7 +1,7 @@
 import type {SearchArea} from '../ai/room-search.ts';
 import { fixtureCells } from './fixture-footprint.ts';
 import { HEIGHTS, furnitureOccludes } from './elevation.ts';
-import { distanceToEdge, edgeMidpoint } from './edge-geometry.ts';
+import { closestEdgePoint, distanceToEdge, edgeMidpoint } from './edge-geometry.ts';
 import { cellCenter, lineClearPoints, MOVEMENT } from './movement.ts';
 import { AI } from '../config/ai-config.ts';
 import type { Cell, Grid, Vector } from './grid.ts';
@@ -38,7 +38,7 @@ export function switchMount(grid:Grid,fixture:FixtureState) {
   const centre=cellCenter(grid,fixture.position);
   const mount = grid.boundaries.filter(e=>e.kind==='wall').map(edge=>{
     const point=edgeMidpoint(edge),distance=Math.hypot(point.x-centre.x,point.y-centre.y);
-    const besideDoor=grid.boundaries.some(d=>d.kind==='door'&&d.axis===edge.axis&&(edge.axis==='x'?d.x===edge.x&&Math.abs(d.y-edge.y)===1:d.y===edge.y&&Math.abs(d.x-edge.x)===1));
+    const besideDoor=grid.boundaries.some(d=>d.kind==='door'&&d.axis===edge.axis&&(edge.axis==='x'?d.x===edge.x&&(edge.y===d.y-1||edge.y===d.y+(d.length??1)):d.y===edge.y&&(edge.x===d.x-1||edge.x===d.x+(d.length??1))));
     const side=edge.axis==='x'?Math.sign(centre.x-point.x):Math.sign(centre.y-point.y);
     const reach={x:point.x+(edge.axis==='x'?side*.08:0),y:point.y+(edge.axis==='y'?side*.08:0)};
     return {edge,point,reach,distance,score:distance-(besideDoor?.6:0)};
@@ -145,12 +145,14 @@ export class Environment {
     return this.snapshot().flatMap(f => {
       if(f.kind==='furniture')return [];
       if(f.kind==='light' && (f.mounting==='ceiling'||this.controller(f.id)))return [];
-      const target=fixturePoint(this.grid,f),distance=Math.hypot(target.x-position.x,target.y-position.y);
+      const edge=f.kind==='door'&&f.edgeId?this.grid.boundaries.find(e=>e.id===f.edgeId):undefined;
+      const target=edge?closestEdgePoint(position,edge):fixturePoint(this.grid,f),distance=Math.hypot(target.x-position.x,target.y-position.y);
       if(distance>INTERACTION_RADIUS+1e-9)return [];
       const blocked=new Set(closed);
       // The door being operated is the destination; other closed doors still block reach.
       if(f.kind==='door')blocked.delete(f.edgeId?this.grid.edgeToken(f.edgeId):f.cell);
-      if(!lineClearPoints(this.grid,position,target,blocked))return [];
+      const reach=edge?{x:target.x+(position.x-target.x)*1e-6,y:target.y+(position.y-target.y)*1e-6}:target;
+      if(!lineClearPoints(this.grid,position,reach,blocked,'physical'))return [];
       const label=f.kind==='door'?`${f.changed?'Close':'Open'} door`:(f.kind==='light'||f.kind==='switch')?`Light ${f.changed?'on':'off'}`:`${f.changed?'Put back':'Move'} case`;
       return [{id:f.id,label,distance}];
     }).sort((a,b)=>a.distance-b.distance || a.id.localeCompare(b.id));

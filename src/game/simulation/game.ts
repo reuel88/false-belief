@@ -158,7 +158,7 @@ export class Game {
     if (!grid.isWalkable(cell) || cell === this.player) return 'Choose a different floor tile.';
     const a = this.freeMovement?this.playerPosition:grid.point(this.player), b = this.freeMovement?cellCenter(grid,cell):grid.point(cell);
     if (Math.hypot(a.x - b.x, a.y - b.y) > RULES.throwRange) return `Decoy range is ${RULES.throwRange} tiles.`;
-    if (!(this.freeMovement?lineClearPoints(grid,a,b,blocked):grid.lineClear(this.player, cell, blocked))) return 'A wall or closed door blocks the throw.';
+    if (!(this.freeMovement?lineClearPoints(grid,a,b,blocked,'physical'):grid.lineClear(this.player, cell, blocked,'physical'))) return 'A wall or closed door blocks the throw.';
     return null;
   }
 
@@ -178,7 +178,7 @@ export class Game {
     return new Set(this.freeMovement ? [this.playerPosition,...this.agents.map(a=>a.sensorState().position),...this.civilians.snapshot().map(c=>c.position)].flatMap(p=>occupiedCells(this.level.grid,p)) : [this.player,...this.agents.map(a=>a.sensorState().guard),...this.civilians.snapshot().map(c=>c.cell)]);
   }
   private caught():boolean {
-    return this.agents.some(a=>this.freeMovement ? distance(this.playerPosition,a.sensorState().position)<=MOVEMENT.captureDistance && lineClearPoints(this.level.grid,this.playerPosition,a.sensorState().position,this.environment.closedDoors()) : a.sensorState().guard===this.player);
+    return this.agents.some(a=>this.freeMovement ? distance(this.playerPosition,a.sensorState().position)<=MOVEMENT.captureDistance && lineClearPoints(this.level.grid,this.playerPosition,a.sensorState().position,this.environment.closedDoors(),'physical') : a.sensorState().guard===this.player);
   }
   private at(cell:Cell):boolean {return this.freeMovement ? distance(this.playerPosition,cellCenter(this.level.grid,cell))<=.45 : this.player===cell;}
   step(input: GameInput = {}): Snapshot {

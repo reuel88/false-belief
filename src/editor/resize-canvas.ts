@@ -8,7 +8,7 @@ export function resizeCanvas(s:Scenario,b:CanvasBounds):Scenario {
   for(let y=0;y<s.rows.length;y++)for(let x=0;x<oldWidth;x++)if(s.rows[y][x]!==' '&&!inside(x,y))throw new Error('The canvas cannot cut through existing floor or walls.');
   const cells=[...reserved(s),...(s.searchAreas??[]).flatMap(a=>[...a.cells,...a.entrances??[],...a.viewpoints??[]])];
   if(cells.some(c=>c>=0&&!inside(c%oldWidth,Math.floor(c/oldWidth))))throw new Error('The canvas cannot cut through objects, actors or routes.');
-  for(const e of s.boundaries??[])if(e.x<b.left||e.y<b.top||e.x+(e.axis==='y'?1:0)>b.right||e.y+(e.axis==='x'?1:0)>b.bottom)throw new Error('The canvas cannot cut through an edge wall or door.');
+  for(const e of s.boundaries??[])if(e.x<b.left||e.y<b.top||e.x+(e.axis==='y'?(e.length??1):0)>b.right||e.y+(e.axis==='x'?(e.length??1):0)>b.bottom)throw new Error('The canvas cannot cut through an edge wall or door.');
   if(b.left===0&&b.top===0&&width===oldWidth&&height===s.rows.length)return s;
   const cell=(c:number)=>c<0?c:(Math.floor(c/oldWidth)-b.top)*width+c%oldWidth-b.left;
   const rows=Array.from({length:height},(_,y)=>Array.from({length:width},(_,x)=>s.rows[y+b.top]?.[x+b.left]??' ').join(''));

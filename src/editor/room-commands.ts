@@ -1,3 +1,5 @@
+import {Grid} from '../game/world/grid.ts';
+import {edgeUnits,distanceToEdge} from '../game/world/edge-geometry.ts';
 import type {Scenario} from '../scenarios/scenario.ts';
 import type {Boundary} from '../game/world/edge-geometry.ts';
 import {floorEdges} from './floor-shapes.ts';
@@ -6,7 +8,8 @@ import {fixtureCells} from '../game/world/fixture-footprint.ts';
 import {validateCarPlacement} from './validate-car-placement.ts';
 
 export type RoomBounds={left:number;top:number;right:number;bottom:number};
-type Edge=Pick<Boundary,'axis'|'x'|'y'>;
+type Edge=Pick<Boundary,'axis'|'x'|'y'|'length'>;
+const units=(e:Edge)=>edgeUnits({...e,id:'',kind:'wall'});
 export const roomEdgeKey=(e:Edge)=>`${e.axis}:${e.x}:${e.y}`;
 export function roomBounds(cells:readonly number[],width:number):RoomBounds {
  return {left:Math.min(...cells.map(c=>c%width)),right:Math.max(...cells.map(c=>c%width))+1,top:Math.min(...cells.map(c=>Math.floor(c/width))),bottom:Math.max(...cells.map(c=>Math.floor(c/width)))+1};
@@ -19,7 +22,7 @@ export function roomPerimeter(cells:readonly number[],width:number):Edge[]{
 }
 /** Doors separate rooms even while open. No second, potentially stale floor geometry is saved. */
 export function buildingRooms(s:Scenario):number[][] {
- const w=s.rows[0].length,blocked=new Set((s.boundaries??[]).map(roomEdgeKey)),remaining=new Set<number>();
+ const w=s.rows[0].length,blocked=new Set((s.boundaries??[]).flatMap(edgeUnits).map(roomEdgeKey)),remaining=new Set<number>();
  s.rows.forEach((r,y)=>[...r].forEach((v,x)=>{if(v==='.')remaining.add(y*w+x);}));
  const rooms:number[][]=[];
  while(remaining.size){const cells=[remaining.values().next().value!];remaining.delete(cells[0]);
@@ -38,13 +41,13 @@ function writeRows(s:Scenario,remove:readonly number[],add:readonly number[]){
  return rows.map(r=>r.join(''));
 }
 function finish(s:Scenario,next:Scenario):Scenario {
- const w=next.rows[0].length;
+ const w=next.rows[0].length;new Grid(next.rows,next.boundaries);
  for(const c of new Set([...reserved(next),...next.guards.flatMap(g=>[...(g.routine??[]).map(r=>r.cell),...(g.personSettings?[g.personSettings.safeCell,g.personSettings.reportPost]:[])])]))if(c>=0&&next.rows[Math.floor(c/w)]?.[c%w]!=='.')throw new Error('Move the object or routine stop before shrinking this room.');
  // New walls must not pass through a multi-tile object.
  for(const f of next.fixtures){const cells=new Set(fixtureCells(f,w));if(cells.size<2)continue;
-  for(const e of next.boundaries??[]){const a=e.axis==='x'?e.y*w+e.x-1:(e.y-1)*w+e.x,b=e.axis==='x'?e.y*w+e.x:e.y*w+e.x;if(cells.has(a)&&cells.has(b))throw new Error('A wall would cut through furniture. Move it first.');}
+  for(const e of (next.boundaries??[]).flatMap(edgeUnits)){const a=e.axis==='x'?e.y*w+e.x-1:(e.y-1)*w+e.x,b=e.axis==='x'?e.y*w+e.x:e.y*w+e.x;if(cells.has(a)&&cells.has(b))throw new Error('A wall would cut through furniture. Move it first.');}
  }
- for(const f of next.fixtures){if(f.kind!=='door'||!f.edgeId)continue;const edge=next.boundaries?.find(e=>e.id===f.edgeId&&e.kind==='door');if(!edge)throw new Error('A door would be removed. Remove or move it first.');const x=f.cell%w,y=Math.floor(f.cell/w);if(edge.axis==='x'?(y!==edge.y||(x!==edge.x&&x!==edge.x-1)):(x!==edge.x||(y!==edge.y&&y!==edge.y-1)))throw new Error('Keep doors attached to their walls.');}
+ for(const f of next.fixtures){if(f.kind!=='door'||!f.edgeId)continue;const edge=next.boundaries?.find(e=>e.id===f.edgeId&&e.kind==='door');if(!edge)throw new Error('A door would be removed. Remove or move it first.');const x=f.cell%w,y=Math.floor(f.cell/w);if(Math.abs(distanceToEdge({x:x+.5,y:y+.5},edge)-.5)>1e-9)throw new Error('Keep doors attached to their walls.');}
  for(const edge of next.boundaries??[]){const adjacent=(e:Edge)=>e.axis==='x'?[{x:e.x-1,y:e.y},{x:e.x,y:e.y}]:[{x:e.x,y:e.y-1},{x:e.x,y:e.y}];const original=s.boundaries?.find(e=>e.id===edge.id);if(original&&adjacent(original).some(p=>s.rows[p.y]?.[p.x]==='.')&&!adjacent(edge).some(p=>next.rows[p.y]?.[p.x]==='.'))throw new Error('Move interior walls before removing their floor.');}
  validateCarPlacement(next);
  delete next.floorAreas;delete next.floorBaseRows;return reconcileRoomAreas(s,next);
@@ -60,11 +63,20 @@ export function reconcileRoomAreas(s:Scenario,next:Scenario):Scenario {
 }
 /** Replace only affected perimeter edges; untouched doors and IDs survive. */
 function walls(s:Scenario,remove:Edge[],wanted:Edge[],relocated:Boundary[]=[],mergeShared=false):Boundary[]{
- const desired=new Map(wanted.map(e=>[roomEdgeKey(e),e])),removed=new Set(remove.map(roomEdgeKey)),moved=new Set(relocated.map(e=>e.id));
- const result=(s.boundaries??[]).filter(e=>!moved.has(e.id)&&(!removed.has(roomEdgeKey(e))||desired.has(roomEdgeKey(e))));
- for(const e of relocated){if(!desired.has(roomEdgeKey(e)))throw new Error('A door would be lost. Move the door before resizing.');const index=result.findIndex(o=>roomEdgeKey(o)===roomEdgeKey(e));if(index>=0){if(mergeShared&&e.kind==='wall')continue;if(result[index].kind==='door'&&result[index].id!==e.id)throw new Error('Two doors would overlap.');result.splice(index,1);}result.push(e);}
- const keys=new Set(result.map(roomEdgeKey)),ids=new Set((s.boundaries??[]).map(e=>e.id));
+ const desired=new Map(wanted.flatMap(units).map(e=>[roomEdgeKey(e),e])),removed=new Set(remove.flatMap(units).map(roomEdgeKey)),moved=new Set(relocated.map(e=>e.id));
+ const result=(s.boundaries??[]).filter(e=>!moved.has(e.id)&&(!edgeUnits(e).some(u=>removed.has(roomEdgeKey(u)))||edgeUnits(e).every(u=>desired.has(roomEdgeKey(u)))));
+ for(const e of relocated){
+  const keys=new Set(edgeUnits(e).map(roomEdgeKey));
+  if(![...keys].every(k=>desired.has(k)))throw new Error('A door would be lost. Move the door before resizing.');
+  const overlaps=result.filter(o=>edgeUnits(o).some(u=>keys.has(roomEdgeKey(u))));
+  if(mergeShared&&e.kind==='wall'&&overlaps.length)continue;
+  if(overlaps.some(o=>o.kind==='door'&&o.id!==e.id))throw new Error('Two doors would overlap.');
+  for(const old of overlaps){result.splice(result.indexOf(old),1);for(const u of edgeUnits(old))if(!keys.has(roomEdgeKey(u)))result.push({...u,id:`${old.id}-${u.x}-${u.y}`});}
+  result.push(e);
+ }
+ const keys=new Set(result.flatMap(edgeUnits).map(roomEdgeKey)),ids=new Set((s.boundaries??[]).map(e=>e.id));
  for(const [key,e] of desired){if(keys.has(key))continue;let id=`room-${key.replaceAll(':','-')}`,n=2;while(ids.has(id))id=`room-${key.replaceAll(':','-')}-${n++}`;ids.add(id);keys.add(key);result.push({...e,id,kind:'wall'});}
+
  return result;
 }
 export function drawRoom(s:Scenario,b:RoomBounds):Scenario {

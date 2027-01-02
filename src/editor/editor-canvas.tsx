@@ -1,3 +1,5 @@
+import {DoorControls,DoorInspector} from './door-controls.tsx';
+import type {DoorDefinition} from '../game/world/door-definition.ts';
 import {ReadinessOverlay} from './readiness-overlay.tsx';
 import {RoomPresetPreview} from './room-preset-preview.tsx';
 import type {RoomPreset} from './room-presets.ts';
@@ -30,6 +32,7 @@ export function EditorCanvas({diagnosticCells,selectedRoom,onSelectRoom=()=>{},r
   draft:Scenario;moveMode:boolean;selectedKey:string;guardId:string;stopIndex:number;
   onSelect:(o:EditorObject)=>void;onDelete:(o:EditorObject)=>void;onMove:(s:Scenario)=>void;onPaint:(cell:number)=>void;onError:(message:string)=>void;
 }) {
+  const [doorDefinition,setDoorDefinition]=useState<DoorDefinition>({preset:'hinged'}),[doorWidth,setDoorWidth]=useState(1),[selectedDoor,setSelectedDoor]=useState('');
   const [wallView,setWallView]=useState<'full'|'cutaway'|'hidden'>('cutaway');
   const [placementInfo,setPlacementInfo]=useState('');
   const [roomInfo,setRoomInfo]=useState('');
@@ -101,7 +104,7 @@ export function EditorCanvas({diagnosticCells,selectedRoom,onSelectRoom=()=>{},r
         onPointerUp={e=>{if(strokeRef.current&&terrainTool){try{let next=draft;for(const cell of strokeRef.current)next=paintLayout(next,terrainTool,cell,guardId);onMove(next);onError('');}catch(error){onError((error as Error).message);}strokeRef.current=null;setStroke(null);}else finish(e);}} onPointerCancel={()=>{setDrag(null);strokeRef.current=null;setStroke(null);}} onLostPointerCapture={()=>{setDrag(null);strokeRef.current=null;setStroke(null);}}>
         {draft.rows.flatMap((row,y)=>[...row].map((value,x)=><rect key={y*width+x} x={x*32} y={y*32} width="32" height="32" fill={stroke?.has(y*width+x)?(terrainTool==='erase-floor'?'#10191e':'#52e0aa'):'transparent'} stroke={value===' '?'#27373e':undefined} strokeWidth=".5" role="button" tabIndex={moveMode?-1:0} aria-label={`Tile ${x}, ${y}: ${value==='#'?'wall':value===' '?'empty':'floor'}`} onPointerDown={e=>{if(!terrainTool||e.button!==0)return;e.preventDefault();lastPaint.current=y*width+x;strokeRef.current=new Set([y*width+x]);setStroke(new Set(strokeRef.current));e.currentTarget.parentElement!.setPointerCapture(e.pointerId);}} onClick={()=>{if(!moveMode&&!terrainTool)onPaint(y*width+x);}} onKeyDown={e=>{if(!moveMode&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onPaint(y*width+x);}}}/>))}
         <FloorRectangleTools active={floorRectangle} selectOnly={!floorRectangle} draft={draft} onChange={onMove} onError={onError}/>
-      {moveBoundaries&&moveMode&&<BoundaryMoveTools draft={draft} isometric={view==='isometric'&&wallView!=='hidden'} onChange={onMove} onError={onError}/>}
+      {moveBoundaries&&moveMode&&<BoundaryMoveTools onSelectDoor={setSelectedDoor} draft={draft} isometric={view==='isometric'&&wallView!=='hidden'} onChange={onMove} onError={onError}/>}
         <RoomCanvasTools selectedCell={selectedRoom} onSelectRoom={onSelectRoom} onInfo={setRoomInfo} active={roomTool||(moveBoundaries&&moveMode)} selectOnly={!roomTool} draft={draft} onChange={onMove} onError={onError}/>
         {objects.filter(o=>o.kind!=='patrol'||o.id===guardId).sort((a,b)=>{
           const priority=(o:EditorObject)=>objectKey(o)===selectedKey?4:o.kind==='patrol'?3:o.kind==='fixture'?1:2;
@@ -134,8 +137,8 @@ export function EditorCanvas({diagnosticCells,selectedRoom,onSelectRoom=()=>{},r
       {resizeCanvas&&<CanvasResizeTools draft={draft} onChange={onMove} onError={onError}/>}
       {roomPreset&&<RoomPresetPreview draft={draft} preset={roomPreset} turns={roomTurns} onChange={onMove} onInfo={setPlacementInfo} onError={onError}/>}
       {placementTool&&onPlace&&<ObjectPlacementPreview draft={draft} tool={placementTool} rotation={placementRotation} onPlace={onPlace} onInfo={setPlacementInfo}/>}
-      {edgeTool&&<EdgeCanvasTools draft={draft} tool={edgeTool} onChange={onMove} onError={onError}/>}
-  </>,[draft,state,level,moveMode,selectedKey,guardId,stopIndex,group,drag,stroke,
+      {edgeTool&&<EdgeCanvasTools doorDefinition={doorDefinition} doorWidth={doorWidth} draft={draft} tool={edgeTool} onChange={onMove} onError={onError}/>}
+  </>,[doorDefinition,doorWidth,draft,state,level,moveMode,selectedKey,guardId,stopIndex,group,drag,stroke,
     selectedRoom,onSelectRoom,roomPreset,roomTurns,placementTool,placementRotation,onPlace,terrainTool,roomTool,floorRectangle,moveBoundaries,resizeCanvas,edgeTool,view,wallView,
     onPause,onSelect,onDelete,onMove,onPaint,onError]);
   return <div ref={wrapper} tabIndex={0} className={`editor-canvas board-wrap${panning?' is-panning':space?' pan-ready':''}`} style={{cursor:panning?'grabbing':space?'grab':undefined}}
@@ -156,13 +159,17 @@ export function EditorCanvas({diagnosticCells,selectedRoom,onSelectRoom=()=>{},r
       const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());const x=Math.floor(p.x/32),y=Math.floor(p.y/32);
       if(x<0||y<0||x>=width||y>=level.grid.height){onError('Drop inside the map.');return;}onPlace?.(tool,y*width+x);
     }} onKeyDown={e=>{if(e.key==='Escape'){setDrag(null);setGroup([]);onError('');}}}>
+    <div className="editor-canvas-header">
+    {placementInfo&&<div className="editor-group-status" role="status">{placementInfo}</div>}
+    {!placementInfo&&roomInfo&&group.length<2&&<div className="editor-group-status" role="status">{roomInfo}</div>}
+    {group.length>1&&<div className="editor-group-status">{group.length} objects selected · Shift-click to toggle · Drag to move · Delete to remove · Esc clears</div>}
+    {edgeTool==='edge-door'&&<div className="editor-door-controls" aria-label="Door placement settings"><DoorControls definition={doorDefinition} width={doorWidth} onChange={(d,w)=>{setDoorDefinition(d);setDoorWidth(w);}}/><span>Click a straight wall · Width snaps to metres</span></div>}
+    {moveBoundaries&&moveMode&&selectedDoor&&<DoorInspector draft={draft} id={selectedDoor} onChange={onMove} onError={onError}/>}
+    </div>
     <GameBoard wallView={wallView} foreground={<>{showScale&&<ScaleLabels draft={draft} isometric={view==='isometric'}/>} {!!diagnosticCells?.length&&<ReadinessOverlay cells={diagnosticCells} width={width} height={level.grid.height} isometric={view==='isometric'}/>}</>} manualPan={pan} editorMargin={resizeCanvas?64:0} zoom={resizeCanvas?1:zoom} onZoomChange={setZoom} cameraResetKey={cameraReset} view={view} level={level} state={boardState} aiming={false} heatmap={false} showVision={!!frame||showVision} overlays={frame||showVision?editorOverlays:{}} onThrow={ignoreThrow} label="Editable simulation. Drag objects or patrol handles; arrow keys move a focused object.">
       {editingLayer}
       {showScale&&<ScaleOverlay draft={draft}/>}
     </GameBoard>
-    {placementInfo&&<div className="editor-group-status" role="status">{placementInfo}</div>}
-    {!placementInfo&&roomInfo&&group.length<2&&<div className="editor-group-status" role="status">{roomInfo}</div>}
-    {group.length>1&&<div className="editor-group-status">{group.length} objects selected · Shift-click to toggle · Drag to move · Delete to remove · Esc clears</div>}
     <div className="editor-camera" aria-label="Canvas navigation">{view==='isometric'&&<label>Walls <select aria-label="Wall visibility" value={wallView} onChange={e=>setWallView(e.target.value as typeof wallView)}><option value="full">Full height</option><option value="cutaway">Cutaway</option><option value="hidden">Floor outlines</option></select></label>}<button aria-pressed={showVision} onClick={()=>setShowVision(v=>!v)}>Vision / routes</button><button aria-pressed={showScale} onClick={()=>setShowScale(v=>!v)}>Metre grid / dimensions</button>{([['left',-80,0,'←'],['up',0,-80,'↑'],['down',0,80,'↓'],['right',80,0,'→']] as const).map(([direction,x,y,label])=><button key={direction} aria-label={`Pan ${direction}`} onClick={()=>setPan(p=>({x:p.x+x,y:p.y+y}))}>{label}</button>)}<button aria-label="Zoom out" onClick={()=>setZoom(z=>Math.max(1,z-.25))}>−</button><span>{Math.round(zoom*100)}%</span><button aria-label="Zoom in" onClick={()=>setZoom(z=>Math.min(3,z+.25))}>+</button><button onClick={()=>{setZoom(1);setPan({x:0,y:0});setCameraReset(k=>k+1);}}>Fit map</button><span>Space + drag · Scroll to zoom</span></div>
     {context&&<div className="canvas-context" style={anchor} onPointerDown={e=>{onPause?.();e.stopPropagation();}}>{context}</div>}
   </div>;

@@ -1,3 +1,4 @@
+import {edgeUnits} from '../game/world/edge-geometry.ts';
 import type {Scenario} from '../scenarios/scenario.ts';
 import {buildingRooms,roomBounds,roomPerimeter,roomEdgeKey,reconcileRoomAreas} from './room-commands.ts';
 import {captureRoom,placeRoomPreset} from './room-presets.ts';
@@ -13,7 +14,7 @@ export function rotateRoom(s:Scenario,cell:number,turns:1|2|3):Scenario {
  const direction=(v:Vector)=>{let {x,y}=v;for(let i=0;i<turns;i++)[x,y]=[-y,x];return {x:x||0,y:y||0};};
  const edges=new Set(preset.source.boundaries!.map(e=>e.id)),ids=new Set(preset.source.fixtures.map(f=>f.id));
  const otherKeys=new Set(rooms.filter(r=>!r.some(c=>set.has(c))).flatMap(r=>roomPerimeter(r,w)).map(roomEdgeKey));
- const base:Scenario={...s,rows:s.rows.map((r,y)=>[...r].map((v,x)=>set.has(y*w+x)?' ':v).join('')),fixtures:s.fixtures.filter(f=>!ids.has(f.id)),boundaries:s.boundaries?.flatMap(e=>!edges.has(e.id)?[e]:otherKeys.has(roomEdgeKey(e))?[{...e,kind:'wall' as const}]:[]),searchAreas:undefined};
+ const base:Scenario={...s,rows:s.rows.map((r,y)=>[...r].map((v,x)=>set.has(y*w+x)?' ':v).join('')),fixtures:s.fixtures.filter(f=>!ids.has(f.id)),boundaries:s.boundaries?.flatMap(e=>!edges.has(e.id)?[e]:otherKeys.has(roomEdgeKey(e))?edgeUnits(e).map((u,i)=>({...u,id:i?`${e.id}-${i}`:e.id,door:undefined,kind:'wall' as const})):[]),searchAreas:undefined};
  // Existing presets copy geometry; removing the originals first retains fixture IDs.
  let next=placeRoomPreset(base,preset,bounds.top*w+bounds.left,turns);
  const destination=new Set(cells.map(transform));
