@@ -16,7 +16,7 @@ import { editorObjects, objectKey } from './editor-model.ts';
 import type { EditorObject } from './editor-model.ts';
 import { RULES } from '../game/config/game-config.ts';
 import type { PatrolStopSettings } from '../game/world/level.ts';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import type { Scenario } from '../scenarios/scenario.ts';
 import { DEFAULT_SCENARIO, parseScenario } from '../scenarios/scenario.ts';
 
@@ -53,7 +53,7 @@ export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onEx
     updateGuard({patrolSettings:stops});
   };
   const updateGuard=(patch:Partial<Scenario['guards'][number]>)=>setDraft({...draft,guards:draft.guards.map(g=>g.id===selected.id?{...g,...patch}:g)});
-  let validation='';try{parseScenario(draft);}catch(e){validation=(e as Error).message;}
+  const validation=useMemo(()=>{try{parseScenario(draft);return '';}catch(e){return (e as Error).message;}},[draft]);
   function paint(cell:number,paintTool:Tool=tool) {
     const tool=paintTool;
     const next=structuredClone(draft);

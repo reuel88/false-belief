@@ -12,7 +12,7 @@ import { isometricBounds, isometricTransform, projectIsometric } from './isometr
 import type { BoardView } from './isometric-projection.ts';
 import type { Vector } from '../game/world/grid.ts';
 import { playerLight } from './player-light.ts';
-import { useId, useState, type ReactNode } from 'react';
+import { memo, useId, useState, type ReactNode } from 'react';
 import type { Level } from '../game/world/level.ts';
 import type { Cell } from '../game/world/grid.ts';
 import type { Snapshot } from '../game/simulation/snapshot.ts';
@@ -22,37 +22,62 @@ import { visionShape } from './vision-shape.ts';
 import { RULES } from '../game/config/game-config.ts';
 import { GuardMarker } from './guard-marker.tsx';
 import { tile, centerFor, coordFor } from './board-geometry.ts';
+const defaultFacing = {x:0,y:1};
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 
-export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, heatmap, showVision, overlays, onThrow, children, label, view = 'top-down', playerFacing = {x:0,y:1}, zoom = 1, cameraResetKey, onZoomChange, interactionId, onInteract }: { manualPan?:Vector; editorMargin?:number; onInteract?:(id:string)=>void; interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
+export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, heatmap, showVision, overlays, onThrow, children, label, view = 'top-down', playerFacing = defaultFacing, zoom = 1, cameraResetKey, onZoomChange, interactionId, onInteract }: { manualPan?:Vector; editorMargin?:number; onInteract?:(id:string)=>void; interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
   const { grid } = level;
   const [hoverInteraction,setHoverInteraction]=useState<string>();
   const isometric = view === 'isometric';
   const boardBounds = isometric ? isometricBounds(grid.width, grid.height) : {width:grid.width*tile,height:grid.height*tile};
   const bounds={width:boardBounds.width+editorMargin*2,height:boardBounds.height+editorMargin*2};
   const lightingId = useId().replace(/:/g, "");
+  const player = {x:state.playerPosition.x*tile,y:state.playerPosition.y*tile};
+  const focus = isometric ? projectIsometric(player, grid.height) : player;
+  const camera = useFollowCamera({manualPan,bounds,target:{x:focus.x+editorMargin,y:focus.y+editorMargin-(isometric?14:0)},zoom,locked:aiming,resetKey:cameraResetKey ?? level,onZoomChange});
+  const interaction = !aiming && state.status==='playing' ? (state.interactions.find(item=>item.id===hoverInteraction)??state.interactions.find(item=>item.id===interactionId)) : undefined;
+  const promptPoint = isometric ? projectIsometric(player,grid.height) : player;
+  return (
+    <>
+    <svg ref={camera} style={{aspectRatio:`${bounds.width} / ${bounds.height}`}} className={`board${isometric ? " board-isometric" : ""}`} viewBox={`0 0 ${bounds.width} ${bounds.height}`} aria-label={label ?? (isometric ? "Isometric stealth level. Mint or monochrome character is player; uniformed characters are guards. Press Q to aim, then click a highlighted diamond to throw a decoy." : "Stealth level. Outlined circle is player, red triangle is guard. Press Q to aim, then click a highlighted tile to throw a decoy.")}>
+      <g transform={`translate(${editorMargin} ${editorMargin})`}>
+      <g transform={isometric ? isometricTransform(grid.height) : undefined}>
+      <BoardGround level={level} state={state} aiming={aiming} heatmap={heatmap} showVision={showVision} overlays={overlays} onThrow={onThrow} isometric={isometric} lightingId={lightingId} interaction={interaction}/>
+      {children}
+      </g>
+      {isometric && <MemoIsometricPieces level={level} state={state} playerFacing={playerFacing} interactionId={interaction?.id}/>}
+      {overlays.investigationGhosts && <InvestigationTrails grid={grid} guards={state.guards} project={p=>isometric?projectIsometric({x:p.x*tile,y:p.y*tile},grid.height):{x:p.x*tile,y:p.y*tile}}/>}
+      </g>
+    </svg>
+    {!aiming&&state.status==='playing'&&onInteract&&state.interactions.length>0&&<InteractionPrompt svg={camera} point={promptPoint} choices={[...state.interactions].sort((a,b)=>a.id.localeCompare(b.id))} selected={interactionId} onInteract={onInteract} onHighlight={setHoverInteraction}/>}
+    </>
+  );
+}
+
+
+// Camera and editor selection updates do not change the world snapshot.
+// Keep its SVG subtree independent so those updates skip geometry and reconciliation.
+const MemoIsometricPieces = memo(IsometricPieces);
+const BoardGround = memo(function BoardGround({level,state,aiming,heatmap,showVision,overlays,onThrow,isometric,lightingId,interaction}: {
+ level:Level;state:Snapshot;aiming:boolean;heatmap:boolean;showVision:boolean;
+ overlays:Record<string,boolean>;onThrow:(cell:Cell)=>void;isometric:boolean;lightingId:string;
+ interaction:Snapshot['interactions'][number]|undefined;
+}) {
+ const {grid}=level;
   const floorId = `${lightingId}-floor`;
   const center = centerFor(grid), coord = coordFor(grid);
   const exposure = playerLight(state.playerIllumination??state.illumination[state.player]);
   const player = {x:state.playerPosition.x*tile,y:state.playerPosition.y*tile};
   const standingBlockers=coverBlockers(state.closedDoors,state.fixtures,false),crouchingBlockers=coverBlockers(state.closedDoors,state.fixtures,true);
   const coverHidden=state.sneaking&&state.guards.some(g=>seesPoint(grid,g.position,g.facing,state.playerPosition,RULES.visionRange,standingBlockers))&&!state.guards.some(g=>seesPoint(grid,g.position,g.facing,state.playerPosition,RULES.recognitionRange,crouchingBlockers));
-  const focus = isometric ? projectIsometric(player, grid.height) : player;
-  const camera = useFollowCamera({manualPan,bounds,target:{x:focus.x+editorMargin,y:focus.y+editorMargin-(isometric?14:0)},zoom,locked:aiming,resetKey:cameraResetKey ?? level,onZoomChange});
-  const interaction = !aiming && state.status==='playing' ? (state.interactions.find(item=>item.id===hoverInteraction)??state.interactions.find(item=>item.id===interactionId)) : undefined;
   const fixture = interaction && state.fixtures.find(item=>item.id===interaction.id);
   const fixtureWorld = fixture ? worldFixturePoint(grid,fixture) : null;
   const fixturePoint = fixtureWorld ? {x:fixtureWorld.x*tile,y:fixtureWorld.y*tile} : null;
-  const promptPoint = isometric ? projectIsometric(player,grid.height) : player;
   const target = center(state.target), goal = center(level.objective), exit = center(level.exit);
   const maximum = Math.max(...state.belief, 1e-10);
   const baseline = 1 / grid.walkable.length;
   const noise = state.lastNoise && state.tick - state.lastNoise.tick < STEP_RIPPLE_TICKS ? center(state.lastNoise.cell) : null;
-  return (
-    <>
-    <svg ref={camera} style={{aspectRatio:`${bounds.width} / ${bounds.height}`}} className={`board${isometric ? " board-isometric" : ""}`} viewBox={`0 0 ${bounds.width} ${bounds.height}`} aria-label={label ?? (isometric ? "Isometric stealth level. Mint or monochrome character is player; uniformed characters are guards. Press Q to aim, then click a highlighted diamond to throw a decoy." : "Stealth level. Outlined circle is player, red triangle is guard. Press Q to aim, then click a highlighted tile to throw a decoy.")}>
-      <g transform={`translate(${editorMargin} ${editorMargin})`}>
-      <g transform={isometric ? isometricTransform(grid.height) : undefined}>
+ return <>
       <defs>
         <pattern id={floorId} width={tile} height={tile} patternUnits="userSpaceOnUse">
           <rect width={tile} height={tile} fill={isometric ? '#192329' : '#0c1318'} />
@@ -169,14 +194,5 @@ export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, hea
       {coverHidden&&<text x={player.x} y={player.y-22} textAnchor="middle" fill="#f7cf87" stroke="#111719" strokeWidth="3" paintOrder="stroke" fontSize="9">Concealed by cover</text>}
       {interaction && fixturePoint && !isometric && <rect pointerEvents="none" x={fixturePoint.x-15} y={fixturePoint.y-15} width="30" height="30" rx="3" fill="#9bf4cf" fillOpacity=".12" stroke="#9bf4cf" strokeWidth="2"/>}
       {!isometric&&(state.civilians??[]).map(c=><CivilianMarker key={c.id} civilian={c} position={{x:c.position.x*tile,y:c.position.y*tile}}/>)}
-      {children}
-      </g>
-      {isometric && <IsometricPieces level={level} state={state} playerFacing={playerFacing} interactionId={interaction?.id}/>}
-      {overlays.investigationGhosts && <InvestigationTrails grid={grid} guards={state.guards} project={p=>isometric?projectIsometric({x:p.x*tile,y:p.y*tile},grid.height):{x:p.x*tile,y:p.y*tile}}/>}
-      </g>
-    </svg>
-    {!aiming&&state.status==='playing'&&onInteract&&state.interactions.length>0&&<InteractionPrompt svg={camera} point={promptPoint} choices={[...state.interactions].sort((a,b)=>a.id.localeCompare(b.id))} selected={interactionId} onInteract={onInteract} onHighlight={setHoverInteraction}/>}
-    </>
-  );
-}
-
+ </>;
+});
