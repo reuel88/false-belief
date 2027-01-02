@@ -1,3 +1,4 @@
+import {YellWaves} from './yell-waves.tsx';
 import {OBJECT_DIMENSIONS,metresToPixels} from '../game/config/world-scale.ts';
 import { CarPiece } from './car-piece.tsx';
 import { CivilianVision } from './civilian-vision.tsx';
@@ -185,6 +186,7 @@ const BoardGround = memo(function BoardGround({level,state,aiming,heatmap,showVi
               strokeDasharray={step.silent ? '2 3' : undefined} clipPath={step.throughWalls ? undefined : `url(#${clipId})`} />
           </g>;
         })}
+        <YellWaves grid={grid} waves={state.yellRipples??[]}/>
         {overlays.sounds && noise && <g><circle cx={noise.x} cy={noise.y} r="4" fill="#f9d48c" /></g>}
         {state.decoyDevices.map(device => {
           const point=center(device.cell), remaining=Math.max(0,device.triggerAt-state.tick);

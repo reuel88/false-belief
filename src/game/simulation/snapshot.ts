@@ -14,6 +14,7 @@ export type Snapshot = GuardSnapshot & Readonly<{ people?:ReturnType<import('../
   civilians?: readonly CivilianSnapshot[]; civiliansEnabled?:boolean;
   guards: readonly (GuardSnapshot & { detection: DetectionSnapshot })[];
   fixtures: readonly FixtureState[]; interactions: readonly Interaction[]; illumination: readonly number[]; playerIllumination?:number; darkCells: ReadonlySet<Cell>; closedDoors: ReadonlySet<Cell>;
+  yellRipples?:readonly import('../people/communication/communication-network.ts').YellRipple[];
   decoyRipples: readonly Readonly<{id:string;cell:Cell;tick:number;range:number;throughWalls:boolean}>[];
   decoyDevices: readonly DecoyDevice[];
   longRangeRecognition: boolean;

@@ -18,3 +18,20 @@ test('nearby replies acknowledge receipt exactly once',()=>{
  network.sendWarning(grid,warning,people,true,1);
  assert.deepEqual(network.hearReplies(grid,2,people,true),['wife']);assert.deepEqual(network.hearReplies(grid,3,people,true),[]);
 });
+
+test('yell waves exist even without listeners and expire in simulation time',()=>{
+ const network=new CommunicationNetwork(),warning=new YellBehaviour().propose('wife',21,22,10,10,{range:6})!;
+ network.sendWarning(grid,warning,[],false,10);
+ const waves=network.warningRipples(11.5);
+ assert.equal(waves.length,1);assert.equal(waves[0].age,1.5);
+ assert.equal(waves[0].cell,21);assert.equal(waves[0].range,6);assert.equal(waves[0].throughWalls,false);
+ assert.deepEqual(waves[0].listeners,[]);
+ network.sendWarning(grid,warning,[],false,12);
+ assert.equal(network.warningRipples(12).length,1);
+ assert.equal(network.warningRipples(15).length,0);
+});
+test('wave listener indicators contain only recipients that actually heard the warning',()=>{
+ const network=new CommunicationNetwork(),warning=new YellBehaviour().propose('wife',21,22,1,1,{range:4,recipientId:'husband'})!;
+ network.sendWarning(grid,warning,[{id:'husband',cell:23},{id:'visitor',cell:22},{id:'far',cell:39}],true,1);
+ assert.deepEqual(network.warningRipples(1)[0].listeners,[{id:'husband',cell:23}]);
+});
