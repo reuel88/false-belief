@@ -227,3 +227,18 @@ RoomDetails displays the selected room's dimensions and a rename action.
 needed, preserves lighting policies, and checks trimmed, case-insensitive unique
 names. Renaming is one history entry and uses the existing saved room metadata;
 there is no parallel naming store or save-format change.
+
+### Play readiness guidance
+
+`play-readiness.ts` derives basic authoring checks from the draft: floor, mission
+markers and connected floor areas. It walks Grid neighbours once, respecting solid
+edge walls while treating doors as traversable. Disconnected highlights are relative
+to the player start, or the largest component before a start exists. Furniture
+clearance and all other play/export rules remain authoritative in `parseScenario`.
+The checklist shows that validation error alongside the basic checks; completing
+the checklist alone never enables play or export.
+
+`play-readiness-panel.tsx` activates existing layout tools rather than mutating the
+scenario. Highlighting is a view-only toggle; `readiness-overlay.tsx` projects its
+cells above scenery in either view and ignores pointer events. Diagnostics are
+derived again after edits/undo/redo and are hidden during replay editing.

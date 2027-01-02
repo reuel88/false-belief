@@ -55,7 +55,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
   const [snapshot, setState] = useState<Snapshot | null>(null);
   const [selectedGuard, setSelectedGuard] = useState('A');
   const selected = snapshot?.guards.find(guard => guard.id === selectedGuard) ?? snapshot?.guards[0];
-  const state = snapshot && selected ? { ...snapshot, ...selected, log: snapshot.log.filter(entry => !entry.guardId || entry.guardId === selected.id) } : null;
+  const state = snapshot && selected ? { ...snapshot, ...selected, log: snapshot.log.filter(entry => !entry.guardId || entry.guardId === selected.id) } : snapshot;
 
   const previousInteraction = useRef<string | null>(null);
   const interaction = interactionTarget(state?.interactions ?? [], previousInteraction.current);
@@ -239,8 +239,8 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
           <div className="message" role="status"><strong>{(ended ? state.sneaking : sneaking) ? (soundRanges.sneakRange > 0 ? `SNEAKING · Footsteps carry ${soundRanges.sneakRange} tiles` : "SNEAKING · Silent footsteps") : `WALKING · Footsteps carry ${soundRanges.footstepRange} tiles`}</strong> · {paused && !ended ? 'PAUSED · Hold a direction and press N to advance. ' : aiming && !ended ? `AIMING · ${aimingPaused ? 'Time paused' : `${Math.round(aimRate * 100)}% speed`}. Click to throw or Esc to cancel. ` : ''}{message}</div>
         </section>
         <aside className="debug-panel" aria-label="Bayesian guard debug information">
-          <div className="section-title"><h2>Guard {state.id} intelligence</h2><span className="live-dot">{ended ? 'ENDED' : paused ? 'PAUSED' : aiming ? (aimingPaused ? 'AIMING · PAUSED' : `AIMING · ${Math.round(aimRate * 100)}%`) : 'LIVE'}</span></div>
-          <div className="debug-section"><label className="label" htmlFor="guard-select">INSPECT GUARD</label>
+          <div className="section-title"><h2>{selected ? `Guard ${state.id} intelligence` : 'Simulation controls'}</h2><span className="live-dot">{ended ? 'ENDED' : paused ? 'PAUSED' : aiming ? (aimingPaused ? 'AIMING · PAUSED' : `AIMING · ${Math.round(aimRate * 100)}%`) : 'LIVE'}</span></div>
+          <div className="debug-section">{selected ? <><label className="label" htmlFor="guard-select">INSPECT GUARD</label>
             <select id="guard-select" value={selectedGuard} onChange={event => setSelectedGuard(event.target.value)}>
               {state.guards.map(guard => <option key={guard.id} value={guard.id}>{guard.name} · {guard.mode.replaceAll('-', ' ')}</option>)}
             </select>
@@ -248,6 +248,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
             <p>All guards use the same behaviour rules. Their observations and patrol routes determine their actions.</p>
             <p><strong>Belief assumptions:</strong> starting suspicion {Math.round(state.personality.beliefs.initialPresence * 100)}%; assumed missed sight {Math.round(state.personality.beliefs.missedDetection * 100)}%; repeat outage explanation: {state.personality.beliefs.outageExplanation}.</p>
             <p><strong>Action policy:</strong> investigate at {Math.round(state.personality.policy.investigateThreshold * 100)}% suspicion; radio at {Math.round(state.personality.policy.radioThreshold * 100)}%; patrol stops {state.personality.policy.patrolPauseTicks} ticks. Confirmed intruders always trigger pursuit.</p>
+            </> : <p>This level has no guards. You can still test movement, interactions and the objective.</p>}
             <div className="label">ENVIRONMENT</div>
             <p>Press E to use the highlighted object within 1.5 tiles. The nearby prompt shows the selected action. Walls and intervening closed doors block reach. Dark tiles slow identification without reducing vision range. Guards restore linked lights at their switch and visit lamps for bulb replacement; repeated noticed outages raise suspicion. Closed doors block sight and movement. Guards stop to open them and close behind themselves until an intruder is confirmed. Supply cases do not block movement.</p>
             <p>Noticed outages: {state.noticedOutages.length ? state.noticedOutages.map(o => `${o.name}: ${o.count}`).join(' · ') : 'None'}</p>
@@ -313,7 +314,10 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
             </label>)}
             <p>{soundRanges.sneakRange > 0 ? `Sneaking makes quiet footsteps within ${soundRanges.sneakRange} tiles.` : 'Sneaking is silent. Its small dashed ripple is visual feedback only.'} Set sneaking sound to 0 for silence. Applies to your next step; kept on restart.</p>
           </div>
-          <div className="debug-section"><div className="label">BEHAVIOUR / XSTATE</div><div className={`mode ${state.mode}`}><span />{state.mode.replaceAll('-', ' ')}</div><p>{state.activity}</p><p>{modeDescriptions[state.mode]}</p><div className="state-flow">{(['patrol', 'investigate', 'suspicious', 'search', 'chase', 'panic'] as const).map(mode => <span key={mode} className={mode === state.mode ? 'active' : ''}>{mode.replaceAll('-', ' ')}</span>)}</div></div>
+          <div className="debug-section"><label className="toggle vision"><input type="checkbox" checked={showVision} onChange={e => setShowVision(e.target.checked)} /> Show guard and civilian vision</label>
+            {Object.entries({ patrol: 'Patrol route', path: 'Planned path', destination: 'Destination', investigationGhosts: 'Investigation ghosts', lastSeen: 'Last confirmed location', sounds: 'Sound events' }).map(([key, label]) => <label className="toggle vision" key={key}><input type="checkbox" checked={overlays[key]} onChange={e => setOverlays(old => ({ ...old, [key]: e.target.checked }))} />{label}</label>)}
+          </div>
+          {selected&&<><div className="debug-section"><div className="label">BEHAVIOUR / XSTATE</div><div className={`mode ${state.mode}`}><span />{state.mode.replaceAll('-', ' ')}</div><p>{state.activity}</p><p>{modeDescriptions[state.mode]}</p><div className="state-flow">{(['patrol', 'investigate', 'suspicious', 'search', 'chase', 'panic'] as const).map(mode => <span key={mode} className={mode === state.mode ? 'active' : ''}>{mode.replaceAll('-', ' ')}</span>)}</div></div>
           <div className="debug-section">
             <div className="label">CONFLICTING EVIDENCE</div>
             <label className="toggle vision"><input type="checkbox" checked={deceptionEnabled} onChange={event=>setDeceptionEnabled(event.target.checked)} /> Compare clues and recognise diversions</label>
@@ -335,9 +339,9 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
               <p>{state.prediction.theftKnown ? 'Known theft raises the escape hypothesis.' : 'No known theft: intent comes from observed movement.'} These are estimates, not the player’s actual plan. Sounds change location beliefs but do not teach movement habits.</p>
             </> : <p>Uniform movement model active. No movement habits are being learned.</p>}
           </div>
-          <div className="debug-section"><div className="section-title"><span className="label">BAYESIAN BELIEF MAP</span><label className="toggle"><input type="checkbox" checked={heatmap} onChange={e => setHeatmap(e.target.checked)} /> Heatmap</label></div><div className="gradient" /><div className="range-labels"><span>Less likely</span><span>Most likely</span></div><p>Relative intensity highlights tiles above the uniform prior. Belief is conditioned on an intruder being somewhere on the map.</p><div className="metrics"><div><span className="label">PEAK CELL</span><strong>{percent(top[0]?.probability ?? 0)}</strong></div><div><span className="label">TOTAL MASS</span><strong>{percent(probability)}</strong></div></div><div className="candidates">{top.map(({ cell, probability }, i) => <div key={cell}><span>{i + 1}. Tile ({coord(cell)})</span><span>{percent(probability)}</span><div className="mini-track"><div style={{ width: `${probability / (top[0]?.probability || 1) * 100}%` }} /></div></div>)}</div><label className="toggle vision"><input type="checkbox" checked={showVision} onChange={e => setShowVision(e.target.checked)} /> Show guard and civilian vision</label></div>
+          <div className="debug-section"><div className="section-title"><span className="label">BAYESIAN BELIEF MAP</span><label className="toggle"><input type="checkbox" checked={heatmap} onChange={e => setHeatmap(e.target.checked)} /> Heatmap</label></div><div className="gradient" /><div className="range-labels"><span>Less likely</span><span>Most likely</span></div><p>Relative intensity highlights tiles above the uniform prior. Belief is conditioned on an intruder being somewhere on the map.</p><div className="metrics"><div><span className="label">PEAK CELL</span><strong>{percent(top[0]?.probability ?? 0)}</strong></div><div><span className="label">TOTAL MASS</span><strong>{percent(probability)}</strong></div></div><div className="candidates">{top.map(({ cell, probability }, i) => <div key={cell}><span>{i + 1}. Tile ({coord(cell)})</span><span>{percent(probability)}</span><div className="mini-track"><div style={{ width: `${probability / (top[0]?.probability || 1) * 100}%` }} /></div></div>)}</div></div>
           <div className="debug-section">
-            {Object.entries({ patrol: 'Patrol route', path: 'Planned path', destination: 'Destination', investigationGhosts: 'Investigation ghosts', lastSeen: 'Last confirmed location', sounds: 'Sound events' }).map(([key, label]) => <label className="toggle vision" key={key}><input type="checkbox" checked={overlays[key]} onChange={e => setOverlays(old => ({ ...old, [key]: e.target.checked }))} />{label}</label>)}
+
             <p>{state.intrusionConfirmed ? "INTRUSION CONFIRMED · No return to patrol" : "No confirmed intrusion"}</p><p>Search area: {state.searchArea ?? "Following current evidence"}</p><p>{state.searchArea ? state.searchIntent : "Following current evidence"}</p>
             <p>Intruder suspicion: <strong>{percent(state.presence)}</strong></p><p>{state.theftKnown ? "THEFT CONFIRMED · Emergency search active" : "Theft not discovered"}</p>
             <p>Guard: ({coord(state.guard)}) · Target: ({coord(state.target)})</p>
@@ -346,6 +350,7 @@ export function PlayScreen({ level = LEVEL, seed = AI.seed, onStart, onInput, on
             <p>Entropy: {(-state.belief.reduce((sum, p) => sum + (p > 0 ? p * Math.log2(p) : 0), 0)).toFixed(2)} bits</p>
             <p>Log: green = player/world information; intel = guard observations.</p>
           </div>
+          </>}
           <div className="debug-section evidence"><div className="section-title"><span className="label">EVIDENCE LOG</span><span className="mono">TICK {state.tick}</span></div><div className="events" aria-label="Recent simulation events">{state.log.map((event, i) => <div className="event" key={`${event.tick}-${i}-${event.text}`}><span className={`event-dot ${event.kind}`} /><span className="event-tick">{String(event.tick).padStart(3, '0')}</span><span>{event.text}</span></div>)}</div></div>
         </aside>
       </div>

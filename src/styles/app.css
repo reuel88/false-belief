@@ -117,3 +117,8 @@
 .editor-camera { flex-wrap: wrap; max-width: calc(100% - 24px); }
 
 .editor-group-status { position:absolute; top:12px; left:12px; max-width:calc(100% - 24px); padding:8px 12px; border:1px solid #4f8173; border-radius:6px; background:#132126ed; color:#dcfff0; font-size:12px; pointer-events:none; z-index:2; }
+
+.play-readiness { padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid #34474c; }
+.play-readiness ul { list-style: none; padding: 0; display: grid; gap: 12px; }
+.play-readiness li > span { font-weight: 600; }
+.play-readiness li p { margin: 5px 0 8px; }

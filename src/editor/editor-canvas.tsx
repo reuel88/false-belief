@@ -1,3 +1,4 @@
+import {ReadinessOverlay} from './readiness-overlay.tsx';
 import {RoomPresetPreview} from './room-preset-preview.tsx';
 import type {RoomPreset} from './room-presets.ts';
 import {ObjectPlacementPreview} from './object-placement-preview.tsx';
@@ -25,7 +26,7 @@ import type { EditorObject } from './editor-model.ts';
 const editorOverlays={patrol:true};
 const ignoreThrow=()=>{};
 
-export function EditorCanvas({selectedRoom,onSelectRoom=()=>{},roomPreset,roomTurns=0,placementTool,placementRotation=0,roomTool=false,resizeCanvas=false,floorRectangle=false,terrainTool,moveBoundaries=false,view='top-down',context,onPlace,edgeTool,draft,moveMode,selectedKey,guardId,stopIndex,onSelect,onDelete,onMove,onPaint,onError,frame,onPause}: {selectedRoom?:number;onSelectRoom?:(cell:number|undefined)=>void;roomPreset?:RoomPreset;roomTurns?:number;placementTool?:ObjectTool;placementRotation?:0|90|180|270;roomTool?:boolean;resizeCanvas?:boolean;floorRectangle?:boolean;terrainTool?:'floor'|'wall'|'erase-floor';moveBoundaries?:boolean;view?:'top-down'|'isometric';context?:ReactNode;onPlace?:(tool:ObjectTool,cell:number)=>void;edgeTool?:'edge-wall'|'edge-door'|'erase-edge';frame?:{level:Level;state:Snapshot};onPause?:()=>void;
+export function EditorCanvas({diagnosticCells,selectedRoom,onSelectRoom=()=>{},roomPreset,roomTurns=0,placementTool,placementRotation=0,roomTool=false,resizeCanvas=false,floorRectangle=false,terrainTool,moveBoundaries=false,view='top-down',context,onPlace,edgeTool,draft,moveMode,selectedKey,guardId,stopIndex,onSelect,onDelete,onMove,onPaint,onError,frame,onPause}: {diagnosticCells?:number[];selectedRoom?:number;onSelectRoom?:(cell:number|undefined)=>void;roomPreset?:RoomPreset;roomTurns?:number;placementTool?:ObjectTool;placementRotation?:0|90|180|270;roomTool?:boolean;resizeCanvas?:boolean;floorRectangle?:boolean;terrainTool?:'floor'|'wall'|'erase-floor';moveBoundaries?:boolean;view?:'top-down'|'isometric';context?:ReactNode;onPlace?:(tool:ObjectTool,cell:number)=>void;edgeTool?:'edge-wall'|'edge-door'|'erase-edge';frame?:{level:Level;state:Snapshot};onPause?:()=>void;
   draft:Scenario;moveMode:boolean;selectedKey:string;guardId:string;stopIndex:number;
   onSelect:(o:EditorObject)=>void;onDelete:(o:EditorObject)=>void;onMove:(s:Scenario)=>void;onPaint:(cell:number)=>void;onError:(message:string)=>void;
 }) {
@@ -155,7 +156,7 @@ export function EditorCanvas({selectedRoom,onSelectRoom=()=>{},roomPreset,roomTu
       const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());const x=Math.floor(p.x/32),y=Math.floor(p.y/32);
       if(x<0||y<0||x>=width||y>=level.grid.height){onError('Drop inside the map.');return;}onPlace?.(tool,y*width+x);
     }} onKeyDown={e=>{if(e.key==='Escape'){setDrag(null);setGroup([]);onError('');}}}>
-    <GameBoard wallView={wallView} foreground={showScale?<ScaleLabels draft={draft} isometric={view==='isometric'}/>:undefined} manualPan={pan} editorMargin={resizeCanvas?64:0} zoom={resizeCanvas?1:zoom} onZoomChange={setZoom} cameraResetKey={cameraReset} view={view} level={level} state={boardState} aiming={false} heatmap={false} showVision={!!frame||showVision} overlays={frame||showVision?editorOverlays:{}} onThrow={ignoreThrow} label="Editable simulation. Drag objects or patrol handles; arrow keys move a focused object.">
+    <GameBoard wallView={wallView} foreground={<>{showScale&&<ScaleLabels draft={draft} isometric={view==='isometric'}/>} {!!diagnosticCells?.length&&<ReadinessOverlay cells={diagnosticCells} width={width} height={level.grid.height} isometric={view==='isometric'}/>}</>} manualPan={pan} editorMargin={resizeCanvas?64:0} zoom={resizeCanvas?1:zoom} onZoomChange={setZoom} cameraResetKey={cameraReset} view={view} level={level} state={boardState} aiming={false} heatmap={false} showVision={!!frame||showVision} overlays={frame||showVision?editorOverlays:{}} onThrow={ignoreThrow} label="Editable simulation. Drag objects or patrol handles; arrow keys move a focused object.">
       {editingLayer}
       {showScale&&<ScaleOverlay draft={draft}/>}
     </GameBoard>
