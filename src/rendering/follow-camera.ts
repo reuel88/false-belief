@@ -2,7 +2,7 @@ import type { Vector } from '../game/world/grid.ts';
 
 export type CameraBounds = { width: number; height: number };
 export type CameraFrame = CameraBounds & { x: number; y: number };
-export const DEFAULT_CAMERA_ZOOM = 1.75;
+export const DEFAULT_CAMERA_ZOOM = 1.25;
 export function clampZoom(zoom: number): number {
   return Number.isFinite(zoom) ? Math.max(1, Math.min(3, zoom)) : DEFAULT_CAMERA_ZOOM;
 }

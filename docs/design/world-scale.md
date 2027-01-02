@@ -10,7 +10,9 @@ but drawn as a 1 m cutaway for visibility. Pixel heads and outlines remain styli
 The compact car stays 2 × 4 × 1.3 m to preserve existing garage footprints.
 Existing desks/counters remain square 1 m modules. Chairs are 0.5 m wide with
 0.45 m seats. Car and furniture light occlusion uses shared heights; gameplay's
-standing/crouching sample heights also use the scale configuration.
+standing/crouching sample heights also use the scale configuration. The crouched
+body is 1.2 m tall with bent legs, while the established cover/light detection
+sample remains 0.7 m; the sample is not the character's total visual height.
 
 Collision is still grid-based for furniture. A chair reserves one whole metre tile;
 its smaller artwork is not a promise of sub-tile navigation clearance. Cover-none

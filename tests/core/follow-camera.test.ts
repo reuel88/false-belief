@@ -5,9 +5,9 @@ import { isometricBounds, projectIsometric, unprojectIsometric } from '../../src
 const bounds = {width:1200,height:700};
 const near = (actual:number,expected:number) => assert.ok(Math.abs(actual-expected)<1e-8,`${actual} != ${expected}`);
 
-test('initial follow frame centres on the player at 1.75x', () => {
+test('initial follow frame centres on the player at 1.25x', () => {
   const frame=followCamera(bounds,{x:600,y:350},DEFAULT_CAMERA_ZOOM);
-  near(frame.width,1200/1.75);near(frame.height,700/1.75);
+  near(frame.width,1200/1.25);near(frame.height,700/1.25);
   near(frame.x+frame.width/2,600);near(frame.y+frame.height/2,350);
 });
 
