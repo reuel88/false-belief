@@ -68,7 +68,7 @@ export function TimelineEditor({draftRestoreVersion=0,active,saved,draft,setDraf
   }
   function advance() {
     if(!recording){
-      const initial:Recording={schemaVersion:draft.schemaVersion===2?2:1,engineVersion:'1.5',initialFreeMovement:true,scenario:structuredClone(draft),inputs:[{freeMovement:true}]};
+      const initial:Recording={schemaVersion:draft.schemaVersion===2?2:1,engineVersion:'1.6',initialFreeMovement:true,scenario:structuredClone(draft),inputs:[{freeMovement:true}]};
       try{addTake(initial,1,'Layout preview');}catch(e){setError((e as Error).message);setPlaying(false);}return;
     }
     if(!visibleFrame)return;

@@ -10,7 +10,7 @@ export type ExperimentResult={variant:ExperimentVariant;seed:number;status:Snaps
 export async function runExperiments(recording: Recording, seeds: number[], signal?: AbortSignal, progress?: (done:number,total:number)=>void): Promise<ExperimentResult[]> {
   const tape=parseRecording(recording);
   if(!seeds.length||seeds.length>4||seeds.some(s=>!Number.isInteger(s)||s<0||s>0xffffffff))throw new Error('Choose 1–4 valid seeds.');
-  if(tape.inputs.length*seeds.length*2>(['1.3','1.4','1.5'].includes(tape.engineVersion)?132000:12000))throw new Error('Experiment exceeds the simulation budget.');
+  if(tape.inputs.length*seeds.length*2>(['1.3','1.4','1.5','1.6'].includes(tape.engineVersion)?132000:12000))throw new Error('Experiment exceeds the simulation budget.');
   const results:ExperimentResult[]=[], total=seeds.length*2;
   for(const seed of seeds)for(const variant of ['recorded','prediction-off'] as const) {
     const scenario=structuredClone(tape.scenario);scenario.seed=seed;
@@ -26,7 +26,7 @@ export async function runExperiments(recording: Recording, seeds: number[], sign
         state=game.snapshot();
         if(firstConfirmation===null&&state.guards.some(g=>g.intrusionConfirmed))firstConfirmation=state.tick;
         state.guards.forEach(g=>{if(g.radioActivity?.kind==='sending'||g.radioActivity?.kind==='both')reports.add(`${g.id}:${g.radioActivity.tick}`);});
-        if(i%(['1.3','1.4','1.5'].includes(tape.engineVersion)?110:10)===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
+        if(i%(['1.3','1.4','1.5','1.6'].includes(tape.engineVersion)?110:10)===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
       }
       results.push({variant,seed,status:state.status,ticks:state.tick,firstConfirmation,alertedGuards:state.guards.filter(g=>g.intrusionConfirmed).length,radioReports:reports.size,decoysUsed:RULES.initialDecoys-state.decoys});
     } finally {game.dispose();}

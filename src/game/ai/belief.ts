@@ -3,7 +3,7 @@ import { AI } from '../config/ai-config.ts';
 import type { Cell, Grid } from '../world/grid.ts';
 
 export type Belief = Float64Array;
-export type NoiseKind = 'footstep' | 'decoy';
+export type NoiseKind = 'footstep' | 'decoy' | 'door';
 
 export function uniformBelief(grid: Grid): Belief {
   const belief = new Float64Array(grid.size);

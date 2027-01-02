@@ -117,3 +117,20 @@ explicit definition remain instant until converted in the editor. New recordings
 use engine version 1.5; earlier recordings retain instant doors when loaded.
 `tests/integration/door-motion.test.ts` covers timing, reversals, obstruction,
 actor traversal, lighting cache reuse and deterministic replay scrubbing.
+
+## Door operation noise
+
+Player opening, closing and reversing a door emits one hearing event and a gold
+sound ripple at its fixture cell. Default ranges are 3 metres for hinged doors,
+2 for sliding glass and 8 for garages. **Sound range · m** in the door controls
+sets 0–15 metres; zero is silent. Failed interactions emit nothing. Routine NPC
+operations remain non-suspicious and do not emit these events.
+
+Door sounds use their own noise kind, so guards do not mistake them for spent
+decoy devices. Existing hearing, wall propagation and civilian reactions apply.
+This is simulation noise and visual feedback; speaker audio is not added yet.
+For wide openings the source is the fixture anchor, not a distributed motor or
+panel source. A future acoustic pass can refine this without changing geometry.
+
+Recordings now use engine 1.6. Older recordings explicitly silence door noise to
+preserve their outcomes. Legacy door definitions remain silent until converted.

@@ -48,7 +48,7 @@ export function perceive(grid: Grid, guard: Cell, facing: Vector, player: Cell, 
   const evidence: Evidence[] = seen
     ? [{ id: `${tick}:vision`, tick, sensor: 'guard-vision', type: 'sight', cell: player }]
     : [
-      ...(report ? [{ id: `${tick}:hearing`, tick, sensor: 'guard-hearing' as const, type: 'sound' as const, source: report.source, ...(report.eventId ? {eventId:report.eventId} : {}), ...(throughWalls ? {throughWalls:true} : {}), category: report.kind === 'decoy' ? 'clang' as const : 'footstep' as const }] : []),
+      ...(report ? [{ id: `${tick}:hearing`, tick, sensor: 'guard-hearing' as const, type: 'sound' as const, source: report.source, ...(report.eventId ? {eventId:report.eventId} : {}), ...(throughWalls ? {throughWalls:true} : {}), category: report.kind !== 'footstep' ? 'clang' as const : 'footstep' as const }] : []),
       { id: `${tick}:vision`, tick, sensor: 'guard-vision', type: 'empty', cells: visible },
     ];
   if (objective?.missing && !objective.discovered && grid.visibleFrom(guard, facing, RULES.visionRange, blocked).has(objective.cell)) {

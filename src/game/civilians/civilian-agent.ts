@@ -11,7 +11,7 @@ import type { Cell, Grid, Vector } from '../world/grid.ts';
 import type { CivilianDefinition, CivilianMode, CivilianSnapshot } from './civilian-types.ts';
 import type { Environment } from '../world/environment.ts';
 import type { RadioReport } from '../ai/radio.ts';
-export type CivilianObservation={seen:Cell|null;exposed:boolean;glimpse?:Cell;acquiring?:boolean;heard:Cell|null;visible?:ReadonlySet<Cell>;heardKind?:'footstep'|'decoy';guards:readonly {id:string;cell:Cell;position:Vector}[]};
+export type CivilianObservation={seen:Cell|null;exposed:boolean;glimpse?:Cell;acquiring?:boolean;heard:Cell|null;visible?:ReadonlySet<Cell>;heardKind?:'footstep'|'decoy'|'door';guards:readonly {id:string;cell:Cell;position:Vector}[]};
 export type CivilianEffect={id:string;from:Cell;kind:'restore-light'|'open-door'|'close-door';roomLighting?:{off:boolean;destination:Cell}};
 export type WitnessDelivery={guardId:string;report:RadioReport};
 const activities={clean:'Cleaning',work:'Working at desk',snack:'Making a snack',wait:'Taking a break','watch-tv':'Watching TV',drink:'Getting a drink'};

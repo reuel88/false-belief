@@ -180,11 +180,11 @@ export class GuardMemory {
       this.lastObservation = `Inspected ${observation.visible.size} empty visible tiles`;
       if (observation.heard) {
         const { source, kind } = observation.heard;
-        this.lastObservation = `Heard ${kind === 'decoy' ? 'clang' : 'footsteps'} at ${describe(source)}`;
+        this.lastObservation = `Heard ${kind === 'door' ? 'a door' : kind === 'decoy' ? 'clang' : 'footsteps'} at ${describe(source)}`;
 
         this.lastEvidence = tick;
         if (kind === 'decoy' || previousMode === 'patrol' || tick % 5 === 0) {
-          addLog('intel', `Guard heard ${kind === 'decoy' ? 'a clang' : 'footsteps'} near ${describe(source)}.`);
+          addLog('intel', `Guard heard ${kind === 'door' ? 'a door' : kind === 'decoy' ? 'a clang' : 'footsteps'} near ${describe(source)}.`);
         }
       }
 

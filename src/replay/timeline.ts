@@ -37,7 +37,7 @@ export function framePatch(before:Scenario,after:Scenario):TimelineEdit {
 }
 export function forkRecording(source:Recording,tick:number,patch:TimelineEdit,label:string):Recording {
   if(!Number.isInteger(tick)||tick<0||tick>source.inputs.length)throw new Error('Invalid edit time.');
-  return parseRecording({...structuredClone(source),engineVersion:source.engineVersion==='1.5'?'1.5':patch.entities||source.engineVersion==='1.4'?'1.4':source.engineVersion==='1.3'?'1.3':'1.1',edits:[...(source.edits??[]).filter(e=>e.tick<=tick),{tick,patch,label}]});
+  return parseRecording({...structuredClone(source),engineVersion:source.engineVersion==='1.6'?'1.6':source.engineVersion==='1.5'?'1.5':patch.entities||source.engineVersion==='1.4'?'1.4':source.engineVersion==='1.3'?'1.3':'1.1',edits:[...(source.edits??[]).filter(e=>e.tick<=tick),{tick,patch,label}]});
 }
 /** Extend time with waiting, preserving experiment settings but never repeating actions. */
 export function extendRecording(source:Recording):Recording {

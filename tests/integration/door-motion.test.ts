@@ -106,3 +106,17 @@ test('replay restores mid-motion progress exactly and older takes keep instant d
  const old=parseRecording({...recording,engineVersion:'1.4'}),legacy=new ReplaySession(old);
  try{assert.equal(legacy.seek(30).fixtures[0].doorMotion,undefined);assert.equal(legacy.seek(30).fixtures[0].changed,true);}finally{legacy.dispose();}
 });
+
+test('player door operations emit one audible ripple and silent doors do not',()=>{
+ for(const range of [0,8]){
+  const {grid,fixtures}=world(2);
+  const edges=grid.boundaries.map(e=>e.kind==='door'?{...e,door:{...e.door!,soundRange:range}}:e);
+  const game=new Game([],{grid:new Grid(Array(14).fill('.'.repeat(12)),edges),spawn:29,exit:29,objective:100,guards:[],guardSpawn:0,guardFacing:{x:1,y:0},patrol:[],fixtures},1,false);
+  try{
+   const opened=game.step({interact:'door'});
+   assert.equal(opened.steps.filter(s=>s.range===range).length,range?1:0);
+   assert.equal(opened.fixtures[0].doorMotion?.phase,'opening');
+   const waiting=game.step();assert.equal(waiting.steps.length,opened.steps.length);
+  }finally{game.dispose();}
+ }
+});

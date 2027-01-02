@@ -1,3 +1,4 @@
+import {doorSoundRange} from '../world/door-definition.ts';
 import {YellBehaviour} from '../people/behaviours/yell-behaviour.ts';
 import {PersonSystem} from '../people/person-system.ts';
 import {RoomLightingBehaviour} from '../people/behaviours/room-lighting-behaviour.ts';
@@ -254,7 +255,16 @@ export class Game {
     const sounds: Sound[] = this.pendingSounds.splice(0);
 
     if (input.interact !== undefined) {
+      const before=this.environment.snapshot().find(f=>f.id===input.interact);
       const result = this.environment.interact(input.interact,this.player,this.occupied(),this.playerPosition,[this.playerPosition,...this.agents.map(a=>a.sensorState().position),...this.civilians.snapshot().map(c=>c.position)]);
+      const after=this.environment.snapshot().find(f=>f.id===input.interact);
+      if(before?.kind==='door'&&after&&after.revision!==before.revision){
+        const range=doorSoundRange(grid.boundaries.find(e=>e.id===before.edgeId)?.door);
+        if(range>0){
+          sounds.push({source:before.cell,kind:'door',range,eventId:`door:${before.id}:${after.revision}`});
+          this.steps.push({cell:before.cell,tick:this.tick,elapsedMs:this.elapsedMs,silent:false,range,throughWalls:input.soundThroughWalls??false});
+        }
+      }
       this.addLog('player',result ?? 'Move next to that object to interact.');
     }
     // Throws happen before movement so the selected tile is validated at the current position.

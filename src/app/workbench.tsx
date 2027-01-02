@@ -47,7 +47,7 @@ export function Workbench() {
   const level=useMemo(()=>levelFromScenario(scenario),[scenario]);
   useEffect(()=>{try{localStorage.setItem(PROGRESS_KEY,JSON.stringify(progress));}catch{setStorageWarning('Progress is available for this session, but this browser could not save it.');}},[progress]);
   const start=useCallback((level:Level,seed:number,freeMovement:boolean)=>{
-    current.current={schemaVersion:level.grid.boundaries.length?2:1,engineVersion:'1.5',initialFreeMovement:freeMovement,scenario:scenarioFromLevel(level,scenario.name,seed),inputs:[]};
+    current.current={schemaVersion:level.grid.boundaries.length?2:1,engineVersion:'1.6',initialFreeMovement:freeMovement,scenario:scenarioFromLevel(level,scenario.name,seed),inputs:[]};
     tracker.current=new RunTracker(level.spawn);finished.current=false;setSummary(null);
   },[scenario.name]);
   const record=useCallback((input:GameInput)=>{if(current.current && current.current.inputs.length<recordingLimit(current.current))current.current.inputs.push(structuredClone(input));},[]);
