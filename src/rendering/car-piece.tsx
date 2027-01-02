@@ -1,3 +1,4 @@
+import {OBJECT_DIMENSIONS,WORLD_SCALE} from '../game/config/world-scale.ts';
 /** A solid 2 × 4 tile parked car, aligned with fixtureOffsets around its anchor. */
 export function CarPiece({isometric=false,rotation=0}:{isometric?:boolean;rotation?:0|90|180|270}) {
   if(!isometric)return <g transform={`translate(16 16) rotate(${rotation})`} aria-label="Car · 2 by 4 tiles" pointerEvents="none">
@@ -9,6 +10,7 @@ export function CarPiece({isometric=false,rotation=0}:{isometric?:boolean;rotati
     {[-40,36].map(y=><g key={y} fill="#121b22"><rect x="-35" y={y} width="7" height="20"/><rect x="28" y={y} width="7" height="20"/></g>)}
   </g>;
   // Rotate in world space before projecting, keeping height vertical in every view.
+  const dimensions=OBJECT_DIMENSIONS.car;
   const angle=rotation*Math.PI/180;
   const rotate=(x:number,y:number)=>({x:x*Math.cos(angle)-y*Math.sin(angle),y:x*Math.sin(angle)+y*Math.cos(angle)});
   type Vertex=[number,number,number];
@@ -32,6 +34,6 @@ export function CarPiece({isometric=false,rotation=0}:{isometric?:boolean;rotati
   for(const x of [-27,16])face([[x,-62,12],[x+11,-62,12],[x+11,-62,19],[x,-62,19]],'#ffe7aa');
   for(const x of [-27,16])face([[x,62,12],[x+11,62,12],[x+11,62,19],[x,62,19]],'#e97d72');
   return <g transform="translate(0 16)" aria-label={`Car · 2 by 4 tiles · ${rotation}°`} pointerEvents="none" strokeLinejoin="round">
-    {faces.sort((a,b)=>a.depth-b.depth).map((f,i)=><polygon key={i} points={f.vertices.map(([x,y,z])=>{const p=rotate(x,y);return `${p.x-p.y},${(p.x+p.y)/2-z}`;}).join(' ')} fill={f.fill} stroke="#88a5b0" strokeWidth=".7"/>)}
+    {faces.sort((a,b)=>a.depth-b.depth).map((f,i)=><polygon key={i} points={f.vertices.map(([x,y,z])=>{const p=rotate(x*dimensions.width/2,y*dimensions.length/4);return `${p.x-p.y},${(p.x+p.y)/2-z/38*dimensions.height*WORLD_SCALE.pixelsPerMetre}`;}).join(' ')} fill={f.fill} stroke="#88a5b0" strokeWidth=".7"/>)}
   </g>;
 }

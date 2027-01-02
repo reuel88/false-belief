@@ -1,10 +1,11 @@
+import {OBJECT_DIMENSIONS} from '../config/world-scale.ts';
 import type {Fixture} from './environment.ts';
 
 /** Car rotates around the grid corner southeast of its anchor tile. */
 export function fixtureOffsets(f:Fixture):readonly {x:number;y:number}[]{
   if(f.kind!=='furniture'||f.style!=='car')return [{x:0,y:0}];
   const turns=(f.rotation??0)/90,points=[];
-  for(let y=-1;y<=2;y++)for(let x=0;x<2;x++){
+  for(let y=1-OBJECT_DIMENSIONS.car.length/2;y<=OBJECT_DIMENSIONS.car.length/2;y++)for(let x=0;x<OBJECT_DIMENSIONS.car.width;x++){
     let dx=x-.5,dy=y-.5;
     for(let i=0;i<turns;i++)[dx,dy]=[-dy,dx];
     points.push({x:dx+.5,y:dy+.5});

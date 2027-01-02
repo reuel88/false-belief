@@ -1,3 +1,4 @@
+import {scaleReference} from '../scenarios/scale-reference.ts';
 import { useState } from 'react';
 import type { Scenario } from '../scenarios/scenario.ts';
 import { editBoundary } from './boundary-commands.ts';
@@ -19,6 +20,7 @@ export function BoundaryEditor({draft,onChange}:{draft:Scenario;onChange:(s:Scen
     <label>Y <input type="number" min="0" max={draft.rows.length} value={y} onChange={e=>setY(Number(e.target.value))}/></label>
     <label>Kind <select value={kind} onChange={e=>setKind(e.target.value as 'wall'|'door')}><option value="wall">Wall</option><option value="door">Door</option></select></label>
     <button onClick={()=>apply()}>Place / replace edge</button><button onClick={()=>apply(true)}>Remove edge</button>
+    <button onClick={()=>onChange(scaleReference())}>Load scale reference room</button>
     <button onClick={()=>onChange(scenarioFromLevel(createEdgeTestLevel(),'Two edge rooms'))}>Load two-room template</button>
     <button onClick={()=>{const s=scenarioFromLevel(createEdgeTestLevel(),'Cover practice');s.fixtures.push({id:'practice-counter',name:'practice counter',kind:'furniture',style:'counter',cover:'low',cell:5*12+8});s.spawn=5*12+7;onChange(s);}}>Load cover practice</button>
     <button onClick={()=>{const s=scenarioFromLevel(createEdgeTestLevel(),'Lighting heights');s.fixtures=s.fixtures.map(f=>f.id==='left-light'&&f.kind==='light'?{...f,name:'comparison floor lamp',mounting:'lamp',radius:6}:f.id==='left-light-2'&&f.kind==='light'?{...f,name:'comparison ceiling light',cell:2*12+3,radius:6}:f.id==='left-switch'&&f.kind==='switch'?{...f,lightIds:['left-light-2']}:f);s.fixtures.push({id:'light-counter',name:'shadow counter',kind:'furniture',style:'counter',cover:'low',cell:4*12+3},{id:'light-cabinet',name:'shadow cabinet',kind:'furniture',style:'cabinet',cover:'tall',cell:4*12+1});onChange(s);}}>Load lighting comparison</button>

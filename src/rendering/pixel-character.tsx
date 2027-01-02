@@ -1,3 +1,4 @@
+import {WORLD_SCALE,metresToPixels} from '../game/config/world-scale.ts';
 import type { Vector } from '../game/world/grid.ts';
 
 /** Original block sprites, drawn upright at a pixel-snapped foot position. */
@@ -13,7 +14,7 @@ export function PixelCharacter({ position, facing, colour, shadow = false, guard
   const stride = step % 2 ? 1 : 0;
   return <g transform={`translate(${Math.round(position.x)} ${Math.round(position.y)})`} shapeRendering="crispEdges">
     <rect x="-10" y="-2" width="20" height="4" fill="#080e14" fillOpacity=".5" />
-    <g style={{transform:`scale(${flip*1.5}, ${crouched?1:1.5})`,transition:"transform 140ms ease-out"}}>
+    <g style={{transform:`scale(${flip*metresToPixels(WORLD_SCALE.bodyRadius*2)/12}, ${metresToPixels(crouched?WORLD_SCALE.crouchingHeight:WORLD_SCALE.standingHeight)/20})`,transition:"transform 140ms ease-out"}}>
       <path d="M -4 -20 H 4 V -18 H 5 V -12 H 6 V -5 H 4 V 0 H 1 V -4 H -1 V 0 H -4 V -5 H -6 V -12 H -5 V -18 H -4 Z" fill={edge}/>
       <rect x="-4" y="-18" width="8" height="7" fill={body}/>
       {!back && <rect x={side ? 1 : -3} y="-16" width={side ? 3 : 6} height="3" fill={face}/>}

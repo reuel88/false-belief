@@ -1,3 +1,4 @@
+import {WORLD_SCALE,metresToPixels} from '../game/config/world-scale.ts';
 import type { Boundary } from '../game/world/edge-geometry.ts';
 import { edgeEnds } from '../game/world/edge-geometry.ts';
 import type { Vector } from '../game/world/grid.ts';
@@ -12,14 +13,14 @@ export function BoundaryPiece({edge,project,open=false,selected=false,isometric=
     <path d={`M ${a.x} ${a.y} L ${leaf.x} ${leaf.y}`} stroke={colour} strokeWidth={door?5:6}/>
     {selected&&<path d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} stroke={outline} strokeWidth="9" strokeOpacity=".45"/>}
   </g>;
-  const height=door?27:24;
+  const height=metresToPixels(door?WORLD_SCALE.doorHeight:WORLD_SCALE.wallCutawayHeight);
   return <g role="img" aria-label={label} pointerEvents="none" opacity={faded && !selected ? .45 : 1} shapeRendering="crispEdges"><title>{label}</title>
     <path d={`M ${a.x} ${a.y} L ${leaf.x} ${leaf.y} L ${leaf.x} ${leaf.y-height} L ${a.x} ${a.y-height} Z`} fill={colour} stroke={outline} strokeWidth={selected?2:1}/>
     <path d={`M ${a.x} ${a.y-height} L ${leaf.x} ${leaf.y-height}`} stroke={outline} strokeWidth="3"/>
     {!door&&<path d={`M ${a.x} ${a.y-10} L ${leaf.x} ${leaf.y-10}`} stroke="#2d424d" strokeWidth="1"/>}
-    {door&&<><path d={`M ${a.x} ${a.y} V ${a.y-29} M ${b.x} ${b.y} V ${b.y-29}`} stroke="#c0a686" strokeWidth="3"/>
+    {door&&<><path d={`M ${a.x} ${a.y} V ${a.y-height-2} M ${b.x} ${b.y} V ${b.y-height-2}`} stroke="#c0a686" strokeWidth="3"/>
       {open&&<path d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} stroke={outline} strokeDasharray="3 3"/>}
-      {!open&&<rect x={a.x+(b.x-a.x)*.75-1} y={a.y+(b.y-a.y)*.75-13} width="3" height="3" fill="#ffe5a3"/>}
+      {!open&&<rect x={a.x+(b.x-a.x)*.75-1} y={a.y+(b.y-a.y)*.75-height*.5} width="3" height="3" fill="#ffe5a3"/>}
     </>}
   </g>;
 }

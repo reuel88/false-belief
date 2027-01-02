@@ -1,3 +1,4 @@
+import {ScaleOverlay,ScaleLabels} from './scale-overlay.tsx';
 import {fixtureCells} from '../game/world/fixture-footprint.ts';
 import { moveObjectGroup, deleteObjectGroup } from './object-group.ts';
 import { CanvasResizeTools } from './canvas-resize-tools.tsx';
@@ -24,6 +25,7 @@ export function EditorCanvas({resizeCanvas=false,floorRectangle=false,terrainToo
   draft:Scenario;moveMode:boolean;selectedKey:string;guardId:string;stopIndex:number;
   onSelect:(o:EditorObject)=>void;onDelete:(o:EditorObject)=>void;onMove:(s:Scenario)=>void;onPaint:(cell:number)=>void;onError:(message:string)=>void;
 }) {
+  const [showScale,setShowScale]=useState(false);
   const [group,setGroup]=useState<string[]>([]);
   useEffect(()=>{if(!moveMode)setGroup([]);},[moveMode]);
   const wrapper=useRef<HTMLDivElement>(null);
@@ -142,11 +144,12 @@ export function EditorCanvas({resizeCanvas=false,floorRectangle=false,terrainToo
       const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());const x=Math.floor(p.x/32),y=Math.floor(p.y/32);
       if(x<0||y<0||x>=width||y>=level.grid.height){onError('Drop inside the map.');return;}onPlace?.(tool,y*width+x);
     }} onKeyDown={e=>{if(e.key==='Escape'){setDrag(null);setGroup([]);onError('');}}}>
-    <GameBoard manualPan={pan} editorMargin={resizeCanvas?64:0} zoom={resizeCanvas?1:zoom} onZoomChange={setZoom} cameraResetKey={cameraReset} view={view} level={level} state={boardState} aiming={false} heatmap={false} showVision={true} overlays={editorOverlays} onThrow={ignoreThrow} label="Editable simulation. Drag objects or patrol handles; arrow keys move a focused object.">
+    <GameBoard foreground={showScale?<ScaleLabels draft={draft} isometric={view==='isometric'}/>:undefined} manualPan={pan} editorMargin={resizeCanvas?64:0} zoom={resizeCanvas?1:zoom} onZoomChange={setZoom} cameraResetKey={cameraReset} view={view} level={level} state={boardState} aiming={false} heatmap={false} showVision={true} overlays={editorOverlays} onThrow={ignoreThrow} label="Editable simulation. Drag objects or patrol handles; arrow keys move a focused object.">
       {editingLayer}
+      {showScale&&<ScaleOverlay draft={draft}/>}
     </GameBoard>
     {group.length>1&&<div className="editor-group-status">{group.length} objects selected · Shift-click to toggle · Drag to move · Delete to remove · Esc clears</div>}
-    <div className="editor-camera" aria-label="Canvas navigation">{([['left',-80,0,'←'],['up',0,-80,'↑'],['down',0,80,'↓'],['right',80,0,'→']] as const).map(([direction,x,y,label])=><button key={direction} aria-label={`Pan ${direction}`} onClick={()=>setPan(p=>({x:p.x+x,y:p.y+y}))}>{label}</button>)}<button aria-label="Zoom out" onClick={()=>setZoom(z=>Math.max(1,z-.25))}>−</button><span>{Math.round(zoom*100)}%</span><button aria-label="Zoom in" onClick={()=>setZoom(z=>Math.min(3,z+.25))}>+</button><button onClick={()=>{setZoom(1);setPan({x:0,y:0});setCameraReset(k=>k+1);}}>Fit map</button><span>Space + drag · Scroll to zoom</span></div>
+    <div className="editor-camera" aria-label="Canvas navigation"><button aria-pressed={showScale} onClick={()=>setShowScale(v=>!v)}>Metre grid / dimensions</button>{([['left',-80,0,'←'],['up',0,-80,'↑'],['down',0,80,'↓'],['right',80,0,'→']] as const).map(([direction,x,y,label])=><button key={direction} aria-label={`Pan ${direction}`} onClick={()=>setPan(p=>({x:p.x+x,y:p.y+y}))}>{label}</button>)}<button aria-label="Zoom out" onClick={()=>setZoom(z=>Math.max(1,z-.25))}>−</button><span>{Math.round(zoom*100)}%</span><button aria-label="Zoom in" onClick={()=>setZoom(z=>Math.min(3,z+.25))}>+</button><button onClick={()=>{setZoom(1);setPan({x:0,y:0});setCameraReset(k=>k+1);}}>Fit map</button><span>Space + drag · Scroll to zoom</span></div>
     {context&&<div className="canvas-context" style={anchor} onPointerDown={e=>{onPause?.();e.stopPropagation();}}>{context}</div>}
   </div>;
 }

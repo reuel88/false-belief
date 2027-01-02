@@ -1,0 +1,5 @@
+import type {Scenario} from './scenario.ts';
+/** Undoable editor template for comparing authored objects against human scale. */
+export function scaleReference():Scenario{
+ return {schemaVersion:2,name:'Scale reference · 1 tile = 1 metre',seed:42,rows:Array(10).fill('............'),spawn:74,exit:74,objective:118,guards:[{id:'A',name:'Height reference guard',spawn:77,patrol:[77],facing:{x:0,y:1}}],civilians:[],boundaries:[{id:'door',axis:'x',x:3,y:5,kind:'door'},{id:'wall',axis:'x',x:3,y:4,kind:'wall'}],fixtures:[{id:'door',name:'1 m doorway',kind:'door',edgeId:'door',cell:63},{id:'car',name:'Compact car',kind:'furniture',style:'car',cover:'low',cell:43},{id:'chair',name:'Chair',kind:'furniture',style:'chair',cover:'none',cell:79},{id:'desk',name:'Square table',kind:'furniture',style:'desk',cover:'low',cell:52},{id:'counter',name:'Counter',kind:'furniture',style:'counter',cover:'low',cell:58},{id:'cabinet',name:'Cabinet',kind:'furniture',style:'cabinet',cover:'tall',cell:33},{id:'light',name:'Ceiling light',kind:'light',mounting:'ceiling',radius:10,cell:18}]};
+}

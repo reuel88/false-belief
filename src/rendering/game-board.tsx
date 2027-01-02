@@ -1,3 +1,4 @@
+import {OBJECT_DIMENSIONS,metresToPixels} from '../game/config/world-scale.ts';
 import { CarPiece } from './car-piece.tsx';
 import { CivilianVision } from './civilian-vision.tsx';
 import { CivilianMarker } from './civilian-marker.tsx';
@@ -26,7 +27,7 @@ import { tile, centerFor, coordFor } from './board-geometry.ts';
 const defaultFacing = {x:0,y:1};
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 
-export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, heatmap, showVision, overlays, onThrow, children, label, view = 'top-down', playerFacing = defaultFacing, zoom = 1, cameraResetKey, onZoomChange, interactionId, onInteract }: { manualPan?:Vector; editorMargin?:number; onInteract?:(id:string)=>void; interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
+export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, heatmap, showVision, overlays, onThrow, children, foreground, label, view = 'top-down', playerFacing = defaultFacing, zoom = 1, cameraResetKey, onZoomChange, interactionId, onInteract }: { manualPan?:Vector; editorMargin?:number; onInteract?:(id:string)=>void; interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; foreground?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
   const { grid } = level;
   const [hoverInteraction,setHoverInteraction]=useState<string>();
   const isometric = view === 'isometric';
@@ -49,6 +50,7 @@ export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, hea
       {isometric&&overlays.investigationGhosts&&<InvestigationTrails grid={grid} guards={state.guards} project={p=>projectIsometric({x:p.x*tile,y:p.y*tile},grid.height)} layer="footsteps"/>}
       {isometric && <MemoIsometricPieces investigationGhosts={overlays.investigationGhosts} level={level} state={state} playerFacing={playerFacing} interactionId={interaction?.id}/>}
       {!isometric&&overlays.investigationGhosts && <InvestigationTrails grid={grid} guards={state.guards} project={p=>isometric?projectIsometric({x:p.x*tile,y:p.y*tile},grid.height):{x:p.x*tile,y:p.y*tile}}/>}
+      <g pointerEvents="none" aria-label="Board annotations">{foreground}</g>
       </g>
     </svg>
     {!aiming&&state.status==='playing'&&onInteract&&state.interactions.length>0&&<InteractionPrompt svg={camera} point={promptPoint} choices={[...state.interactions].sort((a,b)=>a.id.localeCompare(b.id))} selected={interactionId} onInteract={onInteract} onHighlight={setHoverInteraction}/>}
@@ -137,10 +139,11 @@ const BoardGround = memo(function BoardGround({level,state,aiming,heatmap,showVi
       {!isometric && grid.boundaries.map(edge=>{const door=state.fixtures.find(f=>f.kind==='door'&&f.edgeId===edge.id);return <BoundaryPiece key={edge.id} edge={edge} project={p=>({x:p.x*tile,y:p.y*tile})} open={door?.changed} selected={!!door&&door.id===interaction?.id} isometric={false}/>;})}
       {!isometric && <g pointerEvents="none">{state.fixtures.map(f => {
         if(f.kind==='door'&&f.edgeId)return null;
+        const dimensions=f.kind==='furniture'?OBJECT_DIMENSIONS[f.style]:undefined;
         const world=worldFixturePoint(grid,f), p={x:world.x*tile,y:world.y*tile}, origin=center(f.cell);
         return <g key={f.id} role="img" aria-label={`${f.name}: ${f.kind === 'door' ? (f.changed ? 'open' : 'closed') : (f.kind === 'light'||f.kind==='switch') ? (f.changed ? 'off' : 'on') : (f.changed ? 'moved' : 'in place')}`}>
           <title>{`${f.name} · ${f.kind === 'door' ? (f.changed ? 'Open doorway' : 'Closed: blocks sight and movement') : f.changed ? 'Changed: guards can discover this clue' : 'Undisturbed'} · Stand nearby and press E`}</title>
-          {f.kind==='furniture'&&f.style==='car'?<g transform={`translate(${p.x} ${p.y})`}><CarPiece rotation={f.rotation}/></g>:f.kind==='furniture'?<g><rect x={p.x-15} y={p.y-15} width="30" height="30" fill={f.cover==='tall'?'#655449':'#ad9272'} stroke="#d4b791"/><text x={p.x} y={p.y+4} textAnchor="middle" fontSize="10">{f.cover==='tall'?'Tall':f.cover==='low'?'Low':'Chair'}</text></g>:f.kind === 'switch' ? <>
+          {f.kind==='furniture'&&f.style==='car'?<g transform={`translate(${p.x} ${p.y})`}><CarPiece rotation={f.rotation}/></g>:f.kind==='furniture'?<g><rect x={p.x-metresToPixels(dimensions!.width)/2} y={p.y-metresToPixels(dimensions!.length)/2} width={metresToPixels(dimensions!.width)} height={metresToPixels(dimensions!.length)} fill={f.cover==='tall'?'#655449':'#ad9272'} stroke="#d4b791"/><text x={p.x} y={p.y+4} textAnchor="middle" fontSize="10">{f.cover==='tall'?'Tall':f.cover==='low'?'Low':'Chair'}</text></g>:f.kind === 'switch' ? <>
             <rect x={p.x-7} y={p.y-10} width="14" height="20" rx="2" fill="#25343a" stroke="#dce7e3" strokeWidth="1.5" />
             <rect x={p.x-3} y={p.y+(f.changed?1:-7)} width="6" height="6" rx="1" fill={f.changed?'#819398':'#f9d48c'} />
           </> : f.kind === 'door' ? <>

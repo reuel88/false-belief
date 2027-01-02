@@ -1,3 +1,5 @@
+import {FurniturePiece} from './furniture-piece.tsx';
+import {WORLD_SCALE,metresToPixels} from '../game/config/world-scale.ts';
 import {InvestigationTrails} from './investigation-trails.tsx';
 import { CarPiece } from './car-piece.tsx';
 import { CivilianMarker } from './civilian-marker.tsx';
@@ -21,7 +23,7 @@ function PixelFixture({ fixture, position, selected = false }: { fixture: Fixtur
   return <g transform={`translate(${Math.round(p.x)} ${Math.round(p.y)})`} shapeRendering="crispEdges" role="img" aria-label={`${f.name}: ${state}`}>
     {selected && <rect x={f.kind==='door'&&f.changed?-22:-15} y="-30" width={f.kind==='door'&&f.changed?37:30} height="33" fill="#9bf4cf" fillOpacity=".13" stroke="#9bf4cf" strokeWidth="2"/>}
     <title>{`${f.name} · ${state} · Stand nearby and press E`}</title>
-    {f.kind==='furniture'&&f.style==='car'?<CarPiece isometric rotation={f.rotation}/>:f.kind==='furniture'&&f.style==='chair'?<g><path d="M -10 -8 V 0 M 0 -3 V 6 M 10 -8 V 0" stroke="#604b38" strokeWidth="3"/><path d="M -11 -9 L 0 -15 L 11 -9 L 0 -3 Z" fill="#ad9272" stroke="#d4b791"/><path d="M -11 -9 V -24 L 0 -30 V -15 Z" fill="#80684f" stroke="#d4b791"/></g>:f.kind==='furniture'?<g><path d={`M -16 0 L 0 8 L 16 0 V ${f.cover==='tall'?-34:-12} L 0 ${f.cover==='tall'?-26:-4} L -16 ${f.cover==='tall'?-34:-12} Z`} fill="#655449" stroke="#bca284"/><path d={`M -16 ${f.cover==='tall'?-34:-12} L 0 ${f.cover==='tall'?-42:-20} L 16 ${f.cover==='tall'?-34:-12} L 0 ${f.cover==='tall'?-26:-4} Z`} fill={f.style==='chair'?'#80684f':'#ad9272'}/></g>:f.kind === 'light' && f.mounting==='ceiling' ? <g aria-label="Ceiling light"><path d="M -8 -17 L 0 -21 L 8 -17 L 0 -13 Z" fill={f.changed?'#34434f':'#ffe9a2'} stroke="#9da9ad"/><path d="M -5 0 L 0 3 L 5 0" stroke="#aabbbd" strokeOpacity=".35" fill="none"/></g> : f.kind === 'light' ? <>
+    {f.kind==='furniture'&&f.style==='car'?<CarPiece isometric rotation={f.rotation}/>:f.kind==='furniture'?<FurniturePiece fixture={f}/>:f.kind === 'light' && f.mounting==='ceiling' ? <g aria-label="Ceiling light"><path d="M -8 -17 L 0 -21 L 8 -17 L 0 -13 Z" fill={f.changed?'#34434f':'#ffe9a2'} stroke="#9da9ad"/><path d="M -5 0 L 0 3 L 5 0" stroke="#aabbbd" strokeOpacity=".35" fill="none"/></g> : f.kind === 'light' ? <>
       <rect x="-7" y="-3" width="14" height="3" fill="#282e36"/><rect x="-2" y="-17" width="4" height="14" fill="#8b7c65"/>
       <rect x="-7" y="-25" width="14" height="9" fill="#b3a17b"/><rect x="-5" y="-23" width="10" height="5" fill={f.changed ? '#38414c' : '#ffe9a2'}/>
       <rect x="-8" y="-17" width="16" height="2" fill="#705c49"/>
@@ -51,7 +53,7 @@ export function IsometricPieces({ level, state, playerFacing, interactionId, inv
   const pieces: { key: string; depth: number; node: ReactNode }[] = [];
   for (const cell of grid.walls) {
     const { x, y } = grid.point(cell), top = project({x,y}), right = project({x:x+1,y}), bottom = project({x:x+1,y:y+1}), left = project({x,y:y+1});
-    const height = 12;
+    const height = metresToPixels(WORLD_SCALE.wallCutawayHeight);
     const faded = actors.some(p => Math.abs(p.x-bottom.x) < 35 && p.y < bottom.y && p.y > top.y - 12);
     pieces.push({key:`wall-${cell}`,depth:x+y+1,node:<g opacity={faded ? .45 : 1} shapeRendering="crispEdges">
       <path d={`M ${left.x} ${left.y-height} L ${bottom.x} ${bottom.y-height} V ${bottom.y} L ${left.x} ${left.y} Z`} fill="#34434f"/>

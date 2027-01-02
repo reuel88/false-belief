@@ -1,3 +1,4 @@
+import {WORLD_SCALE,metresToPixels} from '../game/config/world-scale.ts';
 import { PixelCharacter } from './pixel-character.tsx';
 import { projectDirection, projectIsometric } from './isometric-projection.ts';
 import type { GuardSnapshot } from '../game/ai/guard-agent.ts';
@@ -7,7 +8,7 @@ import { tile } from './board-geometry.ts';
 export function GuardMarker({ state, selected, grid, isometric = false }: { isometric?: boolean; state: GuardSnapshot; selected: boolean; grid: Level['grid'] }) {
   const world = {x:state.position.x*tile,y:state.position.y*tile};
   const feet = isometric ? projectIsometric(world, grid.height) : world;
-  const guard = isometric ? {x:feet.x,y:feet.y-14} : feet;
+  const guard = isometric ? {x:feet.x,y:feet.y-metresToPixels(WORLD_SCALE.standingHeight)+20} : feet;
   const rotation = Math.atan2(state.facing.y, state.facing.x) * 180 / Math.PI;
   const uncertainReaction = state.reaction?.kind === 'sound' || state.reaction?.kind === 'glimpse' || state.reaction?.kind === 'environment';
   const reactionLabel = state.reaction?.kind === 'environment' ? 'Guard discovered an environmental clue' : state.reaction?.kind === 'glimpse' ? 'Guard glimpsed movement' : state.reaction?.kind === 'sound' ? 'Guard heard a sound' : state.reaction?.kind === 'sight' ? 'Guard spotted you' : 'Guard discovered the theft';

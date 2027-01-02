@@ -1,8 +1,9 @@
+import {WORLD_SCALE,OBJECT_DIMENSIONS} from '../config/world-scale.ts';
 import {fixtureCells} from './fixture-footprint.ts';
 import type { Fixture, FixtureState } from './environment.ts';
 import type { Grid, Vector } from './grid.ts';
-export const HEIGHTS={floor:0,crouching:.7,standing:1.6,counter:1.1,cabinet:2.4,ceiling:3,lamp:1.2} as const;
-export function furnitureHeight(f:Extract<Fixture,{kind:'furniture'}>):number{return f.style==='car'?1.3:f.cover==='tall'?HEIGHTS.cabinet:f.cover==='low'?HEIGHTS.counter:0;}
+export const HEIGHTS={floor:0,crouching:WORLD_SCALE.crouchingHeight,standing:WORLD_SCALE.standingHeight,counter:OBJECT_DIMENSIONS.counter.height,cabinet:OBJECT_DIMENSIONS.cabinet.height,ceiling:3,lamp:1.2} as const;
+export function furnitureHeight(f:Extract<Fixture,{kind:'furniture'}>):number{return f.style==='car'?OBJECT_DIMENSIONS.car.height:f.cover==='tall'?HEIGHTS.cabinet:f.cover==='low'?OBJECT_DIMENSIONS[f.style].height:0;}
 /** Intersect a sloping light ray with the solid furniture footprint and height. */
 export function furnitureOccludes(grid:Grid,from:Vector,to:Vector,sourceHeight:number,targetHeight:number,fixtures:readonly FixtureState[]):boolean {
  return fixtures.some(f=>{
