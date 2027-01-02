@@ -24,7 +24,7 @@ import { GuardMarker } from './guard-marker.tsx';
 import { tile, centerFor, coordFor } from './board-geometry.ts';
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 
-export function GameBoard({ editorMargin=0, level, state, aiming, heatmap, showVision, overlays, onThrow, children, label, view = 'top-down', playerFacing = {x:0,y:1}, zoom = 1, cameraResetKey, onZoomChange, interactionId, onInteract }: { editorMargin?:number; onInteract?:(id:string)=>void; interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
+export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, heatmap, showVision, overlays, onThrow, children, label, view = 'top-down', playerFacing = {x:0,y:1}, zoom = 1, cameraResetKey, onZoomChange, interactionId, onInteract }: { manualPan?:Vector; editorMargin?:number; onInteract?:(id:string)=>void; interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
   const { grid } = level;
   const [hoverInteraction,setHoverInteraction]=useState<string>();
   const isometric = view === 'isometric';
@@ -38,7 +38,7 @@ export function GameBoard({ editorMargin=0, level, state, aiming, heatmap, showV
   const standingBlockers=coverBlockers(state.closedDoors,state.fixtures,false),crouchingBlockers=coverBlockers(state.closedDoors,state.fixtures,true);
   const coverHidden=state.sneaking&&state.guards.some(g=>seesPoint(grid,g.position,g.facing,state.playerPosition,RULES.visionRange,standingBlockers))&&!state.guards.some(g=>seesPoint(grid,g.position,g.facing,state.playerPosition,RULES.recognitionRange,crouchingBlockers));
   const focus = isometric ? projectIsometric(player, grid.height) : player;
-  const camera = useFollowCamera({bounds,target:{x:focus.x+editorMargin,y:focus.y+editorMargin-(isometric?14:0)},zoom,locked:aiming,resetKey:cameraResetKey ?? level,onZoomChange});
+  const camera = useFollowCamera({manualPan,bounds,target:{x:focus.x+editorMargin,y:focus.y+editorMargin-(isometric?14:0)},zoom,locked:aiming,resetKey:cameraResetKey ?? level,onZoomChange});
   const interaction = !aiming && state.status==='playing' ? (state.interactions.find(item=>item.id===hoverInteraction)??state.interactions.find(item=>item.id===interactionId)) : undefined;
   const fixture = interaction && state.fixtures.find(item=>item.id===interaction.id);
   const fixtureWorld = fixture ? worldFixturePoint(grid,fixture) : null;

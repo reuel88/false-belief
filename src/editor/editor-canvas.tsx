@@ -8,7 +8,7 @@ import { isObjectTool, type ObjectTool } from './object-catalog.ts';
 import { EdgeCanvasTools } from './edge-canvas-tools.tsx';
 import type { Snapshot } from '../game/simulation/snapshot.ts';
 import type { Level } from '../game/world/level.ts';
-import { useMemo, useState, useRef, useLayoutEffect } from 'react';
+import { useMemo, useState, useRef, useLayoutEffect, useEffect } from 'react';
 import type { PointerEvent, ReactNode } from 'react';
 import { GameBoard } from '../rendering/game-board.tsx';
 import type { Scenario } from '../scenarios/scenario.ts';
@@ -20,6 +20,15 @@ export function EditorCanvas({resizeCanvas=false,floorRectangle=false,terrainToo
   onSelect:(o:EditorObject)=>void;onDelete:(o:EditorObject)=>void;onMove:(s:Scenario)=>void;onPaint:(cell:number)=>void;onError:(message:string)=>void;
 }) {
   const wrapper=useRef<HTMLDivElement>(null);
+  const [pan,setPan]=useState({x:0,y:0}),[space,setSpace]=useState(false),[panning,setPanning]=useState(false);
+  const suppressPanClick=useRef(false);
+  const spaceHeld=useRef(false),panDrag=useRef<{pointer:number;x:number;y:number;pan:{x:number;y:number};scale:number}|null>(null);
+  useEffect(()=>{
+    const release=()=>{spaceHeld.current=false;setSpace(false);panDrag.current=null;setPanning(false);};
+    const up=(e:KeyboardEvent)=>{if(e.code==='Space'){spaceHeld.current=false;setSpace(false);}};
+    window.addEventListener('keyup',up);window.addEventListener('blur',release);
+    return ()=>{window.removeEventListener('keyup',up);window.removeEventListener('blur',release);};
+  },[]);
   const [zoom,setZoom]=useState(1),[cameraReset,setCameraReset]=useState(0);
   const [anchor,setAnchor]=useState({left:12,top:12});
   useLayoutEffect(()=>{
@@ -60,13 +69,25 @@ export function EditorCanvas({resizeCanvas=false,floorRectangle=false,terrainToo
   }
   let valid=true;
   if(drag)try{moveEditorObject(draft,drag.object,drag.cell);}catch{valid=false;}
-  return <div ref={wrapper} className="editor-canvas board-wrap" onDragOver={e=>{if(e.dataTransfer.types.includes(OBJECT_DRAG_TYPE)){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{
+  return <div ref={wrapper} tabIndex={0} className={`editor-canvas board-wrap${panning?' is-panning':space?' pan-ready':''}`} style={{cursor:panning?'grabbing':space?'grab':undefined}}
+    onKeyDownCapture={e=>{if(e.code!=='Space'||(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable="true"]')))return;e.preventDefault();e.stopPropagation();spaceHeld.current=true;setSpace(true);}}
+    onPointerDownCapture={e=>{if(!(spaceHeld.current&&e.button===0)&&e.button!==1)return;
+      const svg=wrapper.current?.querySelector<SVGSVGElement>('svg.board'),m=svg?.getScreenCTM();if(!m)return;
+      e.preventDefault();e.stopPropagation();wrapper.current!.focus();wrapper.current!.setPointerCapture(e.pointerId);
+      suppressPanClick.current=e.button===0;panDrag.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,pan,scale:m.a};setPanning(true);
+    }}
+    onPointerMoveCapture={e=>{const d=panDrag.current;if(!d||d.pointer!==e.pointerId)return;e.preventDefault();e.stopPropagation();setPan({x:d.pan.x-(e.clientX-d.x)/d.scale,y:d.pan.y-(e.clientY-d.y)/d.scale});}}
+    onPointerUpCapture={e=>{if(panDrag.current?.pointer!==e.pointerId)return;e.preventDefault();e.stopPropagation();panDrag.current=null;setPanning(false);}}
+    onClickCapture={e=>{if(spaceHeld.current||suppressPanClick.current){e.preventDefault();e.stopPropagation();suppressPanClick.current=false;}}}
+    onPointerCancel={()=>{panDrag.current=null;setPanning(false);}}
+    onLostPointerCapture={()=>{panDrag.current=null;setPanning(false);}}
+ onDragOver={e=>{if(e.dataTransfer.types.includes(OBJECT_DRAG_TYPE)){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{
       const tool=e.dataTransfer.getData(OBJECT_DRAG_TYPE);if(!isObjectTool(tool))return;e.preventDefault();onPause?.();
       const matrix=wrapper.current?.querySelector<SVGGElement>('.editor-surface')?.getScreenCTM();if(!matrix)return;
       const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());const x=Math.floor(p.x/32),y=Math.floor(p.y/32);
       if(x<0||y<0||x>=width||y>=level.grid.height){onError('Drop inside the map.');return;}onPlace?.(tool,y*width+x);
     }} onKeyDown={e=>{if(e.key==='Escape'){setDrag(null);onError('');}}}>
-    <GameBoard editorMargin={resizeCanvas?64:0} zoom={resizeCanvas?1:zoom} onZoomChange={setZoom} cameraResetKey={cameraReset} view={view} level={level} state={{...state,...selectedGuard}} aiming={false} heatmap={false} showVision={true} overlays={{patrol:true}} onThrow={()=>{}} label="Editable simulation. Drag objects or patrol handles; arrow keys move a focused object.">
+    <GameBoard manualPan={pan} editorMargin={resizeCanvas?64:0} zoom={resizeCanvas?1:zoom} onZoomChange={setZoom} cameraResetKey={cameraReset} view={view} level={level} state={{...state,...selectedGuard}} aiming={false} heatmap={false} showVision={true} overlays={{patrol:true}} onThrow={()=>{}} label="Editable simulation. Drag objects or patrol handles; arrow keys move a focused object.">
       <g pointerEvents="none">{draft.fixtures.flatMap(f=>f.kind==='switch'&&selectedKey===`fixture:${f.id}:`?f.lightIds.map(id=>{
         const light=draft.fixtures.find(l=>l.id===id);if(!light)return null;const a=point(f.cell),b=point(light.cell);
         return <line key={id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#f9d48c" strokeDasharray="4 4" strokeWidth="2"/>;
@@ -104,7 +125,7 @@ export function EditorCanvas({resizeCanvas=false,floorRectangle=false,terrainToo
       {resizeCanvas&&<CanvasResizeTools draft={draft} onChange={onMove} onError={onError}/>}
       {edgeTool&&<EdgeCanvasTools draft={draft} tool={edgeTool} onChange={onMove} onError={onError}/>}
     </GameBoard>
-    <div className="editor-camera" aria-label="Canvas zoom"><button aria-label="Zoom out" onClick={()=>setZoom(z=>Math.max(1,z-.25))}>−</button><span>{Math.round(zoom*100)}%</span><button aria-label="Zoom in" onClick={()=>setZoom(z=>Math.min(3,z+.25))}>+</button><button onClick={()=>{setZoom(1);setCameraReset(k=>k+1);}}>Fit map</button></div>
+    <div className="editor-camera" aria-label="Canvas navigation">{([['left',-80,0,'←'],['up',0,-80,'↑'],['down',0,80,'↓'],['right',80,0,'→']] as const).map(([direction,x,y,label])=><button key={direction} aria-label={`Pan ${direction}`} onClick={()=>setPan(p=>({x:p.x+x,y:p.y+y}))}>{label}</button>)}<button aria-label="Zoom out" onClick={()=>setZoom(z=>Math.max(1,z-.25))}>−</button><span>{Math.round(zoom*100)}%</span><button aria-label="Zoom in" onClick={()=>setZoom(z=>Math.min(3,z+.25))}>+</button><button onClick={()=>{setZoom(1);setPan({x:0,y:0});setCameraReset(k=>k+1);}}>Fit map</button><span>Space + drag · Scroll to zoom</span></div>
     {context&&<div className="canvas-context" style={anchor} onPointerDown={e=>{onPause?.();e.stopPropagation();}}>{context}</div>}
   </div>;
 }
