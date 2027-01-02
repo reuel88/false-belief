@@ -137,3 +137,9 @@
 .editor-canvas-header .editor-door-controls { min-width:0; }
 .editor-door-controls label { flex-wrap:wrap; max-width:100%; }
 .editor-door-controls select { max-width:100%; }
+
+.draft-library { flex-basis:100%; border-top:1px solid #34474c; padding-top:10px; }
+.draft-library > label { display:inline-flex; flex-direction:column; gap:5px; margin:8px 12px 8px 0; }
+.draft-library > p { margin:10px 0; }
+.draft-delete-confirm { margin-top:10px; padding:12px; border:1px solid #b97d64; border-radius:6px; }
+.draft-delete-confirm button { margin:8px 8px 0 0; }

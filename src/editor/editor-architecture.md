@@ -260,3 +260,21 @@ Play/Export. Save failures are surfaced with a download fallback. Backups preser
 the base scenario including room metadata, furnishings and people, but not undo
 history, camera state, presets or recorded takes. Browser storage is local to this
 browser/profile; downloadable JSON is the portable backup.
+
+### Named draft library
+
+`draft-library.ts` stores up to 20 independent named draft backups under a separate
+versioned browser-storage key. Each mutation rereads storage before writing, keeping
+other saved entries intact. Duplicate names are rejected case-insensitively; updates
+require an existing selected ID. Failed writes do not change the displayed library.
+Metadata reads avoid constructing simulation previews for every saved level; opening
+one uses the same draft-backup parser and validation as file recovery. Unreadable
+library data is never replaced automatically. The serialized library is bounded to
+four million characters; browser quota errors also surface to the user.
+
+`DraftLibraryPanel` provides new copy, open, update, rename, download selected save
+and two-step delete actions. Save labels are independent of the scenario name.
+Opening uses DraftRecoveryBar's restore path, returning to Layout and preserving
+undo. The library changes only on explicit actions; autosave remains the current
+working draft. Library deletion does not remove or edit the open layout and is not
+part of layout undo. Saved copies and autosave are local to the browser/profile.

@@ -1,3 +1,4 @@
+import {DraftLibraryPanel} from './draft-library-panel.tsx';
 import { useState } from 'react';
 import type { Scenario } from '../scenarios/scenario.ts';
 import { createDraftBackup, MAX_DRAFT_BYTES, parseDraftBackup } from './draft-backup.ts';
@@ -20,5 +21,6 @@ export function DraftRecoveryBar({draft,onRestore}:{draft:Scenario;onRestore:(dr
     }}/></label>
     <small>Draft backups include unfinished layouts. Play/export still require a valid level. Undo history and recorded takes are session-only.{!enabled&&' Your existing saved draft has not been replaced.'}</small>
     {error&&<p role="alert">{error}</p>}
+    <DraftLibraryPanel draft={draft} onOpen={next=>{onRestore(next);useCurrent();setError('');}}/>
   </section>;
 }
