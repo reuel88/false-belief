@@ -92,9 +92,12 @@ export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onEx
   useEffect(()=>{
     if(!active)return;
     const shortcut=(e:KeyboardEvent)=>{
-      if(e.defaultPrevented||e.altKey||!(e.metaKey||e.ctrlKey))return;
+      if(e.defaultPrevented||e.altKey||e.isComposing)return;
       if(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
-      const key=e.key.toLowerCase(),redo=key==='z'&&e.shiftKey||key==='y'&&e.ctrlKey;
+      const key=e.key.toLowerCase();
+      if(key==='v'&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();setTool('move');setSelectedKey('');return;}
+      if(!(e.metaKey||e.ctrlKey))return;
+      const redo=key==='z'&&e.shiftKey||key==='y'&&e.ctrlKey;
       if(key!=='z'&&!redo)return;
       e.preventDefault();setError('');if(redo){if(canRedo)onRedo();}else if(canUndo)onUndo();
     };
@@ -103,7 +106,7 @@ export function Editor({active=true,mode,onModeChange,draft,setDraft,onPlay,onEx
   return <section className="lab-panel level-editor" aria-label="Level editor">
     <header className="editor-header"><div><h1>{draft.name}</h1><span className="editor-subtitle">Level editor{frame?' · Editing a replay take':''}</span></div><div className="lab-actions"><button disabled={!canUndo} onClick={()=>{setError('');onUndo();}} title="Undo (⌘Z / Ctrl+Z)">Undo</button><button disabled={!canRedo} onClick={()=>{setError('');onRedo();}} title="Redo (⇧⌘Z / Ctrl+Shift+Z)">Redo</button>{!frame&&<button onClick={onExport} disabled={!!validation}>Export level</button>}<button className="primary" disabled={!!validation} onClick={()=>onPlay(parseScenario(draft))}>Play level</button></div></header>
     <nav className="editor-modes" aria-label="Editor modes">{EDITOR_MODES.map((m,i)=><button key={m.id} aria-pressed={mode===m.id} onClick={()=>changeMode(m.id)}><span>{i+1}</span>{m.label}</button>)}</nav>
-    <div className="guided-workspace"><div className="editor-stage"><div className="canvas-toolbar"><div className="editor-tools" aria-label="Painting tools">{modeTools.map(t=><button key={t} aria-pressed={tool===t} onClick={()=>{setTool(t);setSelectedKey('');}}>{t==='move'?'Select / move':t.replaceAll('-',' ')}</button>)}</div><div className="lab-actions"><button aria-pressed={view==='isometric'} onClick={()=>setView('isometric')}>Isometric</button><button aria-pressed={view==='top-down'} onClick={()=>setView('top-down')}>Top-down</button></div></div>
+    <div className="guided-workspace"><div className="editor-stage"><div className="canvas-toolbar"><div className="editor-tools" aria-label="Painting tools">{modeTools.map(t=><button key={t} title={t==='move'?'Select / move (V)':undefined} aria-keyshortcuts={t==='move'?'V':undefined} aria-pressed={tool===t} onClick={()=>{setTool(t);setSelectedKey('');}}>{t==='move'?'Select / move':t.replaceAll('-',' ')}</button>)}</div><div className="lab-actions"><button aria-pressed={view==='isometric'} onClick={()=>setView('isometric')}>Isometric</button><button aria-pressed={view==='top-down'} onClick={()=>setView('top-down')}>Top-down</button></div></div>
 <EditorCanvas resizeCanvas={tool==='resize-canvas'&&!frame} floorRectangle={tool==='floor-rectangle'&&!frame} terrainTool={tool==='floor'||tool==='wall'||tool==='erase-floor'?tool:undefined} moveBoundaries={mode==='layout'&&!frame} edgeTool={!frame&&(tool==='edge-wall'||tool==='edge-door'||tool==='erase-edge')?tool:undefined} draft={draft} frame={frame} onPause={onPause} moveMode={tool==='move'} selectedKey={selectedKey} guardId={selected.id} stopIndex={activeStop} onSelect={selectObject} onDelete={o=>{try{const next=deleteEditorObject(draft,o);if(frame)parseScenario(next);setDraft(next);setSelectedKey('');setSelectedIds([]);setError('');}catch(e){setError((e as Error).message);}}} onMove={setDraft} onPaint={paint} onPlace={(t,cell)=>paint(cell,t)} view={view} context={context} onError={setError}/>
     <div className="editor-status"><span>{tool==='resize-canvas'?'Drag the blue canvas edges or corners · Existing content is protected · Esc cancels':tool==='floor-rectangle'?'Drag to draw · Outer edges resize · Middle moves · Delete removes selection · Esc cancels':tool==='move'?EDITOR_MODES.find(m=>m.id===mode)?.hint:`${tool==='template'?template?.name:tool} selected · Click a tile to place · Select / move to finish`}</span><span>{validation?'Layout needs attention':'✓ Ready to test'}</span></div>
     {mode==='test'&&timeline}
