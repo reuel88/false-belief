@@ -295,3 +295,14 @@ then checks the final footprint; copying no longer tests the unrotated default f
 R rotates a car placement clockwise; Shift+R rotates counterclockwise. Shortcuts
 ignore text fields and modifiers used by undo/redo. Group prefab capture and saved
 object presets retain their existing workflow and validation requirements.
+
+### Furnishing library discovery
+
+`palette-search.ts` supplies word-based synonym search, category/favorite filtering,
+and size/cover descriptions derived from the catalog and world dimensions. Wall doors
+stay in Layout. Object artwork dimensions are distinguished from tile placement.
+Favorites are browser-local tool IDs, independent of drafts; unknown retired IDs are
+ignored. Storage failures leave favorites usable for the session and show a warning.
+Favorite buttons are siblings of placement buttons so starring never places an object.
+Search/category changes do not change the active placement tool. Empty results provide
+an explicit Show all objects action. Existing click and drag placement remain intact.
