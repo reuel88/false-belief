@@ -164,3 +164,22 @@ isometric view. This setting is presentation-only and is not serialized into the
 level or replay. The shared renderer defaults to its original cutaway behaviour
 for gameplay. Edge walls and solid wall tiles use the chosen presentation;
 floor outlines retain the position of doors for editing.
+
+### Furnished room presets
+
+Layout's Room presets library captures a selected room's floor, boundary walls,
+doors and fixtures. People and mission markers are deliberately excluded. A
+preset retains only internal switch links; cases must keep both positions inside
+the room. Presets persist separately in `false-belief-room-presets-v1` (up to 50).
+
+`room-presets.ts` validates stored fixtures and remaps both object and boundary
+IDs when placing a copy. Quarter-turn rotation transforms cell centres, boundary
+endpoints and car footprints. Empty destination floor is required. Shared solid
+walls can be reused; door conflicts are rejected. Placement does not require a
+finished, connected mission; ordinary play/export validation still does. The
+`allowDisconnected` entity-validation option is restricted to authoring calls
+and defaults off.
+
+`room-preset-preview.tsx` displays floor, wall and furnishing outlines before an
+atomic placement. The library supports naming, saving, deleting and repeatedly
+placing presets. This rotates new preset copies, not existing rooms in place.

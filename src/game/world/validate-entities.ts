@@ -11,7 +11,7 @@ const object = (value: unknown): Record<string,unknown> => {
 };
 const shortText = (value: unknown) => typeof value==='string' && value.trim().length>0 && value.length<=100;
 
-export function validateEntities(s:Record<string,unknown>,grid:Grid):void {
+export function validateEntities(s:Record<string,unknown>,grid:Grid,options:{allowDisconnected?:boolean}={}):void {
   const cell=(v:unknown,label:string)=>requireValid(Number.isInteger(v)&&grid.isWalkable(Number(v)),`${label} must be on a floor tile.`);
   requireValid(Array.isArray(s.guards) && s.guards.length>=0 && s.guards.length<=16,'Use at most 16 pursuing people.');
   const ids=new Set<string>(), spawns=new Set<number>();
@@ -57,8 +57,8 @@ export function validateEntities(s:Record<string,unknown>,grid:Grid):void {
   assertCarFootprints(grid,s.fixtures as NonNullable<Level['fixtures']>,new Set([Number(s.spawn),Number(s.exit),Number(s.objective),...(s.guards as NonNullable<Level['guards']>).flatMap(g=>[g.spawn,...g.patrol])]));
   if(furniture.size){
     requireValid(![s.spawn,s.exit,s.objective,...(s.guards as NonNullable<Level['guards']>).flatMap(g=>[g.spawn,...g.patrol])].some(c=>furniture.has(Number(c))),'Furniture must not overlap actors, objectives or patrol stops.');
-    const reachable=grid.distances(Number(s.spawn),furniture);
-    requireValid(grid.walkable.every(c=>furniture.has(c)||reachable[c]>=0),'Furniture must leave the floor connected.');
+    const reachable=options.allowDisconnected?undefined:grid.distances(Number(s.spawn),furniture);
+    requireValid(!reachable||grid.walkable.every(c=>furniture.has(c)||reachable[c]>=0),'Furniture must leave the floor connected.');
   }
   for(const g of s.guards as NonNullable<Level['guards']>)if(g.routine)validateCivilians([{id:g.id,name:g.name,spawn:g.spawn,facing:g.facing,role:'office-worker',routine:g.routine,reportPost:g.spawn,safeCell:g.spawn}],grid);
   validateCivilians(s.civilians,grid,new Set([Number(s.spawn),...(s.guards as NonNullable<Level['guards']>).map(g=>g.spawn)]));

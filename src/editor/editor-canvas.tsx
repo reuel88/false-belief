@@ -1,3 +1,5 @@
+import {RoomPresetPreview} from './room-preset-preview.tsx';
+import type {RoomPreset} from './room-presets.ts';
 import {ObjectPlacementPreview} from './object-placement-preview.tsx';
 import {RoomCanvasTools} from './room-canvas-tools.tsx';
 import {ScaleOverlay,ScaleLabels} from './scale-overlay.tsx';
@@ -23,7 +25,7 @@ import type { EditorObject } from './editor-model.ts';
 const editorOverlays={patrol:true};
 const ignoreThrow=()=>{};
 
-export function EditorCanvas({placementTool,placementRotation=0,roomTool=false,resizeCanvas=false,floorRectangle=false,terrainTool,moveBoundaries=false,view='top-down',context,onPlace,edgeTool,draft,moveMode,selectedKey,guardId,stopIndex,onSelect,onDelete,onMove,onPaint,onError,frame,onPause}: {placementTool?:ObjectTool;placementRotation?:0|90|180|270;roomTool?:boolean;resizeCanvas?:boolean;floorRectangle?:boolean;terrainTool?:'floor'|'wall'|'erase-floor';moveBoundaries?:boolean;view?:'top-down'|'isometric';context?:ReactNode;onPlace?:(tool:ObjectTool,cell:number)=>void;edgeTool?:'edge-wall'|'edge-door'|'erase-edge';frame?:{level:Level;state:Snapshot};onPause?:()=>void;
+export function EditorCanvas({roomPreset,roomTurns=0,placementTool,placementRotation=0,roomTool=false,resizeCanvas=false,floorRectangle=false,terrainTool,moveBoundaries=false,view='top-down',context,onPlace,edgeTool,draft,moveMode,selectedKey,guardId,stopIndex,onSelect,onDelete,onMove,onPaint,onError,frame,onPause}: {roomPreset?:RoomPreset;roomTurns?:number;placementTool?:ObjectTool;placementRotation?:0|90|180|270;roomTool?:boolean;resizeCanvas?:boolean;floorRectangle?:boolean;terrainTool?:'floor'|'wall'|'erase-floor';moveBoundaries?:boolean;view?:'top-down'|'isometric';context?:ReactNode;onPlace?:(tool:ObjectTool,cell:number)=>void;edgeTool?:'edge-wall'|'edge-door'|'erase-edge';frame?:{level:Level;state:Snapshot};onPause?:()=>void;
   draft:Scenario;moveMode:boolean;selectedKey:string;guardId:string;stopIndex:number;
   onSelect:(o:EditorObject)=>void;onDelete:(o:EditorObject)=>void;onMove:(s:Scenario)=>void;onPaint:(cell:number)=>void;onError:(message:string)=>void;
 }) {
@@ -129,10 +131,11 @@ export function EditorCanvas({placementTool,placementRotation=0,roomTool=false,r
       </g>
 
       {resizeCanvas&&<CanvasResizeTools draft={draft} onChange={onMove} onError={onError}/>}
+      {roomPreset&&<RoomPresetPreview draft={draft} preset={roomPreset} turns={roomTurns} onChange={onMove} onInfo={setPlacementInfo} onError={onError}/>}
       {placementTool&&onPlace&&<ObjectPlacementPreview draft={draft} tool={placementTool} rotation={placementRotation} onPlace={onPlace} onInfo={setPlacementInfo}/>}
       {edgeTool&&<EdgeCanvasTools draft={draft} tool={edgeTool} onChange={onMove} onError={onError}/>}
   </>,[draft,state,level,moveMode,selectedKey,guardId,stopIndex,group,drag,stroke,
-    placementTool,placementRotation,onPlace,terrainTool,roomTool,floorRectangle,moveBoundaries,resizeCanvas,edgeTool,view,wallView,
+    roomPreset,roomTurns,placementTool,placementRotation,onPlace,terrainTool,roomTool,floorRectangle,moveBoundaries,resizeCanvas,edgeTool,view,wallView,
     onPause,onSelect,onDelete,onMove,onPaint,onError]);
   return <div ref={wrapper} tabIndex={0} className={`editor-canvas board-wrap${panning?' is-panning':space?' pan-ready':''}`} style={{cursor:panning?'grabbing':space?'grab':undefined}}
     onKeyDownCapture={e=>{if(e.code!=='Space'||(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable="true"]')))return;e.preventDefault();e.stopPropagation();spaceHeld.current=true;setSpace(true);}}
