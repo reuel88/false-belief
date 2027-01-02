@@ -25,7 +25,7 @@ export class CivilianSystem {
    const raw=perceive(this.grid,agent.cell,agent.facing,player,sounds,this.random,tick,undefined,environment.darkCells(),cover,throughWalls,{guard:agent.position,player:position},{enabled:settings.longRange??false,brightness});
    const observed=agent.detection.update(this.grid,agent.cell,raw,tick,settings.gradual??true,agent.snapshot().confirmed,brightness,settings.darknessSpeed??.25,settings.fillSpeed??1);
    const glimpse=observed.evidence.find(e=>e.type==='glimpse');
-   return {agent,result:agent.step({seen:observed.seen,exposed:!!observed.instantRecognition,glimpse:glimpse?.type==='glimpse'?glimpse.cells[0]:undefined,acquiring:observed.acquiring,heard:observed.heard?.source??null,guards:visibleCivilianGuards(this.grid,agent.position,agent.facing,guards,blocked)},tick,environment)};
+   return {agent,result:agent.step({seen:observed.seen,exposed:!!observed.instantRecognition,glimpse:glimpse?.type==='glimpse'?glimpse.cells[0]:undefined,acquiring:observed.acquiring,heard:observed.heard?.source??null,heardKind:observed.heard?.kind,visible:raw.visible,guards:visibleCivilianGuards(this.grid,agent.position,agent.facing,guards,blocked)},tick,environment)};
   });
   for(const {agent,result} of outcomes)for(const effect of result.effects)apply(agent.definition.id,effect);
   return outcomes.flatMap(o=>o.result.delivery?[o.result.delivery]:[]);

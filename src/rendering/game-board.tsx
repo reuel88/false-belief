@@ -14,7 +14,7 @@ import { isometricBounds, isometricTransform, projectIsometric } from './isometr
 import type { BoardView } from './isometric-projection.ts';
 import type { Vector } from '../game/world/grid.ts';
 import { playerLight } from './player-light.ts';
-import { memo, useId, useState, type ReactNode } from 'react';
+import { memo, useId, useState, useEffect, type ReactNode } from 'react';
 import type { Level } from '../game/world/level.ts';
 import type { Cell } from '../game/world/grid.ts';
 import type { Snapshot } from '../game/simulation/snapshot.ts';
@@ -27,8 +27,10 @@ import { tile, centerFor, coordFor } from './board-geometry.ts';
 const defaultFacing = {x:0,y:1};
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 
-export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, heatmap, showVision, overlays, onThrow, children, foreground, label, view = 'top-down', playerFacing = defaultFacing, zoom = 1, cameraResetKey, onZoomChange, interactionId, onInteract }: { manualPan?:Vector; editorMargin?:number; onInteract?:(id:string)=>void; interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; foreground?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
+export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, heatmap, showVision, overlays, onThrow, decoyRange=RULES.decoyRange, soundThroughWalls=true, children, foreground, label, view = 'top-down', playerFacing = defaultFacing, zoom = 1, cameraResetKey, onZoomChange, interactionId, onInteract }: { decoyRange?:number;soundThroughWalls?:boolean;manualPan?:Vector; editorMargin?:number; onInteract?:(id:string)=>void; interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; foreground?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
   const { grid } = level;
+  const [soundTarget,setSoundTarget]=useState<Cell|null>(null);
+  useEffect(()=>setSoundTarget(null),[aiming,level]);
   const [hoverInteraction,setHoverInteraction]=useState<string>();
   const isometric = view === 'isometric';
   const boardBounds = isometric ? isometricBounds(grid.width, grid.height) : {width:grid.width*tile,height:grid.height*tile};
@@ -41,11 +43,15 @@ export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, hea
   const promptPoint = isometric ? projectIsometric(player,grid.height) : player;
   return (
     <>
-    <svg ref={camera} style={{aspectRatio:`${bounds.width} / ${bounds.height}`}} className={`board${isometric ? " board-isometric" : ""}`} viewBox={`0 0 ${bounds.width} ${bounds.height}`} aria-label={label ?? (isometric ? "Isometric stealth level. Mint or monochrome character is player; uniformed characters are guards. Press Q to aim, then click a highlighted diamond to throw a decoy." : "Stealth level. Outlined circle is player, red triangle is guard. Press Q to aim, then click a highlighted tile to throw a decoy.")}>
+    <svg onPointerLeave={()=>setSoundTarget(null)} ref={camera} style={{aspectRatio:`${bounds.width} / ${bounds.height}`}} className={`board${isometric ? " board-isometric" : ""}`} viewBox={`0 0 ${bounds.width} ${bounds.height}`} aria-label={label ?? (isometric ? "Isometric stealth level. Mint or monochrome character is player; uniformed characters are guards. Press Q to aim, then click a highlighted diamond to throw a decoy." : "Stealth level. Outlined circle is player, red triangle is guard. Press Q to aim, then click a highlighted tile to throw a decoy.")}>
       <g transform={`translate(${editorMargin} ${editorMargin})`}>
       <g transform={isometric ? isometricTransform(grid.height) : undefined}>
-      <BoardGround level={level} state={state} aiming={aiming} heatmap={heatmap} showVision={showVision} overlays={overlays} onThrow={onThrow} isometric={isometric} lightingId={lightingId} interaction={interaction}/>
+      <BoardGround level={level} state={state} aiming={aiming} heatmap={heatmap} showVision={showVision} overlays={overlays} onThrow={onThrow} onAimHover={setSoundTarget} isometric={isometric} lightingId={lightingId} interaction={interaction}/>
       {children}
+      {aiming&&soundTarget!==null&&state.throwTargets.includes(soundTarget)&&<g pointerEvents="none" aria-label={`Distraction sound preview: ${decoyRange} tiles`} fill="#f9d48c" stroke="#f9d48c">
+        {soundThroughWalls?<circle cx={centerFor(grid)(soundTarget).x} cy={centerFor(grid)(soundTarget).y} r={decoyRange*tile} fillOpacity=".08" strokeWidth="1.5" strokeDasharray="5 4"/>:audibleTiles(grid,soundTarget,decoyRange,false).map(cell=>{const p=grid.point(cell);return <rect key={cell} x={p.x*tile} y={p.y*tile} width={tile} height={tile} fillOpacity=".14" strokeOpacity=".3" strokeWidth=".5"/>;})}
+        <circle cx={centerFor(grid)(soundTarget).x} cy={centerFor(grid)(soundTarget).y} r="5" fill="none" strokeWidth="2"/>
+      </g>}
       </g>
       {isometric&&overlays.investigationGhosts&&<InvestigationTrails grid={grid} guards={state.guards} project={p=>projectIsometric({x:p.x*tile,y:p.y*tile},grid.height)} layer="footsteps"/>}
       {isometric && <MemoIsometricPieces investigationGhosts={overlays.investigationGhosts} level={level} state={state} playerFacing={playerFacing} interactionId={interaction?.id}/>}
@@ -62,9 +68,9 @@ export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, hea
 // Camera and editor selection updates do not change the world snapshot.
 // Keep its SVG subtree independent so those updates skip geometry and reconciliation.
 const MemoIsometricPieces = memo(IsometricPieces);
-const BoardGround = memo(function BoardGround({level,state,aiming,heatmap,showVision,overlays,onThrow,isometric,lightingId,interaction}: {
+const BoardGround = memo(function BoardGround({level,state,aiming,heatmap,showVision,overlays,onThrow,onAimHover,isometric,lightingId,interaction}: {
  level:Level;state:Snapshot;aiming:boolean;heatmap:boolean;showVision:boolean;
- overlays:Record<string,boolean>;onThrow:(cell:Cell)=>void;isometric:boolean;lightingId:string;
+ onAimHover:(cell:Cell|null)=>void;overlays:Record<string,boolean>;onThrow:(cell:Cell)=>void;isometric:boolean;lightingId:string;
  interaction:Snapshot['interactions'][number]|undefined;
 }) {
  const {grid}=level;
@@ -101,7 +107,7 @@ const BoardGround = memo(function BoardGround({level,state,aiming,heatmap,showVi
         const relative = Math.max(0, (state.belief[cell] - baseline) / Math.max(maximum - baseline, 1e-10));
         return <rect key={cell} className={`floor-tile${(aiming && state.throwTargets.includes(cell)) ? ' throw-target' : ''}`} x={x * tile + 1} y={y * tile + 1} width={tile - 2} height={tile - 2}
           fill="#f59d52" fillOpacity={heatmap ? 0.65 * Math.pow(relative, 0.85) : 0}
-          stroke={(aiming && state.throwTargets.includes(cell)) ? "#52e0aa" : "none"} strokeOpacity=".4" onClick={() => onThrow(cell)}><title>{`${(aiming && state.throwTargets.includes(cell)) ? "Click to throw a distraction here (uses 1 decoy)" : (aiming ? "Cannot throw here" : "Press Q to aim a distraction")} · Tile (${x}, ${y}) · Light ${Math.round(state.illumination[cell]*100)}% · Belief ${percent(state.belief[cell])}`}</title></rect>;
+          stroke={(aiming && state.throwTargets.includes(cell)) ? "#52e0aa" : "none"} strokeOpacity=".4" onPointerEnter={()=>{if(aiming)onAimHover(cell);}} onClick={() => onThrow(cell)}><title>{`${(aiming && state.throwTargets.includes(cell)) ? "Click to throw a distraction here (uses 1 decoy)" : (aiming ? "Cannot throw here" : "Press Q to aim a distraction")} · Tile (${x}, ${y}) · Light ${Math.round(state.illumination[cell]*100)}% · Belief ${percent(state.belief[cell])}`}</title></rect>;
       })}
       {showVision && <CivilianVision grid={grid} civilians={state.civilians??[]} blocked={standingBlockers} crouchingBlocked={crouchingBlockers} longRange={state.longRangeRecognition}/>}
       {showVision && state.longRangeRecognition && <g pointerEvents="none" aria-label="Long-range light recognition cones">

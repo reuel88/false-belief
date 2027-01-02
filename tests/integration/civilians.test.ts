@@ -102,7 +102,7 @@ test('janitor restores a nearby linked light while cleaning',()=>{
  const env=new Environment(grid,[{id:'light',name:'light',kind:'light',mounting:'ceiling',cell:at(5,2),radius:3},{id:'switch',name:'switch',kind:'switch',cell:at(3,2),lightIds:['light']}]);
  env.interact('switch',at(3,2));assert.equal(env.snapshot()[0].changed,true);
  const janitor=new CivilianAgent(grid,{...definition,role:'janitor',routine:[{...definition.routine[0],activity:'clean'}]});
- const result=janitor.step(empty,1,env);assert.equal(result.effects[0].kind,'restore-light');
+ janitor.step(empty,1,env);janitor.step(empty,2,env);const result=janitor.step(empty,3,env);assert.equal(result.effects[0].kind,'restore-light');
  env.guardAction(result.effects[0].id,result.effects[0].from,'janitor',result.effects[0].kind);assert.equal(env.snapshot()[0].changed,false);
 });
 test('a suspicious witness report does not confirm an intruder',()=>{
@@ -143,4 +143,49 @@ test('civilian long-range recognition uses the guard toggle and exposed threshol
   const civ=new CivilianSystem(wide,[def]);civ.step(1,player,{x:10.5,y:2.5},false,[],false,[],env,()=>{},{longRange});
   assert.equal(civ.snapshot()[0].confirmed,longRange);
  }
+});
+
+test('decoys turn a civilian without investigation or escalating repeated distractions',()=>{
+ const c=new CivilianAgent(grid,definition),env=environment(),start={...c.position};
+ for(const tick of [1,12,23]){
+  c.step({...empty,heard:at(3,1),heardKind:'decoy'},tick,env);
+  assert.equal(c.snapshot().mode,'routine');
+  assert.equal(c.snapshot().activity,'Looking toward a sound');
+  assert.ok(c.facing.y<0);
+  c.advance(.2,env);assert.deepEqual(c.position,start);
+  for(let t=tick+1;t<tick+6;t++)c.step(empty,t,env);
+ }
+ c.step(empty,30,env);assert.equal(c.snapshot().activity,'Working at desk');
+ assert.equal(c.snapshot().lastSeen,null);
+});
+test('visual confirmation takes priority over a distraction glance',()=>{
+ const c=new CivilianAgent(grid,definition),env=environment();
+ c.step({...empty,heard:at(3,1),heardKind:'decoy'},1,env);
+ c.step({...empty,seen:at(5,2),exposed:true,heard:at(3,1),heardKind:'decoy'},2,env);
+ assert.equal(c.snapshot().confirmed,true);assert.equal(c.snapshot().mode,'reacting');
+});
+
+test('office worker walks to a switch, restores linked lights, then resumes routine',()=>{
+ const env=new Environment(grid,[{id:'light',name:'light',kind:'light',mounting:'ceiling',cell:at(5,2),radius:3},{id:'switch',name:'switch',kind:'switch',cell:at(6,2),lightIds:['light']}]);
+ env.interact('switch',at(6,2));const c=new CivilianAgent(grid,{...definition,routine:[{...definition.routine[0],duration:120}]});
+ const visited=new Set<number>();let restored=false;
+ for(let t=1;t<80;t++){
+  const result=c.step(empty,t,env);for(const e of result.effects)env.guardAction(e.id,e.from,c.definition.id,e.kind);
+  for(let f=0;f<11;f++)c.advance(.04,env);
+  visited.add(c.cell);if(!env.snapshot()[0].changed)restored=true;
+ }
+ assert.ok(restored);assert.ok(visited.has(at(5,2)));assert.equal(c.snapshot().mode,'routine');assert.equal(c.snapshot().activity,'Working at desk');assert.equal(c.cell,definition.spawn);
+});
+test('unseen outages are ignored and visual threats interrupt light maintenance',()=>{
+ const env=new Environment(grid,[{id:'lamp',name:'lamp',kind:'light',mounting:'lamp',cell:at(6,2),radius:3}]);env.interact('lamp',at(6,2));
+ const c=new CivilianAgent(grid,definition);
+ c.step({...empty,visible:new Set()},1,env);assert.equal(c.snapshot().activity,'Working at desk');
+ c.step({...empty,visible:new Set([at(6,2)])},2,env);assert.equal(c.snapshot().activity,'Going to turn lights on');
+ const reaction=c.step({...empty,seen:at(5,2),exposed:true},3,env);assert.equal(c.snapshot().mode,'reacting');assert.equal(reaction.effects.length,0);
+});
+test('civilian abandons an outage task already restored by another actor',()=>{
+ const env=new Environment(grid,[{id:'lamp',name:'lamp',kind:'light',mounting:'lamp',cell:at(6,2),radius:3}]);env.interact('lamp',at(6,2));
+ const c=new CivilianAgent(grid,definition);c.step({...empty,visible:new Set([at(6,2)])},1,env);
+ env.guardAction('lamp',at(6,2),'A','restore-light');
+ const result=c.step(empty,2,env);assert.equal(c.snapshot().activity,'Working at desk');assert.equal(result.effects.length,0);
 });
