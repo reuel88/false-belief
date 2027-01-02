@@ -28,7 +28,7 @@ import { tile, centerFor, coordFor } from './board-geometry.ts';
 const defaultFacing = {x:0,y:1};
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 
-export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, heatmap, showVision, overlays, onThrow, decoyRange=RULES.decoyRange, soundThroughWalls=true, children, foreground, label, view = 'top-down', playerFacing = defaultFacing, zoom = 1, cameraResetKey, onZoomChange, interactionId, onInteract }: { decoyRange?:number;soundThroughWalls?:boolean;manualPan?:Vector; editorMargin?:number; onInteract?:(id:string)=>void; interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; foreground?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
+export function GameBoard({ wallView='cutaway', manualPan, editorMargin=0, level, state, aiming, heatmap, showVision, overlays, onThrow, decoyRange=RULES.decoyRange, soundThroughWalls=true, children, foreground, label, view = 'top-down', playerFacing = defaultFacing, zoom = 1, cameraResetKey, onZoomChange, interactionId, onInteract }: { wallView?:'full'|'cutaway'|'hidden'; decoyRange?:number;soundThroughWalls?:boolean;manualPan?:Vector; editorMargin?:number; onInteract?:(id:string)=>void; interactionId?: string; zoom?: number; cameraResetKey?: unknown; onZoomChange?: (zoom: number) => void; view?: BoardView; playerFacing?: Vector; children?: ReactNode; foreground?: ReactNode; label?: string; level: Level; state: Snapshot; aiming: boolean; heatmap: boolean; showVision: boolean; overlays: Record<string, boolean>; onThrow: (cell: Cell) => void }) {
   const { grid } = level;
   const [soundTarget,setSoundTarget]=useState<Cell|null>(null);
   useEffect(()=>setSoundTarget(null),[aiming,level]);
@@ -55,7 +55,7 @@ export function GameBoard({ manualPan, editorMargin=0, level, state, aiming, hea
       </g>}
       </g>
       {isometric&&overlays.investigationGhosts&&<InvestigationTrails grid={grid} guards={state.guards} project={p=>projectIsometric({x:p.x*tile,y:p.y*tile},grid.height)} layer="footsteps"/>}
-      {isometric && <MemoIsometricPieces investigationGhosts={overlays.investigationGhosts} level={level} state={state} playerFacing={playerFacing} interactionId={interaction?.id}/>}
+      {isometric && <MemoIsometricPieces wallView={wallView} investigationGhosts={overlays.investigationGhosts} level={level} state={state} playerFacing={playerFacing} interactionId={interaction?.id}/>}
       {!isometric&&overlays.investigationGhosts && <InvestigationTrails grid={grid} guards={state.guards} project={p=>isometric?projectIsometric({x:p.x*tile,y:p.y*tile},grid.height):{x:p.x*tile,y:p.y*tile}}/>}
       <g pointerEvents="none" aria-label="Board annotations">{foreground}</g>
       </g>

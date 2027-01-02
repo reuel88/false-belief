@@ -12,7 +12,7 @@ export function reserved(s: Scenario): Set<number> {
     ...s.fixtures.flatMap(f => f.kind === 'case' ? [f.cell, f.movedCell] : fixtureCells(f,s.rows[0].length))]);
 }
 /** Atomic, immutable command. Never silently replaces another object. */
-export function placeObject(s: Scenario, tool: ObjectTool, cell: number): Scenario {
+export function placeObject(s: Scenario, tool: ObjectTool, cell: number, rotation:0|90|180|270=0): Scenario {
   if(s.fixtures.length>=100)throw new Error('Use at most 100 objects.');
   if (!floor(s, cell)) throw new Error('Choose a floor tile.');
   if (reserved(s).has(cell)) throw new Error('That tile is reserved. Move or remove the existing object first.');
@@ -28,6 +28,7 @@ export function placeObject(s: Scenario, tool: ObjectTool, cell: number): Scenar
     if (neighbour === undefined) throw new Error('A supply case needs an unoccupied adjacent floor tile.');
     fixture = {...fixture, movedCell: neighbour};
   }
+  if(fixture.kind==='furniture'&&fixture.style==='car')fixture={...fixture,rotation};
   const next={ ...s, fixtures: [...s.fixtures, fixture] };validateCarPlacement(next);return next;
 }
 /** Remove dependent links in the same undoable operation. */

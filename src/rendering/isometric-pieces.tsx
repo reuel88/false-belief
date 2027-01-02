@@ -44,7 +44,7 @@ function PixelFixture({ fixture, position, selected = false }: { fixture: Fixtur
   </g>;
 }
 
-export function IsometricPieces({ level, state, playerFacing, interactionId, investigationGhosts=false }: { investigationGhosts?:boolean; interactionId?: string; level: Level; state: Snapshot; playerFacing: Vector }) {
+export function IsometricPieces({ level, state, playerFacing, interactionId, investigationGhosts=false,wallView='cutaway' }: { wallView?:'full'|'cutaway'|'hidden'; investigationGhosts?:boolean; interactionId?: string; level: Level; state: Snapshot; playerFacing: Vector }) {
   const { grid } = level;
   const project = (position: Vector) => projectIsometric({ x: position.x * tile, y: position.y * tile }, grid.height);
   const player = project(state.playerPosition);
@@ -53,7 +53,7 @@ export function IsometricPieces({ level, state, playerFacing, interactionId, inv
   const pieces: { key: string; depth: number; node: ReactNode }[] = [];
   for (const cell of grid.walls) {
     const { x, y } = grid.point(cell), top = project({x,y}), right = project({x:x+1,y}), bottom = project({x:x+1,y:y+1}), left = project({x,y:y+1});
-    const height = metresToPixels(WORLD_SCALE.wallCutawayHeight);
+    const height = metresToPixels(wallView==='hidden'?0:wallView==='full'?WORLD_SCALE.wallHeight:WORLD_SCALE.wallCutawayHeight);
     const faded = actors.some(p => Math.abs(p.x-bottom.x) < 35 && p.y < bottom.y && p.y > top.y - 12);
     pieces.push({key:`wall-${cell}`,depth:x+y+1,node:<g opacity={faded ? .45 : 1} shapeRendering="crispEdges">
       <path d={`M ${left.x} ${left.y-height} L ${bottom.x} ${bottom.y-height} V ${bottom.y} L ${left.x} ${left.y} Z`} fill="#34434f"/>
@@ -65,7 +65,7 @@ export function IsometricPieces({ level, state, playerFacing, interactionId, inv
   for(const edge of grid.boundaries){
     const middle=edgeMidpoint(edge),point=project(middle),door=state.fixtures.find(f=>f.kind==='door'&&f.edgeId===edge.id);
     const faded=actors.some(p=>Math.abs(p.x-point.x)<40&&p.y<point.y+18&&p.y>point.y-28);
-    pieces.push({key:`edge-${edge.id}`,depth:middle.x+middle.y,node:<BoundaryPiece edge={edge} project={project} open={door?.changed} selected={!!door&&door.id===interactionId} faded={faded}/>});
+    pieces.push({key:`edge-${edge.id}`,depth:middle.x+middle.y,node:<BoundaryPiece wallView={wallView} edge={edge} project={project} open={door?.changed} selected={!!door&&door.id===interactionId} faded={faded}/>});
   }
   for (const fixture of state.fixtures) {
     if(fixture.kind==='door'&&fixture.edgeId)continue;

@@ -150,3 +150,17 @@ opens the connection. Low-level boundary selection/deletion remains available.
 
 Room rotation, furnished-room presets and automatic switch placement are not
 part of this pass. Existing object presets and lighting-link controls remain.
+
+### Furnishing feedback and wall visibility
+
+`object-placement-preview.tsx` shows the selected object's occupied tiles before
+placement and reports the same validation failures as `placeObject`. Car rotation
+is chosen before placing and is passed to both preview and commit, so its full
+footprint is checked. The existing inspector still edits placed cars. Selected
+fixture properties are expanded in the contextual panel.
+
+The editor camera offers full-height, cutaway and floor-outline walls in the
+isometric view. This setting is presentation-only and is not serialized into the
+level or replay. The shared renderer defaults to its original cutaway behaviour
+for gameplay. Edge walls and solid wall tiles use the chosen presentation;
+floor outlines retain the position of doors for editing.
